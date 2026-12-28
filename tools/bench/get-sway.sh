@@ -6,7 +6,7 @@ mkdir -p "$T/sway"
 D=$(mktemp -d "$T/debs.XXX"); trap 'rm -rf "$D"' EXIT
 cd "$D"
 apt-get download sway swaybg wtype grim libwlroots-0.19 libliftoff0 libxcb-errors0 libxcb-ewmh2 \
-  libxcb-icccm4 libxcb-render-util0 libxcb-res0 libxcb-xinput0
+  libxcb-icccm4 libxcb-render-util0 libxcb-res0 libxcb-xinput0 fonts-jetbrains-mono
 for f in *.deb; do dpkg -x "$f" "$T/sway"; done
 missing=$(LD_LIBRARY_PATH=$T/sway/usr/lib/x86_64-linux-gnu ldd "$T"/sway/usr/bin/{sway,swaymsg,wtype,grim} | grep 'not found' | sort -u || true)
 if [ -n "$missing" ]; then echo "These libraries are missing too:"; echo "$missing"; exit 1; fi

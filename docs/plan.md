@@ -150,8 +150,14 @@ Not tried yet: a Mac, and a real browser on the Ubuntu desktop. Under Wayland th
 
 Typing delay full screen, medians of 100 key presses: 5.73 ms before, 5.72 ms after, 6.54 ms next to a full HD picture. Start time and memory without pictures did not change. Tried with `chafa`, `img2sixel` and pictures made by the test. Not tried: a Mac.
 
+## Ligatures
+
+`ui` hands every stretch of text in one style to HarfBuzz as a whole, so fonts with ligatures work without any code in Vein. Fira Code, JetBrains Mono and Cascadia Code were tried. Signs of different colours don't join, and neither do signs under the cursor.
+
+- There is no setting to turn them off. On Linux `ui` can't change the features of a font, and the fonts have twins without ligatures.
+- A screen full of code types in 6.70 ms with JetBrains Mono and 6.38 ms with JetBrains Mono NL, medians of 100 key presses. That is the price of the font, and the default font doesn't have ligatures. Printing 20 MB of code takes 0.33 to 0.43 seconds with either.
+
 ## Next
 
 1. Decide how to report the changed area: a changed wgpu-native, or a renderer of our own that uses Vulkan directly.
 2. Run it on the Ubuntu desktop and the Mac. GNOME draws no title bar for `ui` windows under Wayland, so check whether the window can be moved and closed.
-3. Then ligatures.

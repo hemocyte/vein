@@ -2,5 +2,5 @@ This is a Blood package (`package.blood` and `.blood` files). Read [docs/plan.md
 
 - Run `blood guide` for syntax and `blood guide std` for signatures of the standard library.
 - Run `blood check`, `blood lint` and `blood test` after edits.
-- Run `tools/ui-test/tabs.sh` and `closing.sh` after a change to tabs, splits, shortcuts or the mouse, `config.sh` after a change to settings or fonts, `themes.sh` after a change to colours or drawing, `links.sh` after a change to links or the mouse, and `images.sh` after a change to pictures, tabs or drawing. The README has the commands.
+- Run `tools/ui-test/tabs.sh` and `closing.sh` after a change to tabs, splits, shortcuts or the mouse, `config.sh` after a change to settings or fonts, `themes.sh` after a change to colours or drawing, `links.sh` after a change to links or the mouse, `images.sh` after a change to pictures, tabs or drawing, and `ligatures.sh` after a change to fonts or a new Blood version. The README has the commands.
 - Measure with `tools/bench/bench.sh` before and after a change to the window loop or to drawing.

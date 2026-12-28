@@ -72,6 +72,8 @@ background = "#1e1e2e"
 
 There are eleven themes: `dark`, `light`, `catppuccin-latte`, `catppuccin-mocha`, `dracula`, `gruvbox-dark`, `gruvbox-light`, `nord`, `solarized-dark`, `solarized-light` and `tokyo-night`. Colors under `[colors]` replace single colors of the theme.
 
+Signs such as `->` and `!=` join into one when the font has ligatures, as Fira Code, JetBrains Mono and Cascadia Code do. Ubuntu has them as `fonts-firacode`, `fonts-jetbrains-mono` and `fonts-cascadia-code`. There is no setting to turn ligatures off. Pick a font without them instead, such as JetBrains Mono NL or Cascadia Mono.
+
 A saved change shows within about a second. The font, the theme, `cursor_blink`, `copy_on_select` and `option_as_alt` change in every open pane. `shell` and `scrollback` count for new tabs and splits, `columns` and `rows` for new windows.
 
 When something in the file is wrong, a bar at the bottom of the window says what, and Vein keeps the settings it had. At start it uses the settings that are fine.
@@ -91,7 +93,7 @@ VEIN_SIZE=800x600 tools/bench/bench.sh latency 1
 
 Run `tools/bench/get-sway.sh` once first. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. The benchmark only works on Linux, so there is nothing to measure the Mac with yet. `VEIN_TRACE=1` makes Vein print when its window, fonts and first frame were ready.
 
-`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, and `images.sh` shows pictures. Each takes under a minute:
+`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, `images.sh` shows pictures, and `ligatures.sh` compares a font with its twin without ligatures. Each takes under a minute:
 
 ```sh
 tools/ui-test/build.sh
@@ -101,4 +103,5 @@ VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/config.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/themes.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/links.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/images.sh
+VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/ligatures.sh
 ```

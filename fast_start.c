@@ -1,28 +1,22 @@
-// Saves about a third of the time that Vein needs to show its window on Linux, and 40 MB of memory.
+// Saves about 40 ms at start on Linux, and 40 MB of memory.
 //
-// `ui` asks wgpu-native for every graphics system it knows. That loads OpenGL, which `ui` never
-// uses, and all Vulkan drivers on the computer: nine with Ubuntu's Mesa, of which one or two fit.
-// `ui` has no setting for this, so the function below takes the place of the one in wgpu-native
-// inside this program, and passes the call on with narrower wishes.
+// The Vulkan loader loads every driver on the computer: nine with Ubuntu's Mesa, of which one or
+// two fit. It reads a variable that says which ones to take, so Vein sets that while the window
+// opens. The font settings are read on another thread in the same time.
 #if defined(__linux__)
 #define _GNU_SOURCE
+#endif
+#include <stdint.h>
+#if defined(__linux__)
 #include <dirent.h>
-#include <dlfcn.h>
 #include <fontconfig/fontconfig.h>
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <webgpu/webgpu.h>
-#include <webgpu/wgpu.h>
 
 #define SELECT "VK_LOADER_DRIVERS_SELECT"
-
-static bool every_driver;
-
-// Lets the next window try every driver, for when the chosen ones don't work.
-void vein_use_every_driver(void) { every_driver = true; }
 
 static unsigned long number_in(const char *device, const char *file) {
     char path[300], text[16] = "";
@@ -75,25 +69,25 @@ static void *read_font_settings(void *unused) {
     return unused;
 }
 
-__attribute__((visibility("default")))
-WGPUInstance wgpuCreateInstance(const WGPUInstanceDescriptor *wanted) {
-    WGPUInstance (*create)(const WGPUInstanceDescriptor *) = dlsym(RTLD_NEXT, "wgpuCreateInstance");
-    if (!create) return NULL;
-    WGPUInstanceExtras extras = { .chain = { .sType = (WGPUSType)WGPUSType_InstanceExtras }, .backends = WGPUInstanceBackend_Vulkan };
-    WGPUInstanceDescriptor narrow = *wanted;
-    if (!narrow.nextInChain) narrow.nextInChain = &extras.chain;
+static pthread_t fonts;
+static bool reading, selected;
 
+// Call this right before the window opens. `every_driver` is for when the chosen ones didn't work.
+void vein_start_begin(int32_t every_driver) {
     const char *files = every_driver || drivers_are_chosen() ? NULL : fitting_drivers();
-    if (files) setenv(SELECT, files, 1);
-    // Reading the font settings takes 5 ms, and the text needs them right after this.
-    pthread_t fonts;
-    bool reading = pthread_create(&fonts, NULL, read_font_settings, NULL) == 0;
-    WGPUInstance instance = create(&narrow);
+    // Before the thread, because no other thread may read the variables while they change.
+    selected = files && setenv(SELECT, files, 1) == 0;
+    // This takes 5 ms, and the text needs it as soon as the graphics card is ready.
+    reading = pthread_create(&fonts, NULL, read_font_settings, NULL) == 0;
+}
+
+// Call this once the window is open, so that programs started in Vein don't get the variable.
+void vein_start_end(void) {
     if (reading) pthread_join(fonts, NULL);
-    // Programs started in Vein must not get this. No other thread reads the variables by now.
-    if (files) unsetenv(SELECT);
-    return instance;
+    if (selected) unsetenv(SELECT);
+    reading = selected = false;
 }
 #else
-void vein_use_every_driver(void) {}
+void vein_start_begin(int32_t every_driver) { (void)every_driver; }
+void vein_start_end(void) {}
 #endif

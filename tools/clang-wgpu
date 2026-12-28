@@ -1,0 +1,5 @@
+#!/bin/sh
+# The C compiler for Blood on Linux. It finds the wgpu-native that tools/build-wgpu.sh made before
+# any other. tools/build.sh sets BLOOD_CC to this file.
+root=$(cd "$(dirname "$0")/.." && pwd)
+exec clang -DUI_LINUX_HAS_WGPU=1 -L"$root/build/wgpu/lib" "$@"

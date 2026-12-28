@@ -18,6 +18,7 @@ loaded() { grep -cE "$1" "$out/drivers"; }
 start A=1
 is "a driver is loaded" "$([ "$(loaded 'vulkan_(intel|radeon|nouveau)')" -gt 0 ] || grep -qi nvidia /proc/$app/maps && echo yes)" yes
 is "OpenGL is not" "$(loaded 'libE?GL')" 0
+is "the graphics library is inside Vein" "$(grep -c libwgpu /proc/$app/maps)" 0
 is "nor drivers for other computers" "$(loaded 'vulkan_(asahi|freedreno|lvp|gfxstream|virtio)')" 0
 is "the window opened" "$([ -s "$work/env" ] && echo yes)" yes
 is "programs in Vein don't get Vein's choice" "$(grep -c VK_ "$work/env")" 0

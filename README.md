@@ -6,16 +6,17 @@ This is a prototype: one window with tabs, splits and a settings file. [docs/pla
 
 ## Build on Ubuntu
 
-Needs Blood, Clang 19 or newer, and `unzip`.
+Needs Blood, Clang 19 or newer, and Rust from [rustup.rs](https://rustup.rs).
 
 ```sh
 sudo tools/install-ubuntu.sh   # graphics driver, libraries, and Alacritty and foot to compare with
-sudo tools/install-wgpu.sh     # wgpu-native 29 in /usr/local, x86-64 only
-blood build --release vein.main -o build/vein
+tools/build.sh
 build/vein
 ```
 
-Log out and in once after the first script, so that you can use the graphics card. `build/vein -e htop` runs a command instead of your shell.
+The first build takes about two minutes, because it also makes Vein's own version of the graphics library wgpu-native. That becomes part of `build/vein`, so there is nothing else to install.
+
+Log out and in once after installing, so that you can use the graphics card. `build/vein -e htop` runs a command instead of your shell.
 
 ## Build on a Mac
 
@@ -80,7 +81,7 @@ When something in the file is wrong, a bar at the bottom of the window says what
 
 ## Work on it
 
-`blood test` runs the tests. `package.blood` pins Blood 0.0.25; `blood toolchain install 0.0.25` gets it.
+`tools/test.sh` runs the unit tests, after `tools/build.sh`. `package.blood` pins Blood 0.0.25; `blood toolchain install 0.0.25` gets it.
 
 `tools/bench/bench.sh` compares Vein with Alacritty and foot in a display without a screen:
 

@@ -9,6 +9,14 @@ const GAP: f32 = 8.0
 const MARGIN: f32 = 8.0
 /// How far from a gap a click still grabs it.
 priv const GRAB: f32 = 1.0
+/// How much of the margin at the top resizes the window. The rest moves it.
+priv const TOP_GRIP: f32 = 3.0
+/// How far from a corner a side still counts as the corner.
+priv const CORNER_GRIP: f32 = 16.0
+const SIDE_TOP: i32 = 1
+const SIDE_BOTTOM: i32 = 2
+const SIDE_LEFT: i32 = 4
+const SIDE_RIGHT: i32 = 8
 priv const MIN_SHARE: f32 = 0.1
 priv const MAX_SHARE: f32 = 0.9
 
@@ -220,6 +228,18 @@ fn panes_area(width: f32, height: f32, side: f32, notice: bool) -> Area {
     let left = side + MARGIN
     let bottom = MARGIN + (if notice { BAR_H } else { 0.0 })
     Area { x: left, y: MARGIN, w: std.f32.max(1.0, width - left - MARGIN), h: std.f32.max(1.0, height - MARGIN - bottom) }
+}
+
+/// The side of the window at a place in its margin, or the sum of two in a corner. 0 anywhere else.
+/// Counted as Wayland does. The inner part of the top doesn't count, because it moves the window.
+fn side_at(width: f32, height: f32, x: f32, y: f32) -> i32 {
+    if x < 0.0 || y < 0.0 || x >= width || y >= height { return 0 }
+    let (right, bottom) = (width - x, height - y)
+    if x >= MARGIN && right > MARGIN && y >= TOP_GRIP && bottom > MARGIN { return 0 }
+    // Near a corner both sides count, but still only within the margin.
+    let across = if x < CORNER_GRIP { SIDE_LEFT } else if right <= CORNER_GRIP { SIDE_RIGHT } else { 0 }
+    let along = if y < CORNER_GRIP { SIDE_TOP } else if bottom <= CORNER_GRIP { SIDE_BOTTOM } else { 0 }
+    across | along
 }
 
 /// What `hole` leaves of an area: above it, below it, and on both sides.

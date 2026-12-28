@@ -63,7 +63,7 @@ The pinned tabs are in `~/.local/state/vein/tabs.json`, or under `$XDG_STATE_HOM
 
 The panes lie as panels on a darker ground, or on a lighter one when the background is black. With more than one pane, the one that you type in has an edge in the colour of the cursor.
 
-GNOME draws no title bar for Vein. There, and on other desktops without one, the sidebar has buttons at the top to close, hide and enlarge the window. They are dots until the pointer is over them. The window moves when you drag the ground, around the panes or in the empty part of the sidebar. Without the sidebar there are no buttons, but the ground still works. Vein can't be resized by its edge there.
+GNOME draws no title bar for Vein. There, and on other desktops without one, the sidebar has buttons at the top to close, hide and enlarge the window. They are dots until the pointer is over them. Drag the ground above the panes or the empty part of the sidebar to move the window, and its edges and corners to resize it. At the top only the outermost 3 points resize. Without the sidebar there are no buttons, but the ground still works.
 
 ## Links
 
@@ -115,7 +115,7 @@ VEIN_SIZE=800x600 tools/bench/bench.sh latency 1
 
 Run `tools/bench/get-sway.sh` once first. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. The benchmark only works on Linux, so there is nothing to measure the Mac with yet. `VEIN_TRACE=1` makes Vein print when its window, fonts and first frame were ready.
 
-`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, `sidebar.sh` pins tabs and starts Vein again, `names.sh` names tabs, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, `images.sh` shows pictures, `ligatures.sh` compares a font with its twin without ligatures, `changed.sh` looks for old pixels that stay on the screen, also against a Vein that draws every frame whole (`VEIN_DRAW_ALL=1`), `start.sh` checks which graphics drivers get loaded, and `buttons.sh` presses the window buttons. With `VEIN_OWN_BUTTONS=1`, `sidebar.sh`, `names.sh` and `changed.sh` test the sidebar with the window buttons. Each takes about a minute or less:
+`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, `sidebar.sh` pins tabs and starts Vein again, `names.sh` names tabs, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, `images.sh` shows pictures, `ligatures.sh` compares a font with its twin without ligatures, `changed.sh` looks for old pixels that stay on the screen, also against a Vein that draws every frame whole (`VEIN_DRAW_ALL=1`), `start.sh` checks which graphics drivers get loaded, and `buttons.sh` presses the window buttons and drags the edges. With `VEIN_OWN_BUTTONS=1`, `sidebar.sh`, `names.sh` and `changed.sh` test the sidebar with the window buttons. Each takes about a minute or less:
 
 ```sh
 tools/ui-test/build.sh
@@ -130,4 +130,11 @@ VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/ligatures.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/changed.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/start.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/buttons.sh
+```
+
+`gnome.py` moves, resizes and enlarges Vein in GNOME's own window manager. `get-mutter.sh` unpacks that in `~/.cache/vein-tools` without installing it:
+
+```sh
+tools/ui-test/get-mutter.sh
+tools/mutter.sh tools/ui-test/gnome.py
 ```

@@ -81,3 +81,25 @@ test "the panes lie beside the sidebar and above a message" {
     assert panes_area(800.0, 600.0, 220.0, false) == Area { x: 228.0, y: 8.0, w: 564.0, h: 584.0 }
     assert panes_area(800.0, 600.0, 220.0, true) == Area { x: 228.0, y: 8.0, w: 564.0, h: 556.0 }
 }
+
+priv fn window_side(x: f32, y: f32) -> i32 { side_at(800.0, 600.0, x, y) }
+
+test "the margin resizes the window, but the inner part of the top moves it" {
+    assert window_side(0.0, 300.0) == SIDE_LEFT && window_side(7.9, 300.0) == SIDE_LEFT && window_side(8.0, 300.0) == 0
+    assert window_side(799.0, 300.0) == SIDE_RIGHT && window_side(792.0, 300.0) == SIDE_RIGHT && window_side(791.0, 300.0) == 0
+    assert window_side(400.0, 599.0) == SIDE_BOTTOM && window_side(400.0, 591.0) == 0
+    assert window_side(400.0, 2.9) == SIDE_TOP && window_side(400.0, 3.0) == 0
+}
+
+test "a corner resizes two sides, and only within the margin" {
+    assert window_side(1.0, 1.0) == SIDE_LEFT | SIDE_TOP && window_side(1.0, 15.0) == SIDE_LEFT | SIDE_TOP
+    assert window_side(15.0, 1.0) == SIDE_LEFT | SIDE_TOP && window_side(15.0, 5.0) == 0
+    assert window_side(790.0, 1.0) == SIDE_RIGHT | SIDE_TOP
+    assert window_side(1.0, 590.0) == SIDE_LEFT | SIDE_BOTTOM
+    assert window_side(790.0, 595.0) == SIDE_RIGHT | SIDE_BOTTOM && window_side(790.0, 590.0) == 0
+}
+
+test "outside of the window there is no side" {
+    assert side_at(800.0, 600.0, -1.0, -1.0) == 0
+    assert side_at(800.0, 600.0, 800.0, 300.0) == 0
+}

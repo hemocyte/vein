@@ -77,6 +77,12 @@ extern service FrameSys {
     priv fn bare() -> i32 = "vein_window_bare"
     /// Lets the pointer drag the window while its button is down.
     priv fn move_along() = "vein_window_move"
+    /// The sides of the window that the user may drag, counted as in `side_at`.
+    priv fn sides() -> i32 = "vein_window_sides"
+    /// Lets the pointer drag one of them, or a corner, while its button is down.
+    priv fn resize(side: i32) = "vein_window_resize"
+    /// Shows the pointer for one of them, or the usual one for 0.
+    priv fn point(side: i32) = "vein_window_point"
     priv fn hide() = "vein_window_hide"
     priv fn zoom() = "vein_window_zoom"
 }
@@ -218,6 +224,12 @@ priv fn on_sidebar(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev:
     }
 }
 
+/// The side of the window that a drag from the pointer would move, or 0.
+priv fn side_under(app: App, st: Loop) -> i32 needs { FrameSys } {
+    if st.held is .Some(_) || st.drag is .Some(_) { return 0 }
+    side_at(app.width, app.height, st.ptr_x, st.ptr_y) & FrameSys.sides()
+}
+
 /// What the pointer is over in the sidebar now.
 priv fn hover_sidebar(mut app: App, st: Loop) {
     let hit: Option<SideHit> = if st.held is .None && st.drag is .None {
@@ -290,6 +302,12 @@ priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev:
         }
     }
     hover_sidebar(mut app, st)
+    let side = side_under(app, st)
+    if side != 0 && ev.kind == ui.engine.EV_DOWN && ui.engine.button_from_mods(ev.mods) is .Left {
+        // The button comes up in the compositor, so nothing here may wait for it.
+        FrameSys.resize(side)
+        return false
+    }
     if st.held is .None && st.ptr_x >= 0.0 && st.ptr_x < app.side() {
         leave_link(mut app)
         app.hovered = .None
@@ -316,8 +334,9 @@ priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev:
     let target: Option<u64> = if st.held is .Some(_) { st.held } else if ev.kind == ui.engine.EV_UP { .None } else { under }
     if ev.kind == ui.engine.EV_UP { st.held = .None }
     let .Some(pane) = target else {
-        // The ground around the panels is what one moves a window without a title bar by.
-        if ev.kind == ui.engine.EV_DOWN && app.bare && ui.engine.button_from_mods(ev.mods) is .Left { FrameSys.move_along() }
+        // The ground above the panels is what one moves a window without a title bar by. On the other
+        // sides a selection that starts next to the text would move it, out of full size too.
+        if ev.kind == ui.engine.EV_DOWN && app.bare && st.ptr_y < MARGIN && ui.engine.button_from_mods(ev.mods) is .Left { FrameSys.move_along() }
         return false
     }
     if ev.kind == ui.engine.EV_DOWN {
@@ -602,7 +621,13 @@ fn run(command: [str], login_shell: str) -> u8
             handled = true
         }
         if sent { st.echo_by_ns = .Some(std.sys.Clock.now().saturating_add(ECHO_NS)) }
-        if count > 0 { let _ = win.set_cursor(pointer_shape(app, st)) }
+        if count > 0 {
+            // `ui` sends a shape only when it changes, so it has to have its usual one while another shows.
+            let side = side_under(app, st)
+            if side == 0 { FrameSys.point(0) }
+            let _ = win.set_cursor(if side == 0 { pointer_shape(app, st) } else { .Default })
+            if side != 0 { FrameSys.point(side) }
+        }
 
         if app.clicked.clone() is .Some(link) {
             app.clicked = .None

@@ -73,6 +73,10 @@ save 'cursor_blink = false\n'; clean "no message"
 hide() { d type "$1"; d key Return; swaymsg -q workspace 2; sleep "$2"; swaymsg -q workspace 1; sleep 0.3; }
 hide "clear; sleep 0.5; seq 30; echo hidden" 1; clean "a window that was hidden"; key l; clean "typing after it was hidden"; key ctrl+u
 hide "for i in 1 2 3 4 5 6 7 8 9; do sleep 0.1; echo \$i; done" 0.5; sleep 0.5; clean "a window that comes back halfway"
+if [ $lower != 0 ]; then
+  key ctrl+shift+s; key ctrl+shift+d; drag 898 598 798 498; clean "a corner dragged in"; key l; clean "typing after that"
+  drag 798 498 848 568; clean "the corner dragged out"; key l; clean "typing after that too"; key ctrl+u; key ctrl+shift+w; key ctrl+shift+s
+fi
 swaymsg -q "[title=.*] resize set 700 500"; sleep 0.3; clean "a smaller window"; key l; clean "typing in it"
 swaymsg -q "output HEADLESS-1 scale 2"; sleep 0.5; clean "a screen at 200%"; key l; clean "typing at 200%"; key Return; clean "a command at 200%"
 # Large letters need more room than the glyph texture starts with. The first ones must still be there

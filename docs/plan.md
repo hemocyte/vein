@@ -296,7 +296,11 @@ The look of the window: the sidebar and the panes on a darker ground, with 8 poi
 - `ui` always clears to its own grey. `clear_color.c` changes that, through an option of the linker in `tools/clang-wgpu`. On a Mac, or without the option, Vein fills everything itself.
 - A pane whose program set another background is filled on its own.
 - The ground, the rows and the edge come from the background and the text colour of the theme. So every theme has them, and so do the user's own colours. The text on them always keeps enough contrast.
-- `ui` asks the desktop for a title bar, which GNOME doesn't draw, and it can't move, hide or enlarge the window. `window_frame.c` sends those requests itself. It finds the window by looking at the listeners that `ui` adds. Vein shows its own buttons only when nobody draws a title bar.
+- `ui` asks the desktop for a title bar, which GNOME doesn't draw, and it can't move, resize, hide or enlarge the window. `window_frame.c` sends those requests itself. It finds the window by looking at the listeners that `ui` adds. Vein shows its own buttons only when nobody draws a title bar.
+- The 8 points around the panels resize the window there. At the top only the outer 3 do, because the rest is what one moves the window by when the sidebar is hidden. Other programs have an invisible border outside of the window for this, but `ui` can't make one.
+- The other sides never move the window. Otherwise a selection that starts beside the text would pull an enlarged window out of full size.
+- An enlarged window has no sides to drag, and one in half of the screen only the free one.
+- The shell hears of the new size when the drag pauses, so a program isn't redrawn a hundred times. That is how `ui` does it.
 
 Medians in ms unless noted, 1920x1080, measured as under "Fine-tuning". Two copies of one program differ by about 0.1 ms in typing:
 
@@ -315,8 +319,10 @@ Medians in ms unless noted, 1920x1080, measured as under "Fine-tuning". Two copi
 
 No single difference in typing is larger than the noise, but all of them were slower in that run, so a key press may take about 0.05 ms longer. In two later runs of the finished version, with the sidebar open, it was 0.02 ms faster and 0.03 ms slower. The window buttons made no difference.
 
-Not built: resizing by the edge of the window where there is no title bar, and round corners of the window itself. Not tried: GNOME, X11, a Mac. sway doesn't hide or enlarge windows, so there only the requests were checked.
+Resizing changed neither the start nor the typing delay.
+
+Not built: round corners of the window itself. Tested in GNOME's window manager without a screen (mutter 50.1, `gnome.py`), but not in the whole GNOME desktop. Not tried: X11, a Mac.
 
 ## Next
 
-1. Run Vein on the Ubuntu desktop and the Mac. On GNOME, check the window buttons, moving the window, and whether typing leaves old pixels behind.
+1. Run Vein on the Ubuntu desktop and the Mac. On GNOME, check the window buttons, moving and resizing the window, and whether typing leaves old pixels behind.

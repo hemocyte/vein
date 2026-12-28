@@ -1,0 +1,358 @@
+Gets the image for the next frame as soon as the last one is on its way, so that a key press doesn't
+wait for that. It never waits: when no image is free, the next frame gets one the usual way. It is also
+known early then which rows that image misses, and `veinRowsToDraw` tells Vein, which leaves the text
+outside of them out of the frame. When `ui` changes the swapchain after that answer, the frame gets no
+image, and Vein makes a whole one. See src/next_image.rs. This needs wgpu-partial-draw.patch.
+
+diff --git a/src/lib.rs b/src/lib.rs
+index fadaf23..36f080d 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -302,6 +302,7 @@ impl Drop for WGPURenderPassEncoderImpl {
+ unsafe impl Send for WGPURenderPassEncoderImpl {}
+ unsafe impl Sync for WGPURenderPassEncoderImpl {}
+ 
++mod next_image;
+ mod threads;
+ 
+ pub struct WGPURenderPipelineImpl {
+@@ -364,11 +365,13 @@ pub struct WGPUSurfaceImpl {
+     // Shared bool between Texture & Surface to track surface_present calls
+     has_surface_presented: Arc<atomic::AtomicBool>,
+     first_configure: threads::FirstConfigure,
++    next: next_image::Next,
+ }
+ impl Drop for WGPUSurfaceImpl {
+     fn drop(&mut self) {
+         if !thread::panicking() {
+             self.first_configure.wait();
++            next_image::give_up(self);
+             self.context.surface_drop(self.id);
+         }
+     }
+@@ -2907,6 +2910,7 @@ pub unsafe extern "C" fn wgpuInstanceCreateSurface(
+         data: Mutex::default(),
+         has_surface_presented: Arc::default(),
+         first_configure: Default::default(),
++        next: Default::default(),
+     }))
+ }
+ 
+@@ -4149,6 +4153,7 @@ pub unsafe extern "C" fn wgpuSurfaceConfigure(
+         WGPUSType_SurfaceConfigurationExtras => native::WGPUSurfaceConfigurationExtras
+     ));
+ 
++    next_image::give_up(surface);
+     match surface.first_configure.run(context, surface.id, device.id, surface_config) {
+         Some(cause) => handle_error_fatal(cause, "wgpuSurfaceConfigure"),
+         None => {
+@@ -4276,7 +4281,7 @@ pub unsafe extern "C" fn wgpuSurfaceGetCurrentTexture(
+         ),
+     };
+ 
+-    match context.surface_get_current_texture(surface.id, None) {
++    match next_image::take(surface).unwrap_or_else(|| context.surface_get_current_texture(surface.id, None)) {
+         Ok(wgc::present::SurfaceOutput { status, texture }) => {
+             surface
+                 .has_surface_presented
+@@ -4331,6 +4336,7 @@ pub unsafe extern "C" fn wgpuSurfacePresent(surface: native::WGPUSurface) -> nat
+     surface
+         .has_surface_presented
+         .store(true, atomic::Ordering::SeqCst);
++    next_image::presented(surface);
+ 
+     native::WGPUStatus_Success
+ }
+@@ -4339,6 +4345,7 @@ pub unsafe extern "C" fn wgpuSurfacePresent(surface: native::WGPUSurface) -> nat
+ pub unsafe extern "C" fn wgpuSurfaceUnconfigure(surface: native::WGPUSurface) {
+     let surface = surface.as_ref().expect("invalid surface");
+     surface.first_configure.wait();
++    next_image::give_up(surface);
+     let mut surface_data_guard = surface.data.lock();
+     let _ = surface_data_guard.take(); // drop SurfaceData
+     surface
+diff --git a/src/next_image.rs b/src/next_image.rs
+new file mode 100644
+index 0000000..64a3e26
+--- /dev/null
++++ b/src/next_image.rs
+@@ -0,0 +1,66 @@
++//! Added for Vein. Gets the image for the next frame as soon as the last one is on its way, so that a
++//! key press doesn't wait for that.
++
++use std::cell::RefCell;
++use std::sync::{Arc, Mutex, Weak};
++
++use wgc::present::{SurfaceError, SurfaceOutput};
++
++use crate::WGPUSurfaceImpl;
++
++/// The image that is waiting for a frame.
++pub(crate) type Next = Mutex<Option<SurfaceOutput>>;
++
++std::thread_local! {
++    /// The window that this thread presented to.
++    static LAST: RefCell<Weak<WGPUSurfaceImpl>> = const { RefCell::new(Weak::new()) };
++}
++
++pub(crate) unsafe fn presented(surface: &WGPUSurfaceImpl) {
++    let surface = crate::growing::share(surface as *const WGPUSurfaceImpl);
++    LAST.set(surface.map_or(Weak::new(), |surface| Arc::downgrade(&surface)));
++}
++
++/// Call this when nothing of the last frame is in use any more. It never waits: when all images are
++/// taken, the next frame gets its image the usual way.
++#[no_mangle]
++pub extern "C" fn veinNextImage() {
++    hal::vulkan::changed_rows::forget_waiting();
++    let Some(surface) = LAST.take().upgrade() else { return };
++    let mut next = surface.next.lock().unwrap();
++    if next.is_some() {
++        return;
++    }
++    let get = || surface.context.surface_get_current_texture(surface.id, None);
++    // What goes wrong here goes wrong again for the next frame, and `ui` hears about it then.
++    *next = hal::vulkan::changed_rows::without_waiting(get).ok().filter(|got| got.texture.is_some());
++    // `ui` makes new images after one that doesn't fit well.
++    if !matches!(&*next, Some(got) if matches!(got.status, wgt::SurfaceStatus::Good)) {
++        hal::vulkan::changed_rows::forget_waiting();
++    }
++}
++
++/// Which rows the next present is going to draw, after `veinSetChangedRows`: from a top to a bottom in
++/// pixels. Nothing outside of them has to be in the frame. Returns 0 when it has to be whole.
++///
++/// # Safety
++/// The two have to point to a number.
++#[no_mangle]
++pub unsafe extern "C" fn veinRowsToDraw(top: *mut i32, bottom: *mut i32) -> i32 {
++    let Some(rows) = hal::vulkan::changed_rows::needed() else { return 0 };
++    (*top, *bottom) = (rows.start, rows.end);
++    1
++}
++
++pub(crate) fn take(surface: &WGPUSurfaceImpl) -> Option<Result<SurfaceOutput, SurfaceError>> {
++    surface.next.lock().unwrap().take().map(Ok)
++}
++
++/// The images are about to go away.
++pub(crate) fn give_up(surface: &WGPUSurfaceImpl) {
++    hal::vulkan::changed_rows::forget_waiting();
++    let Some(texture) = surface.next.lock().unwrap().take().and_then(|got| got.texture) else { return };
++    // It fails when the graphics card is gone, and then there is nothing to give back.
++    let _ = surface.context.surface_texture_discard(surface.id);
++    surface.context.texture_drop(texture);
++}
+diff --git a/wgpu-hal/src/vulkan/changed_rows.rs b/wgpu-hal/src/vulkan/changed_rows.rs
+index 3567f4c..7e6c2ae 100644
+--- a/wgpu-hal/src/vulkan/changed_rows.rs
++++ b/wgpu-hal/src/vulkan/changed_rows.rs
+@@ -9,6 +9,23 @@ use ash::vk;
+ std::thread_local! {
+     static ROWS: RefCell<Vec<(i32, i32)>> = const { RefCell::new(Vec::new()) };
+     static USED: Cell<bool> = const { Cell::new(false) };
++    static NO_WAIT: Cell<bool> = const { Cell::new(false) };
++    /// What is out of date in the image that waits for the next frame. None is all of it, or no image.
++    static WAITING: RefCell<Option<Rows>> = const { RefCell::new(None) };
++    /// The next frame only fits the image that waits, because it has nothing outside of `needed`.
++    static PARTIAL: Cell<bool> = const { Cell::new(false) };
++}
++
++/// Runs `get`, in which an image of the window is there right away or not at all.
++pub fn without_waiting<T>(get: impl FnOnce() -> T) -> T {
++    NO_WAIT.set(true);
++    let got = get();
++    NO_WAIT.set(false);
++    got
++}
++
++pub(super) fn may_wait() -> bool {
++    !NO_WAIT.get()
+ }
+ 
+ /// The rows for the next present on this thread, as pairs of a top and a height in pixels. None
+@@ -18,6 +35,7 @@ pub fn set(rows: impl Iterator<Item = (i32, i32)>) -> bool {
+         r.clear();
+         r.extend(rows);
+     });
++    PARTIAL.set(false);
+     USED.replace(false)
+ }
+ 
+@@ -46,7 +64,7 @@ pub(super) fn mark_used() {
+ }
+ 
+ /// Rows from a top to a bottom, in pixels.
+-pub(super) type Rows = core::ops::Range<i32>;
++pub type Rows = core::ops::Range<i32>;
+ 
+ /// One stretch that holds both.
+ fn join(a: &Rows, b: &Rows) -> Rows {
+@@ -74,6 +92,32 @@ fn draw_all() -> bool {
+     *ALL.get_or_init(|| std::env::var_os("VEIN_DRAW_ALL").is_some())
+ }
+ 
++/// The rows to draw in an image for the next present, when these are out of date in it. None is the
++/// whole image.
++pub(super) fn to_draw(old: &Rows) -> Option<Rows> {
++    let rows = join(old, &next()?);
++    (!rows.is_empty() && !draw_all()).then_some(rows)
++}
++
++/// The rows that the next present on this thread is going to draw. None is the whole window, or that
++/// it isn't known yet. After an answer the frame doesn't get any other image, so its caller has to
++/// make a new one when `ui` changed the swapchain in between.
++pub fn needed() -> Option<Rows> {
++    let rows = WAITING.with_borrow(|old| to_draw(old.as_ref()?));
++    PARTIAL.set(rows.is_some());
++    rows
++}
++
++/// Whether a frame may get another image than the one that waited for it.
++pub(super) fn may_acquire() -> bool {
++    !PARTIAL.get()
++}
++
++/// Call it when the next frame gets another image than the one that waits.
++pub fn forget_waiting() {
++    WAITING.set(None);
++}
++
+ /// For each image of a swapchain, the rows that changed on the screen since it was drawn. None is
+ /// all of them, or an image without a picture that can be kept.
+ pub(super) struct Stale(Vec<Option<Rows>>);
+@@ -83,13 +127,12 @@ impl Stale {
+         Stale(alloc::vec![None; images])
+     }
+ 
+-    /// The rows to draw in this image for the next present. None is the whole image. Until
+-    /// `presented` the image counts as one without a picture, in case the frame gets lost.
+-    pub(super) fn begin(&mut self, image: usize, height: u32) -> Option<Rows> {
+-        let old = self.0[image].take()?;
+-        let rows = join(&old, &next()?);
+-        let rows = rows.start..rows.end.min(height as i32);
+-        (!rows.is_empty() && !draw_all()).then_some(rows)
++    /// The rows that are out of date in the image that comes next. Until `presented` the image counts
++    /// as one without a picture, in case the frame gets lost.
++    pub(super) fn begin(&mut self, image: usize) -> Option<Rows> {
++        let old = self.0[image].take();
++        WAITING.set(if may_wait() { None } else { old.clone() });
++        old
+     }
+ 
+     /// Call it before `take`, which forgets the rows.
+diff --git a/wgpu-hal/src/vulkan/command.rs b/wgpu-hal/src/vulkan/command.rs
+index aae9368..8e0c5db 100644
+--- a/wgpu-hal/src/vulkan/command.rs
++++ b/wgpu-hal/src/vulkan/command.rs
+@@ -864,8 +864,11 @@ impl crate::CommandEncoder for super::CommandEncoder {
+         // Added for Vein: this clears and draws only the rows that need it, and the rest stays.
+         if let [Some(ref cat)] = *desc.color_attachments {
+             if let Some(rows) = self.device.draw_rows(cat.target.view.texture_identity) {
+-                render_area.offset.y = rows.start;
+-                render_area.extent.height = (rows.end - rows.start) as u32;
++                let bottom = rows.end.min(desc.extent.height as i32);
++                if rows.start < bottom {
++                    render_area.offset.y = rows.start;
++                    render_area.extent.height = (bottom - rows.start) as u32;
++                }
+             }
+         }
+         let vk_viewports = [vk::Viewport {
+diff --git a/wgpu-hal/src/vulkan/device.rs b/wgpu-hal/src/vulkan/device.rs
+index c54ea03..5f93d50 100644
+--- a/wgpu-hal/src/vulkan/device.rs
++++ b/wgpu-hal/src/vulkan/device.rs
+@@ -78,8 +78,9 @@ impl super::DeviceShared {
+         &self,
+         image: super::ResourceIdentity<vk::Image>,
+     ) -> Option<super::changed_rows::Rows> {
+-        let rows = self.draw_rows.lock();
+-        rows.as_ref().filter(|r| r.0 == image).map(|r| r.1.clone())
++        let old = self.draw_rows.lock();
++        let (_, old) = old.as_ref().filter(|old| old.0 == image)?;
++        super::changed_rows::to_draw(old)
+     }
+ 
+     pub fn make_render_pass(
+diff --git a/wgpu-hal/src/vulkan/mod.rs b/wgpu-hal/src/vulkan/mod.rs
+index 57f4368..a59d6c7 100644
+--- a/wgpu-hal/src/vulkan/mod.rs
++++ b/wgpu-hal/src/vulkan/mod.rs
+@@ -498,7 +498,8 @@ struct DeviceShared {
+ 
+     empty_descriptor_set_layout: vk::DescriptorSetLayout,
+ 
+-    /// Added for Vein. The image of the window that is being drawn, when it only needs these rows.
++    /// Added for Vein. The image of the window that is drawn next, and the rows that are out of date in
++    /// it. None when that is all of them.
+     draw_rows: Mutex<Option<(ResourceIdentity<vk::Image>, changed_rows::Rows)>>,
+ 
+     // The `drop_guard` field must be the last field of this struct so it is dropped last.
+diff --git a/wgpu-hal/src/vulkan/swapchain/native.rs b/wgpu-hal/src/vulkan/swapchain/native.rs
+index e2bd8f0..e38c28c 100644
+--- a/wgpu-hal/src/vulkan/swapchain/native.rs
++++ b/wgpu-hal/src/vulkan/swapchain/native.rs
+@@ -390,6 +390,12 @@ impl Swapchain for NativeSwapchain {
+         timeout: Option<core::time::Duration>,
+         fence: &crate::vulkan::Fence,
+     ) -> Result<crate::AcquiredSurfaceTexture<crate::api::Vulkan>, crate::SurfaceError> {
++        // Added for Vein: the frame is made for an image that is gone. It is not shown, and `ui` asks
++        // for another one.
++        if !changed_rows::may_acquire() {
++            return Err(crate::SurfaceError::Timeout);
++        }
++
+         let mut timeout_ns = match timeout {
+             Some(duration) => duration.as_nanos() as u64,
+             None => u64::MAX,
+@@ -427,18 +433,24 @@ impl Swapchain for NativeSwapchain {
+         // thus waited for `locked_swapchain_semaphores.acquire`, wait for all
+         // of them to finish, thus ensuring that it's okay to pass `acquire` to
+         // `vkAcquireNextImageKHR` again.
+-        self.device.wait_for_fence(
++        //
++        // Changed for Vein: that, and an image, can be a condition instead.
++        let may_wait = changed_rows::may_wait();
++        let done = self.device.wait_for_fence(
+             fence,
+             acquire_semaphore_guard.previously_used_submission_index,
+-            timeout_ns,
++            if may_wait { timeout_ns } else { 0 },
+         )?;
++        if !may_wait && !done {
++            return Err(crate::SurfaceError::Timeout);
++        }
+ 
+         // will block if no image is available
+         let (index, suboptimal) = match unsafe {
+             profiling::scope!("vkAcquireNextImageKHR");
+             self.functor.acquire_next_image(
+                 self.raw,
+-                timeout_ns,
++                if may_wait { timeout_ns } else { 0 },
+                 acquire_semaphore_guard.acquire,
+                 self.fence,
+             )
+@@ -452,6 +464,7 @@ impl Swapchain for NativeSwapchain {
+             Err(error) => {
+                 return match error {
+                     vk::Result::TIMEOUT => Err(crate::SurfaceError::Timeout),
++                    vk::Result::NOT_READY if !may_wait => Err(crate::SurfaceError::Timeout),
+                     vk::Result::NOT_READY | vk::Result::ERROR_OUT_OF_DATE_KHR => {
+                         Err(crate::SurfaceError::Outdated)
+                     }
+@@ -499,11 +512,8 @@ impl Swapchain for NativeSwapchain {
+         }
+ 
+         let identity = self.device.texture_identity_factory.next();
+-        let height = self.config.extent.height;
+-        *self.device.draw_rows.lock() = self
+-            .stale
+-            .begin(index as usize, height)
+-            .map(|rows| (identity, rows));
++        let old = self.stale.begin(index as usize);
++        *self.device.draw_rows.lock() = old.map(|old| (identity, old));
+ 
+         let texture = crate::vulkan::SurfaceTexture {
+             index,

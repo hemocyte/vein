@@ -20,7 +20,7 @@ Package {
         Grant { via: ["ui.terminal", "http", "tls.io"], caps: [.Fs, .Net] }
     ]
     ffi: Ffi {
-        symbols: ["vein_folder", "vein_open", "vein_opened", "vein_is_this_host", "vein_changed_rows", "vein_changed_rows_done", "vein_start_begin", "vein_start_end"]
+        symbols: ["vein_folder", "vein_open", "vein_opened", "vein_is_this_host", "vein_changed_rows", "vein_changed_rows_done", "vein_next_image", "vein_rows_to_draw", "vein_start_begin", "vein_start_end"]
         linux: Link { c_sources: ["changed_area.c", "fast_start.c", "folder.c", "open.c"], c_flags: ["-std=c11", "-Wall", "-Wextra"] }
         macos: Link { c_sources: ["changed_area.c", "fast_start.c", "folder.c", "open.c"], c_flags: ["-std=c11", "-Wall", "-Wextra"] }
     }

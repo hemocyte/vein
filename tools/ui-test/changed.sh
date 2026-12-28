@@ -54,6 +54,10 @@ save 'theme = "nord"\ncursor_blink = false\n'; clean "a theme"; key l; clean "ty
 save 'theme = "solarized-light"\nfont_size = 17\ncursor_blink = false\n'; clean "a light theme and another size"; key l; clean "typing after that"
 save 'cursor_blink = false\nnonsense = 1\n'; clean "a message"; sleep 0.5; key l; clean "typing under a message"
 save 'cursor_blink = false\n'; clean "no message"
+# Nothing gets shown on another workspace. The shell goes on, and stops there or after the window is back.
+hide() { d type "$1"; d key Return; swaymsg -q workspace 2; sleep "$2"; swaymsg -q workspace 1; sleep 0.3; }
+hide "clear; sleep 0.5; seq 30; echo hidden" 1; clean "a window that was hidden"; key l; clean "typing after it was hidden"; key ctrl+u
+hide "for i in 1 2 3 4 5 6 7 8 9; do sleep 0.1; echo \$i; done" 0.5; sleep 0.5; clean "a window that comes back halfway"
 swaymsg -q "[title=.*] resize set 700 500"; sleep 0.3; clean "a smaller window"; key l; clean "typing in it"
 swaymsg -q "output HEADLESS-1 scale 2"; sleep 0.5; clean "a screen at 200%"; key l; clean "typing at 200%"; key Return; clean "a command at 200%"
 # Large letters need more room than the glyph texture starts with. The first ones must still be there

@@ -1,0 +1,85 @@
+`ui` first writes all 4 MB of its glyph texture, of which only the top rows have glyphs. A new texture
+is zero anyway, so this leaves out the empty rows at the bottom of the first write. See
+src/empty_rows.rs.
+
+diff --git a/src/empty_rows.rs b/src/empty_rows.rs
+new file mode 100644
+index 0000000..dae807d
+--- /dev/null
++++ b/src/empty_rows.rs
+@@ -0,0 +1,20 @@
++//! Added for Vein.
++
++use std::sync::atomic::Ordering;
++
++use crate::native;
++
++/// `ui` first writes all 4 MB of its glyph texture, of which only the top has glyphs. A new texture is
++/// zero anyway, so the empty rows at the bottom are left out. True when nothing is left to write.
++pub(crate) fn skip(to: &native::WGPUTexelCopyTextureInfo, data: &[u8], layout: &wgt::TexelCopyBufferLayout, size: &mut wgt::Extent3d) -> bool {
++    let Some(texture) = (unsafe { to.texture.as_ref() }) else { return false };
++    let was_empty = texture.is_empty.swap(false, Ordering::Relaxed);
++    let row = size.width as usize;
++    let whole = layout.offset == 0 && layout.bytes_per_row == Some(size.width) && data.len() == row * size.height as usize;
++    if !was_empty || row == 0 || !whole || size.depth_or_array_layers != 1 || texture.data.format != native::WGPUTextureFormat_R8Unorm {
++        return false;
++    }
++    let used = data.chunks_exact(row).rposition(|row| row.iter().fold(0, |all, byte| all | byte) != 0);
++    size.height = used.map_or(0, |last| last as u32 + 1);
++    size.height == 0
++}
+diff --git a/src/lib.rs b/src/lib.rs
+index 30af0d4..f9012c3 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -364,7 +364,10 @@ pub struct WGPUTextureImpl {
+     surface_id: Option<id::SurfaceId>,
+     // Shared bool between Texture & Surface to track surface_present calls
+     has_surface_presented: Arc<atomic::AtomicBool>,
++    // Nothing was written yet, so all of it reads as zero.
++    is_empty: atomic::AtomicBool,
+ }
++mod empty_rows;
+ impl Drop for WGPUTextureImpl {
+     fn drop(&mut self) {
+         if thread::panicking() {
+@@ -2589,6 +2592,7 @@ pub unsafe extern "C" fn wgpuDeviceCreateTexture(
+             mip_level_count: descriptor.mipLevelCount,
+             sample_count: descriptor.sampleCount,
+         },
++        is_empty: atomic::AtomicBool::new(true),
+     }))
+ }
+ 
+@@ -3178,12 +3182,19 @@ pub unsafe extern "C" fn wgpuQueueWriteTexture(
+         (queue.queue.id, &queue.queue.context, &queue.error_sink)
+     };
+ 
++    let destination = destination.expect("invalid destination");
++    let data = make_slice(data.cast(), data_size);
++    let layout = conv::map_texture_data_layout(data_layout.expect("invalid data layout"));
++    let mut size = conv::map_extent3d(write_size.expect("invalid write size"));
++    if empty_rows::skip(destination, data, &layout, &mut size) {
++        return;
++    }
+     if let Err(cause) = context.queue_write_texture(
+         queue_id,
+-        &conv::map_image_copy_texture(destination.expect("invalid destination")),
+-        make_slice(data.cast(), data_size),
+-        &conv::map_texture_data_layout(data_layout.expect("invalid data layout")),
+-        &conv::map_extent3d(write_size.expect("invalid write size")),
++        &conv::map_image_copy_texture(destination),
++        data,
++        &layout,
++        &size,
+     ) {
+         handle_error(error_sink, cause, None, "wgpuQueueWriteTexture");
+     }
+@@ -4221,6 +4232,7 @@ pub unsafe extern "C" fn wgpuSurfaceGetCurrentTexture(
+                     data: surface_data.texture_data,
+                     surface_id: Some(surface.id),
+                     has_surface_presented: surface.has_surface_presented.clone(),
++                    is_empty: atomic::AtomicBool::new(false),
+                 })),
+                 None => std::ptr::null_mut(),
+             };

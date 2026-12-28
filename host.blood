@@ -284,10 +284,9 @@ extern service StartSys {
     priv fn end() = "vein_start_end"
 }
 
-/// Tries the graphics drivers that fit this computer, and then all of them.
+/// Call `StartSys.begin(0)` first. Tries the graphics drivers that fit this computer, and then all of them.
 priv fn open_window(width: f32, height: f32) -> ui.Window needs { ui.WindowHost, StartSys } {
     let mode = ui.SurfaceMode.Standard { start_hidden: true, min_w_pt: 240.0, min_h_pt: 140.0, tabbed: true }
-    StartSys.begin(0)
     let win = ui.Window.open(width, height, "Vein", ui.tokens.Theme.Dark, mode)
     StartSys.end()
     if win.is_open() { return win }
@@ -303,6 +302,7 @@ fn run(command: [str], login_shell: str) -> u8
 {
     let tracing = std.sys.Env.var("VEIN_TRACE") is .Some(_)
     trace(tracing, "start")
+    StartSys.begin(0)
     let home = std.sys.Env.var("HOME") ?? ""
     let path = config_path(std.sys.Env.var("XDG_CONFIG_HOME") ?? "", home)
     let (file, found) = ConfigFile.open(path, std.sys.Clock.now())

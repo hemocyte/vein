@@ -26,6 +26,9 @@ is "the window opened" "$([ -s "$work/env" ] && echo yes)" yes
 is "programs in Vein don't get Vein's choice" "$(grep -cE 'VK_|NODEVICE_SELECT' "$work/env")" 0
 is "nothing on standard error" "$(cat "$out/errors")" ""
 stop
+is "Vein's copy of the shader is the one in \`ui\`" "$(python3 -c '
+import sys
+print(open(sys.argv[1], "rb").read().count(open(sys.argv[2], "rb").read()))' "$vein" "$root/ui_shader.wgsl")" 2
 start VK_LOADER_DRIVERS_SELECT='*lvp*'
 is "your own choice counts" "$(loaded 'vulkan_lvp')$(loaded 'vulkan_(intel|radeon|nouveau)')" 10
 is "and programs still get it" "$(grep '^VK_' "$work/env")" "VK_LOADER_DRIVERS_SELECT=*lvp*"

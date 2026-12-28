@@ -1,0 +1,12 @@
+#!/bin/bash
+# Installs what Vein needs to open and measure a window on this machine.
+# Usage: install-ubuntu.sh --simulate | sudo install-ubuntu.sh
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
+PKGS=(mesa-vulkan-drivers vulkan-tools weston alacritty foot
+  libwayland-dev libxkbcommon-dev libxcb1-dev libxcb-randr0-dev
+  libfreetype-dev libharfbuzz-dev libfontconfig-dev)
+if [ "${1:-}" = "--simulate" ]; then exec apt-get -s install --no-install-recommends "${PKGS[@]}"; fi
+apt-get install -y --no-remove --no-install-recommends "${PKGS[@]}"
+# Lets your user open the GPU's render device without root.
+usermod -aG render "${SUDO_USER:?run this with sudo}"

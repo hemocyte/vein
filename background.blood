@@ -1,0 +1,22 @@
+/// The window's background. Drawing it as a rectangle more than triples the graphics card's work
+/// for a frame, so Vein leaves it to the colour that `ui` clears the window to whenever they match.
+namespace vein
+
+/// What `ui` clears a dark window to on Linux. On a Mac it clears to transparent.
+const CLEAR_COLOR: ui.terminal.Srgb = ui.terminal.Srgb { r: 22, g: 22, b: 24 }
+
+fn dark_theme() -> ui.terminal.Theme {
+    ui.terminal.Theme { bg: CLEAR_COLOR, cursor_text: CLEAR_COLOR, ..ui.terminal.Theme.dark() }
+}
+
+fn needs_rectangle(background: vt.Rgb, reversed: bool, platform: ui.terminal.HostPlatform) -> bool {
+    platform is ui.terminal.HostPlatform.MacOs
+        || reversed
+        || background != vt.Rgb.new(CLEAR_COLOR.r, CLEAR_COLOR.g, CLEAR_COLOR.b)
+}
+
+/// Call before drawing: programs can change the background colour or reverse the screen at any time.
+fn update_background(mut pane: ui.terminal.PaneState, platform: ui.terminal.HostPlatform) {
+    let drawn = needs_rectangle(pane.snap_palette.get(.Background), pane.snap_reverse_video, platform)
+    pane.bg_alpha = if drawn { 1.0 } else { 0.0 }
+}

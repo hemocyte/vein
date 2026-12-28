@@ -1,0 +1,39 @@
+namespace vein
+
+priv fn show(mut pane: ui.terminal.PaneState, output: str) {
+    let actions: Vec<ui.terminal.PaneAction> = []
+    pane.feed(std.bytes.of_str(output).view_of(), 0, mut actions)
+}
+
+test "the theme's own background needs no rectangle on Linux" {
+    let bg = dark_theme().bg
+    assert !needs_rectangle(vt.Rgb.new(bg.r, bg.g, bg.b), false, .Other)
+}
+
+test "a Mac always needs the rectangle, because its window clears to transparent" {
+    let bg = dark_theme().bg
+    assert needs_rectangle(vt.Rgb.new(bg.r, bg.g, bg.b), false, .MacOs)
+}
+
+test "a changed background colour is drawn, and resetting it drops the rectangle again" {
+    let pane = ui.terminal.PaneState.new(4, 20, .Dark)
+    pane.set_custom_theme(dark_theme(), .Dark)
+    update_background(mut pane, .Other)
+    assert pane.bg_alpha == 0.0
+
+    show(mut pane, "\x1b]11;#204060\x07")
+    update_background(mut pane, .Other)
+    assert pane.bg_alpha == 1.0
+
+    show(mut pane, "\x1b]111\x07")
+    update_background(mut pane, .Other)
+    assert pane.bg_alpha == 0.0
+}
+
+test "a reversed screen is drawn" {
+    let pane = ui.terminal.PaneState.new(4, 20, .Dark)
+    pane.set_custom_theme(dark_theme(), .Dark)
+    show(mut pane, "\x1b[?5h")
+    update_background(mut pane, .Other)
+    assert pane.bg_alpha == 1.0
+}

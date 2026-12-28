@@ -1,0 +1,47 @@
+/// Font faces and cell size.
+namespace vein
+
+const FONT_SIZE_PT: f32 = 13.0
+
+/// Binds the first installed face of `names` to `slot`, or falls back to the regular face.
+priv fn bind_face(mut win: ui.Window, slot: u8, names: [str], weight: u8) -> u8 needs { ui.WindowHost } {
+    for name in names {
+        if win.font(slot, name, weight) { return slot }
+    }
+    ui.FACE_MONO
+}
+
+fn bind_faces(mut win: ui.Window, mut pane: ui.terminal.PaneState) needs { ui.WindowHost } {
+    pane.bold_face = bind_face(mut win, ui.FACE_USER, ["SF Mono", "Menlo", "DejaVu Sans Mono"], 3)
+    pane.italic_face = bind_face(mut win, ui.FACE_USER + 1, ["SFMono-RegularItalic", "Menlo-Italic", "DejaVuSansMono-Oblique"], 0)
+    pane.bold_italic_face = bind_face(mut win, ui.FACE_USER + 2, ["SFMono-BoldItalic", "Menlo-BoldItalic", "DejaVuSansMono-BoldOblique"], 0)
+}
+
+fn window_scale(win: ui.Window) -> f32 needs { ui.WindowHost } {
+    let backing: f32 = match win.window_display() {
+        .Some(d) => d.scale,
+        .None => 1.0,
+    }
+    let total = backing * win.ui_scale()
+    if std.f32.is_finite(total) && total > 0.0 { total } else { 1.0 }
+}
+
+fn measure_cell(win: ui.Window) -> ui.terminal.CellMetrics needs { ui.WindowHost } {
+    let base = ui.terminal.CellMetrics.default_mono()
+    let sample: f32 = win.measure_text("MMMMMMMMMM", FONT_SIZE_PT, ui.FACE_MONO, "")
+    let cell_w: f32 = if std.f32.is_finite(sample) && sample >= 20.0 { sample / 10.0 } else { base.cell_w }
+    let scale_factor = window_scale(win)
+    if win.font_metrics(FONT_SIZE_PT, ui.FACE_MONO) is .Some(fm) {
+        if fm.valid() && fm.line_h() >= 8.0 {
+            return ui.terminal.CellMetrics {
+                cell_w,
+                cell_h: fm.line_h() * 1.12,
+                ascent: fm.ascent,
+                descent: fm.descent,
+                scale_factor,
+                ..base
+            }
+        }
+    }
+    ui.terminal.CellMetrics { cell_w, scale_factor, ..base }
+}

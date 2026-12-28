@@ -1,0 +1,77 @@
+# Plan
+
+## Decisions
+
+| Decision | Choice |
+|---|---|
+| Goal | A daily terminal |
+| Base | A new app on Blood's `vt`, `pty` and `ui` |
+| Pane | Start with `ui.terminal`, replace it if it is too slow |
+| Speed target | Match or beat Alacritty on typing delay, start time and memory. foot is measured for comparison |
+| Speed against features | Speed wins: a feature that measurably slows typing or start is fixed or dropped |
+| Tabs and splits | Both |
+| Images and ligatures | In the first version |
+| Systems | Ubuntu and Apple Silicon Macs |
+| Config | One TOML file that reloads when saved |
+
+Never: AI, accounts, telemetry, plugins, a settings window, an SSH client.
+
+## Prototype results, 28 December 2026
+
+Medians on an Intel i5-9500T with UHD 630 graphics, Ubuntu 26.04, a 1920x1080 display without a screen at 60 Hz. Vein 0.1.0 with Blood 0.0.25, Alacritty and foot from Ubuntu's packages. Keys were simulated, so keyboard and monitor delay are not in these numbers.
+
+| | Vein | Alacritty | foot |
+|---|---|---|---|
+| Typing delay, full screen, ms | 5.8 | 4.7 | 3.3 |
+| Typing delay, 800x600, ms | 4.2 | 3.4 | 3.3 |
+| Start, ms | 147 | 84 | 20 |
+| Memory, MB | 80 | 68 | 10 |
+| Memory after 60 MB of text, MB | 94 | 127 | 20 |
+| Graphics memory, MB | 253 | 28 | 0 |
+| Plain text, MB/s | 162 | 58 | 88 |
+| Coloured text, MB/s | 69 | 65 | 98 |
+| Unicode text, MB/s | 65 | 79 | 51 |
+
+The typing delays were measured again after the background fix below, 100 key presses each. Before it, Vein took 8.9 and 4.8 ms.
+
+Start times vary: Vein's median was between 119 and 147 ms over three runs, and Alacritty's 70 and 84 ms over two. All of them are warm starts. The very first launch took 557 ms to open the window. Text speed is the median of three rounds, and Vein's plain text ran between 130 and 179 MB/s.
+
+What takes the time:
+
+- Vein hands over a finished frame about 1.7 ms after a key arrives. The rest of the typing delay comes after that and grows with the window. See "Cause of the typing delay".
+- About 80 of the first 110 ms go to `ui` opening the window. Loading only the Intel driver saves about 11 ms.
+- wgpu-native reserves graphics memory in large blocks. `ui`'s README says that only a changed wgpu-native build avoids it.
+
+### Cause of the typing delay
+
+Two things explain the whole gap to Alacritty, and both grow with the window:
+
+1. **The background, fixed on Linux.** The pane drew it as one rectangle over the whole window, through `ui`'s general shader for rounded corners, borders and shadows. A frame then takes the graphics card 5.0 ms. It takes 1.5 ms when the window is cleared to the background colour instead.
+2. **The changed area.** `ui` reports the whole window as changed on every key, so the desktop redraws all of it. Alacritty and foot report a small area around the cursor.
+
+Full screen, medians, all variants in rotating order over four rounds:
+
+| | Typing delay, ms |
+|---|---|
+| Vein before the fix | 8.9 |
+| Without the rectangle (`pane.bg_alpha = 0`, `ui` unchanged) | 5.7 |
+| Without the rectangle, and only the top 40 pixels reported as changed | 4.6 |
+| Alacritty | 4.7 |
+
+At 800x600, both changes took Vein from 4.8 to 3.5 ms, against 3.2 ms for Alacritty. Only the order within one table can be compared: runs at other times differed by up to 1.7 ms for the same program.
+
+`background.blood` leaves the rectangle out when the background is the colour that `ui` clears the window to, which is 22, 22, 24 for a dark window. Vein's theme uses that colour. A program that changes the background or reverses the screen gets the rectangle back. On a Mac it is always drawn, because the window there clears to transparent.
+
+The test forced the smaller area from outside with a shim. wgpu-native has no call for it. The Intel driver does offer it, as `VK_KHR_incremental_present`. The clock of the graphics card wasn't fixed, because that needs root.
+
+Known gaps:
+
+- Emoji show as boxes on Linux. `ui` has no colour emoji there, in 0.0.25 either. The Mac side of `ui` does, and Vein turns it on.
+- Bold and italic look like normal text unless DejaVu Sans Mono is installed, because Vein asks for that font by name. With Liberation Mono put in its place in a test copy, both drew correctly.
+- With simulated keys, the first letter after start was lost in 1 of 8 runs. Alacritty lost it in 8 of 8 and foot in none. Check it with a real keyboard.
+
+## Next
+
+1. Decide how to report the changed area: a changed wgpu-native, or a renderer of our own that uses Vulkan directly.
+2. Run it on the Ubuntu desktop and the Mac. GNOME draws no title bar for `ui` windows under Wayland, so check whether the window can be moved and closed.
+3. Then tabs, splits, config, themes, links, images and ligatures.

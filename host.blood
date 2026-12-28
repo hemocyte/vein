@@ -1,0 +1,324 @@
+/// The window loop: one thread that sleeps until the window or the shell has something to say.
+namespace vein
+
+priv const COLS: u64 = 100
+priv const ROWS: u64 = 30
+priv const EVENT_CAP: u64 = 64
+priv const IME_CAP: u64 = 1024
+/// Reading stops after this long so that typing stays responsive while a program floods output.
+priv const READ_BUDGET_NS: u64 = 4_000_000
+/// Smallest gap between two frames that only show program output.
+priv const FRAME_NS: u64 = 8_000_000
+/// How long a frame waits for the shell's answer to a key, so that the first frame shows the letter.
+priv const ECHO_NS: u64 = 3_000_000
+priv const IDLE_WAIT_MS: u64 = 2_000
+
+struct App {
+    pane: ui.terminal.PaneState
+    title: str = "Vein"
+}
+
+struct Loop {
+    open: bool = true
+    first_frame: bool = true
+    last_present_ns: u64 = 0
+    /// Set while a key went to the shell and nothing has come back yet.
+    echo_by_ns: Option<u64> = .None
+    ptr_x: f32 = 0.0
+    ptr_y: f32 = 0.0
+}
+
+priv fn draw(app: App, mut v: ui.View<u8>) {
+    v.stack("vein", ui.Box.fill()) { mut v =>
+        ui.terminal.view_pane(app.pane, mut v)
+    }
+}
+
+priv fn on(mut _app: App, move _msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> {
+    move cmds
+}
+
+fn elapsed(from_ns: u64, to_ns: u64) -> u64 {
+    if to_ns > from_ns { to_ns - from_ns } else { 0 }
+}
+
+/// When a waiting frame may be drawn. `echoed` says that the shell just answered a key.
+fn frame_at(last_present_ns: u64, echo_by_ns: Option<u64>, echoed: bool) -> u64 {
+    if echoed { return 0 }
+    let paced = last_present_ns.saturating_add(FRAME_NS)
+    match echo_by_ns {
+        .Some(by) => if by > paced { by } else { paced },
+        .None => paced,
+    }
+}
+
+/// Milliseconds the loop may sleep before `until`.
+fn wait_ms(now_ns: u64, until: u64) -> u64 {
+    if until <= now_ns { return 0 }
+    let left = until - now_ns
+    if left >= IDLE_WAIT_MS * 1_000_000 { return IDLE_WAIT_MS }
+    (left + 999_999) / 1_000_000
+}
+
+priv fn warn(what: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("vein: ${what}")
+}
+
+priv fn trace(on: bool, what: str) needs { std.sys.Stdio, std.sys.Clock } {
+    if on { std.sys.Stdio.eprintln("vein-trace ${what} ${std.sys.Clock.now()}") }
+}
+
+fn sends_bytes(actions: Vec<ui.terminal.PaneAction>) -> bool {
+    for a in actions {
+        if a is .SendBytes(_) { return true }
+    }
+    false
+}
+
+/// Carries out what the pane asked for. Returns false when the shell can no longer be written to.
+priv fn run_actions(mut app: App, mut shell: ui.terminal.LocalSession, win: ui.Window, move actions: Vec<ui.terminal.PaneAction>, now_ns: u64) -> bool
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc }
+{
+    let alive = true
+    for act in move actions {
+        match move act {
+            .SendBytes(bytes) => {
+                try {
+                    let _ = shell.send(bytes.view_of())?
+                } catch {
+                    std.sys.IoError { .. } => { alive = false }
+                }
+            }
+            .ResizePty { size, pixels } => {
+                try {
+                    shell.resize(size, pixels)?
+                } catch {
+                    std.sys.IoError { .. } => { alive = false }
+                }
+            }
+            .CopyText(text) => {
+                let _ = win.clipboard_write(text)
+            }
+            .RequestPaste => {
+                if win.clipboard_read() is .Some(clip) {
+                    let more: Vec<ui.terminal.PaneAction> = []
+                    app.pane.handle_input(ui.terminal.PaneInput.Paste(clip), now_ns, mut more)
+                    for m in move more {
+                        if move m is .SendBytes(bytes) {
+                            try {
+                                let _ = shell.send(bytes.view_of())?
+                            } catch {
+                                std.sys.IoError { .. } => { alive = false }
+                            }
+                        }
+                    }
+                }
+            }
+            .TitleChanged(title) => {
+                if title != app.title {
+                    let _ = win.set_title(title)
+                    app.title = move title
+                }
+            }
+            .Bell | .OpenLink(_) | .CwdChanged(_) | .OscExt(_) | .TmuxControl(_) => {}
+        }
+    }
+    alive
+}
+
+priv fn read_ime(win: ui.Window, kind: u32, mut scratch: buf<u8>) -> str needs { ui.WindowHost } {
+    if kind != ui.engine.EV_PREEDIT && kind != ui.engine.EV_COMMIT { return "" }
+    let got: u64 = {
+        let dst: [u8] = std.buf.slice_u8_mut(mut scratch, 0, IME_CAP)
+        if kind == ui.engine.EV_PREEDIT { win.ime_preedit(mut dst) } else { win.ime_commit(mut dst) }
+    }
+    let out = std.bytes.Bytes.new()
+    for i in 0..got { out.push_byte(scratch.get(i)) }
+    out.into_str_lossy()
+}
+
+/// Reads what the shell has written, up to the time budget. Returns false once the shell is gone.
+priv fn read_shell(mut app: App, mut shell: ui.terminal.LocalSession, win: ui.Window, limits: ui.terminal.KittyTransferLimits, mut rx: std.bytes.Bytes, mut got_output: bool) -> bool
+    needs { ui.WindowHost, pty.PtySys, ui.terminal.KittyTransferSys, std.os.Libc, std.sys.Clock }
+{
+    let start = std.sys.Clock.now()
+    let now = start
+    while elapsed(start, now) < READ_BUDGET_NS {
+        rx.clear()
+        let got: ui.terminal.PollRead = try {
+            shell.poll_read(mut rx)?
+        } catch {
+            std.sys.IoError { .. } => ui.terminal.PollRead.Eof,
+        }
+        match got {
+            .Ready(_) => {
+                got_output = true
+                let actions: Vec<ui.terminal.PaneAction> = []
+                app.pane.feed_local_deferred(rx.view_of(), now, limits, mut actions)
+                if !run_actions(mut app, mut shell, win, move actions, now) { return false }
+            }
+            .Pending => return true,
+            .Eof => return false,
+        }
+        now = std.sys.Clock.now()
+    }
+    true
+}
+
+fn run(program: str, args: [str]) -> u8
+    needs { ui.WindowHost, pty.PtySys, ui.terminal.KittyTransferSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
+{
+    let tracing = std.sys.Env.var("VEIN_TRACE") is .Some(_)
+    trace(tracing, "start")
+    let base = ui.terminal.CellMetrics.default_mono()
+    let win = ui.Window.open(
+        COLS.to_f32() * base.cell_w + base.pad_x * 2.0,
+        ROWS.to_f32() * base.cell_h + base.pad_y * 2.0,
+        "Vein", ui.tokens.Theme.Dark,
+        ui.SurfaceMode.Standard { start_hidden: true, min_w_pt: 240.0, min_h_pt: 140.0 },
+    )
+    if !win.is_open() {
+        warn("could not open a window")
+        return 1
+    }
+    trace(tracing, "window")
+
+    let cell = measure_cell(win)
+    let width: f32 = std.f32.ceil(COLS.to_f32() * cell.cell_w + cell.pad_x * 2.0)
+    let height: f32 = std.f32.ceil(ROWS.to_f32() * cell.cell_h + cell.pad_y * 2.0)
+    win.set_logical_size(width.to_u32(), height.to_u32())
+    let size = cell.grid_for(width, height)
+    let pane = ui.terminal.PaneState.new(size.rows, size.cols, .Dark)
+    pane.set_custom_theme(dark_theme(), .Dark)
+    pane.set_metrics(cell, FONT_SIZE_PT)
+    bind_faces(mut win, mut pane)
+    pane.color_emoji_icons = win.has_cap(ui.CAP_ICONS)
+    trace(tracing, "fonts")
+
+    let spawned: Option<ui.terminal.LocalSession> = try {
+        .Some(ui.terminal.LocalSession.spawn(program, args, "", size)?)
+    } catch {
+        std.sys.IoError { .. } => .None,
+    }
+    let .Some(shell) = move spawned else {
+        warn("could not start ${program}")
+        win.close()
+        return 1
+    }
+    let wake: Option<ui.FdWake> = match shell.wait_handle().as_raw_fd() {
+        .Some(fd) => win.watch_fd(fd),
+        .None => .None,
+    }
+    let .Some(watch) = move wake else {
+        warn("could not watch the shell for output")
+        let _ = shell.kill_and_close()
+        win.close()
+        return 1
+    }
+    win.set_visible(true)
+
+    let app = App { pane: move pane }
+    let scene: ui.Scene<u8> = ui.Scene.open<u8>(512, width, height)
+    scene.prefer(.Instant)
+    let limits = ui.terminal.KittyTransferLimits.local_with_tmpdir(std.sys.Env.var("TMPDIR"))
+    let platform = ui.terminal.HostPlatform.current()
+    let tracker = ui.terminal.InputTracker.new()
+    let rx = std.bytes.Bytes.with_capacity(65_536)
+    let ime = std.buf.filled<u8>(IME_CAP, 0)
+    let events = std.buf.filled<ui.engine.HostEvent>(EVENT_CAP, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
+    let st = Loop {}
+
+    while st.open {
+        let before = std.sys.Clock.now()
+        let waiting = app.pane.dirty || app.pane.has_pending_snapshot() || win.has_pending_submit()
+        let until: u64 = if st.first_frame {
+            before
+        } else if waiting {
+            // The pane reports an unpublished snapshot as an immediate timer, so only the frame decides.
+            frame_at(st.last_present_ns, st.echo_by_ns, false)
+        } else {
+            app.pane.next_tick_deadline_ns(before) ?? std.u64.MAX
+        }
+        let sleep = if shell.has_pending_tx() { 1 } else { wait_ms(before, until) }
+        let count: u64 = {
+            let into = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0, EVENT_CAP)
+            win.poll(sleep, mut into)
+        }
+
+        let handled = false
+        let actions: Vec<ui.terminal.PaneAction> = []
+        for i in 0..count {
+            let ev = events.get(i)
+            if ev.kind == ui.engine.EV_QUIT { st.open = false }
+            if ev.kind == ui.engine.EV_RESIZE {
+                let w: f32 = ev.a.to_f32() / 16.0
+                let h: f32 = ev.b.to_f32() / 16.0
+                app.pane.set_metrics(ui.terminal.CellMetrics { scale_factor: window_scale(win), ..app.pane.metrics }, FONT_SIZE_PT)
+                app.pane.dirty = true
+                if w > 0.0 && h > 0.0 {
+                    scene.input_with(mut app, ui.Input.Resize { width: w, height: h }, draw, on)
+                }
+            }
+            if ev.kind == ui.engine.EV_DOWN || ev.kind == ui.engine.EV_MOVE || ev.kind == ui.engine.EV_UP {
+                st.ptr_x = ev.a.to_f32() / 16.0
+                st.ptr_y = ev.b.to_f32() / 16.0
+            }
+            app.pane.flush_snapshot()
+            let text = read_ime(win, ev.kind, mut ime)
+            let ctx = ui.terminal.InputContext {
+                overlay_open: !(app.pane.overlay is ui.terminal.Overlay.None),
+                has_selection: app.pane.selection is .Some(_),
+                platform,
+            }
+            let now = std.sys.Clock.now()
+            let stamped = ui.engine.HostEvent { t_ns: now, ..ev }
+            if ui.terminal.translate_host_event(stamped, app.pane.metrics, app.pane.term.size(), st.ptr_x, st.ptr_y, ctx, text, mut tracker) is .Some(inp) {
+                app.pane.handle_input(inp, now, mut actions)
+                handled = true
+            }
+        }
+        let sent = sends_bytes(actions)
+        if sent { st.echo_by_ns = .Some(std.sys.Clock.now().saturating_add(ECHO_NS)) }
+        if !run_actions(mut app, mut shell, win, move actions, std.sys.Clock.now()) { st.open = false }
+        if shell.has_pending_tx() {
+            try {
+                let _ = shell.flush_tx()?
+            } catch {
+                std.sys.IoError { .. } => { st.open = false }
+            }
+        }
+        let got_output = false
+        if !read_shell(mut app, mut shell, win, limits, mut rx, mut got_output) { st.open = false }
+        let _ = watch.rearm()
+
+        let now = std.sys.Clock.now()
+        let echoed = got_output && (st.echo_by_ns is .Some(_))
+        // Selecting and scrolling involve no shell, so there is nothing to wait for.
+        let local = handled && !sent
+        if !st.first_frame && !local && now < frame_at(st.last_present_ns, st.echo_by_ns, echoed) { continue }
+        st.echo_by_ns = .None
+        app.pane.flush_snapshot()
+        let ticks: Vec<ui.terminal.PaneAction> = []
+        app.pane.tick(now, mut ticks)
+        if !run_actions(mut app, mut shell, win, move ticks, now) { st.open = false }
+        if app.pane.has_pending_media_sync() { app.pane.sync_gpu_media(mut win) }
+        if app.pane.dirty || st.first_frame || win.has_pending_submit() {
+            app.pane.dirty = false
+            update_background(mut app.pane, platform)
+            scene.invalidate()
+            let kind = scene.step_host_with(app, mut win, draw)
+            let _ = win.present(mut scene, kind, scene.wants_frame())
+            app.pane.mark_presented()
+            st.last_present_ns = std.sys.Clock.now()
+            if st.first_frame { trace(tracing, "first-frame") }
+            st.first_frame = false
+        }
+    }
+
+    watch.close()
+    app.pane.release_gpu_media(mut win)
+    scene.close()
+    win.close()
+    let _ = shell.kill_and_close()
+    0
+}

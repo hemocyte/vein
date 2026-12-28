@@ -1,0 +1,17 @@
+namespace vein
+
+test "no arguments start the shell" {
+    assert parse_args([]) == .Shell
+}
+
+test "-e passes the command's own flags through" {
+    assert parse_args(["-e", "ls", "--help"]) == .Command(["ls", "--help"])
+}
+
+test "-e without a command is refused" {
+    assert parse_args(["-e"]) == .Bad("-e needs a command")
+}
+
+test "an unknown option is refused" {
+    assert parse_args(["--nope"]) == .Bad("unknown option: --nope")
+}

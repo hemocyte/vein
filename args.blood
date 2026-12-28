@@ -1,0 +1,31 @@
+/// Command line of `vein`.
+namespace vein
+
+pub const VERSION: str = "0.1.0"
+
+pub const HELP: str = "usage: vein [-e COMMAND [ARGS...]]\n\n  -e          run COMMAND instead of your shell\n  --version   print the version\n  --help      print this text\n"
+
+@derive(Eq, Show)
+pub enum Launch {
+    Shell
+    Command(Vec<str>)
+    Help
+    Version
+    Bad(str)
+}
+
+/// Everything after `-e` belongs to the command, so its own flags pass through untouched.
+pub fn parse_args(words: [str]) -> Launch {
+    if words.len == 0 { return .Shell }
+    match words[0] {
+        "-e" => {
+            if words.len == 1 { return .Bad("-e needs a command") }
+            let command: Vec<str> = []
+            for w in words[1..words.len] { command.push(w.clone()) }
+            .Command(move command)
+        }
+        "-h" | "--help" => .Help,
+        "-V" | "--version" => .Version,
+        other => .Bad("unknown option: ${other}"),
+    }
+}

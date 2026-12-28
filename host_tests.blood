@@ -1,0 +1,25 @@
+namespace vein
+
+test "an idle window sleeps as long as it can" {
+    assert wait_ms(5_000_000_000, std.u64.MAX) == 2_000
+}
+
+test "sleep rounds up, so the loop does not wake too early" {
+    assert wait_ms(103_100_000, 108_000_000) == 5
+}
+
+test "a late frame is drawn at once" {
+    assert wait_ms(200_000_000, 108_000_000) == 0
+}
+
+test "program output keeps its gap to the last frame" {
+    assert frame_at(100_000_000, .None, false) == 108_000_000
+}
+
+test "a key waits for the shell's answer before drawing" {
+    assert frame_at(100_000_000, .Some(203_000_000), false) == 203_000_000
+}
+
+test "the shell's answer to a key is drawn at once" {
+    assert frame_at(100_000_000, .Some(103_000_000), true) == 0
+}

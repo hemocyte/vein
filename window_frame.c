@@ -35,6 +35,9 @@ static Mode real_mode;
 static struct wl_pointer_listener pointer_listener;
 static void (*real_button)(void *, struct wl_pointer *, uint32_t, uint32_t, uint32_t, uint32_t);
 static void (*real_enter)(void *, struct wl_pointer *, uint32_t, struct wl_surface *, wl_fixed_t, wl_fixed_t);
+static struct wl_keyboard_listener keyboard_listener;
+static void (*real_key)(void *, struct wl_keyboard *, uint32_t, uint32_t, uint32_t, uint32_t);
+static uint32_t key_presses;
 static struct wl_registry_listener registry_listener;
 static void (*real_global)(void *, struct wl_registry *, uint32_t, const char *, uint32_t);
 
@@ -63,6 +66,11 @@ static void on_mode(void *data, struct wl_proxy *proxy, uint32_t mode) {
 static void on_button(void *data, struct wl_pointer *p, uint32_t serial, uint32_t time, uint32_t button, uint32_t state) {
     if (state == WL_POINTER_BUTTON_STATE_PRESSED) press = serial;
     real_button(data, p, serial, time, button, state);
+}
+
+static void on_key(void *data, struct wl_keyboard *k, uint32_t serial, uint32_t time, uint32_t key, uint32_t state) {
+    if (state == WL_KEYBOARD_KEY_STATE_PRESSED) key_presses++;
+    real_key(data, k, serial, time, key, state);
 }
 
 static void on_enter(void *data, struct wl_pointer *p, uint32_t serial, struct wl_surface *surface, wl_fixed_t x, wl_fixed_t y) {
@@ -111,6 +119,12 @@ __attribute__((visibility("hidden"))) Listener vein_listener(struct wl_proxy *pr
         pointer_shape = NULL;
         return (Listener)&pointer_listener;
     }
+    if (strcmp(class, "wl_keyboard") == 0) {
+        keyboard_listener = *(const struct wl_keyboard_listener *)listener;
+        real_key = keyboard_listener.key;
+        keyboard_listener.key = on_key;
+        return (Listener)&keyboard_listener;
+    }
     if (strcmp(class, "wl_registry") == 0) {
         // A new connection. `ui` makes a second one when the window can't open at first, and what came from
         // the first one is gone by then.
@@ -129,6 +143,9 @@ int32_t vein_window_bare(void) {
     if (asked < 0) asked = getenv("VEIN_OWN_BUTTONS") != NULL;
     return window && (!framed || asked);
 }
+
+// How often a key went down, without the repeats of one that is held. Always 0 under X11 and on a Mac.
+uint32_t vein_key_presses(void) { return key_presses; }
 
 static void request(uint32_t what) { wl_proxy_marshal_flags(window, what, NULL, wl_proxy_get_version(window), 0); }
 
@@ -156,6 +173,7 @@ void vein_window_point(int32_t side) {
 void vein_window_hide(void) { if (window) request(SET_MINIMIZED); }
 void vein_window_zoom(void) { if (window) request(maximized ? UNSET_MAXIMIZED : SET_MAXIMIZED); }
 #else
+uint32_t vein_key_presses(void) { return 0; }
 int32_t vein_window_bare(void) { return 0; }
 void vein_window_move(void) {}
 int32_t vein_window_sides(void) { return 0; }

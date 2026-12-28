@@ -2,6 +2,7 @@
 namespace vein
 
 priv const PATH_CAP: u64 = 4096
+priv const NAME_CAP: u64 = 64
 
 /// Set by other terminals. Programs that find one think they run in that terminal, which happens when
 /// Vein is started from it, and then draw pictures its way.
@@ -12,6 +13,7 @@ priv const OTHER_TERMINALS: [str; 11] = [
 
 extern service FolderSys {
     priv fn folder(fd: i32, mut out: [u8]) -> i32 = "vein_folder"
+    priv fn program(fd: i32, mut out: [u8]) -> i32 = "vein_program"
 }
 
 /// See `read_ahead.c`.
@@ -82,6 +84,20 @@ fn Shell.resize(mut s: Shell, size: vt.GridSize, pixels: Option<vt.PixelSize>) n
     } catch {
         std.sys.IoError { .. } => { s.alive = false }
     }
+}
+
+/// The name of the program that runs in the shell, which can be "". None while the shell waits for a
+/// command. A program that Vein started instead of a shell counts as the shell.
+fn Shell.running(s: Shell) -> Option<str> needs { FolderSys } {
+    let name = std.buf.filled<u8>(NAME_CAP, 0)
+    let n: i32 = {
+        let into = std.buf.slice_mut<u8>(mut name, 0, NAME_CAP)
+        FolderSys.program(s.fd, mut into)
+    }
+    if n < 0 { return .None }
+    let bytes = std.bytes.Bytes.new()
+    for i in 0..n.to_u64() { bytes.push_byte(name.get(i)) }
+    .Some(bytes.into_str_lossy())
 }
 
 /// The folder of the program in front, or "" when it cannot be read.

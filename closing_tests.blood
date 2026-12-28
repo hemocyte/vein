@@ -1,0 +1,24 @@
+namespace vein
+
+priv const SECOND: u64 = 1_000_000_000
+
+test "closing the same thing again is the answer" {
+    let asked = Asked { what: .Tab(3), at_ns: SECOND }
+    assert asked.is_answer(.Tab(3), 2 * SECOND)
+    assert !asked.is_answer(.Tab(4), 2 * SECOND)
+    assert !asked.is_answer(.Pane(3), 2 * SECOND)
+    assert !asked.is_answer(.Window, 2 * SECOND)
+}
+
+test "a double click and a late click are no answer" {
+    let asked = Asked { what: .Window, at_ns: SECOND }
+    assert !asked.is_answer(.Window, SECOND + SECOND / 5)
+    assert !asked.is_answer(.Window, 7 * SECOND)
+}
+
+test "the question names a program" {
+    assert question(["vim"]) == "vim is still running. Close again to end it."
+    assert question([""]) == "a program is still running. Close again to end it."
+    assert question(["vim", "make"]) == "vim and another program are still running. Close again to end them."
+    assert question(["vim", "", "make"]) == "vim and 2 other programs are still running. Close again to end them."
+}

@@ -1,5 +1,5 @@
-// Finds the folder that the program in front of a terminal is in, so that a new tab or split can
-// start there.
+// Finds the program in front of a terminal and the folder it is in. A new tab or split starts in that
+// folder.
 #if defined(__linux__)
 #define _GNU_SOURCE
 #endif
@@ -39,4 +39,26 @@ int32_t vein_folder(int32_t fd, uint8_t *out, size_t cap) {
     if (fd < 0 || cap < 2) return 0;
     size_t n = folder_of(tcgetpgrp(fd), (char *)out, cap);
     return (int32_t)(n ? n : folder_of(tcgetsid(fd), (char *)out, cap));
+}
+
+// The name of the program that the shell of a terminal is running, or -1 while the shell itself is in
+// front. 0 when the name can't be read.
+int32_t vein_program(int32_t fd, uint8_t *out, size_t cap) {
+    if (fd < 0 || cap < 2) return -1;
+    const pid_t front = tcgetpgrp(fd), shell = tcgetsid(fd);
+    if (front <= 0 || shell <= 0 || front == shell) return -1;
+    char *name = (char *)out;
+    name[0] = '\0';
+#if defined(__linux__)
+    char path[32];
+    snprintf(path, sizeof path, "/proc/%d/comm", (int)front);
+    FILE *f = fopen(path, "re");
+    if (!f) return 0;
+    if (!fgets(name, (int)cap, f)) name[0] = '\0';
+    fclose(f);
+    name[strcspn(name, "\n")] = '\0';
+#elif defined(__APPLE__)
+    if (proc_name(front, name, (uint32_t)cap) <= 0) name[0] = '\0';
+#endif
+    return (int32_t)strlen(name);
 }

@@ -1,6 +1,9 @@
 /// The settings file: which settings exist, what they may be, and what is wrong with a file.
 namespace vein
 
+const MIN_FONT: f32 = 6.0
+const MAX_FONT: f32 = 72.0
+
 @derive(Eq, Show)
 struct Config {
     /// A font family, or "" for the system's own monospaced font.
@@ -50,7 +53,7 @@ priv fn set(mut c: Config, key: str, value: toml.Value) -> str {
             c.font = v.trim().clone()
         }
         "font_size" => {
-            let .Some(n) = number(value, 6.0, 72.0) else { return "font_size must be a number from 6 to 72" }
+            let .Some(n) = number(value, MIN_FONT.to_f64(), MAX_FONT.to_f64()) else { return "font_size must be a number from 6 to 72" }
             c.font_size = n
         }
         "theme" => {

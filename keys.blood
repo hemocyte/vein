@@ -16,6 +16,21 @@ enum Command {
     TogglePin
     /// Of the tab in front.
     NameTab
+    TextSize(SizeChange)
+}
+
+@derive(Copy, Eq, Show)
+enum SizeChange { Larger, Smaller, Usual }
+
+/// With Ctrl or Cmd. Some keyboards have + on a key of its own, and on others it is Shift with =.
+priv fn size_change(code: i32, shift: bool) -> Option<SizeChange> {
+    match code {
+        43 => .Some(.Larger),
+        61 => if shift { .None } else { .Some(.Larger) },
+        45 => if shift { .None } else { .Some(.Smaller) },
+        48 => if shift { .None } else { .Some(.Usual) },
+        _ => .None,
+    }
 }
 
 priv fn is_letter(code: i32, letter: i32) -> bool { code == letter || code == letter - 32 }
@@ -32,7 +47,7 @@ priv fn arrow(code: i32) -> Option<Side> {
 fn repeats(command: Command) -> bool {
     match command {
         .NewTab | .Split(_) | .ClosePane | .ToggleSidebar | .TogglePin | .NameTab => false,
-        .Focus(_) | .NextTab | .PreviousTab | .GoToTab(_) => true,
+        .Focus(_) | .NextTab | .PreviousTab | .GoToTab(_) | .TextSize(_) => true,
     }
 }
 
@@ -59,6 +74,7 @@ fn command_for(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform) -> O
             if !m.shift && arrow(ev.a) is .Some(side) { return .Some(.Focus(side)) }
             return .None
         }
+        if size_change(ev.a, m.shift) is .Some(change) { return .Some(.TextSize(change)) }
         if is_letter(ev.a, 100) { return .Some(.Split(if m.shift { .Below } else { .Beside })) }
         if m.shift { return .None }
         if is_letter(ev.a, 116) { return .Some(.NewTab) }
@@ -68,7 +84,9 @@ fn command_for(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform) -> O
         if is_letter(ev.a, 114) { return .Some(.NameTab) }
         return .None
     }
-    if !m.ctrl || !m.shift || m.alt || m.super_key { return .None }
+    if !m.ctrl || m.alt || m.super_key { return .None }
+    if size_change(ev.a, m.shift) is .Some(change) { return .Some(.TextSize(change)) }
+    if !m.shift { return .None }
     if arrow(ev.a) is .Some(side) { return .Some(.Focus(side)) }
     if is_letter(ev.a, 116) { return .Some(.NewTab) }
     if is_letter(ev.a, 119) { return .Some(.ClosePane) }

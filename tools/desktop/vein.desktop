@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Vein
+GenericName=Terminal
+Comment=A small, fast terminal
+Exec="@program@"
+Icon=vein
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=shell;prompt;command;commandline;terminal;
+StartupNotify=false
+StartupWMClass=vein

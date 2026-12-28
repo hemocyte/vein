@@ -2,7 +2,7 @@
 import random, shutil, sys
 
 pick = random.Random(int(sys.argv[2]))
-WORDS = ["vein", "blåbærgrød", "Ågård", "=> != ===", "日本語", "🙂👩‍🚀", "ﷺ", "Z͑ͫ̓̎a̴̡̢̧l̷̨g̵̢o̶", "┌─┬┐│└┴╯", "▁▂▃▄▅▆▇█", "⠿⡇⣿", "\ue0b0\ue0b2", "gjpqy", "◢◣◤◥╱╲"]
+WORDS = ["vein", "blåbærgrød", "Ågård", "=> != ===", "日本語", "🙂👩‍🚀", "🇩🇰✅👍🏽", "ﷺ", "Z͑ͫ̓̎a̴̡̢̧l̷̨g̵̢o̶", "┌─┬┐│└┴╯", "▁▂▃▄▅▆▇█", "⠿⡇⣿", "\ue0b0\ue0b2", "gjpqy", "◢◣◤◥╱╲"]
 
 
 def style():

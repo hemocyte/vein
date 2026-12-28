@@ -1,8 +1,31 @@
 namespace vein
 
 test "a narrow window keeps more than half for the panes" {
-    assert sidebar_width(900.0) == 220.0
-    assert sidebar_width(300.0) == 135.0
+    assert sidebar_width(220.0, 900.0) == 220.0
+    assert sidebar_width(220.0, 300.0) == 135.0
+}
+
+test "the sidebar can't become useless" {
+    assert sidebar_width(10.0, 900.0) == 120.0
+    assert sidebar_width(-1.0, 900.0) == 120.0
+    assert sidebar_width(5000.0, 3000.0) == 600.0
+    assert sidebar_width(5000.0, 900.0) == 405.0
+    assert sidebar_width(std.f32.NAN, 900.0) == 220.0
+}
+
+test "a dragged tab stays in its group" {
+    let r = Rows { tabs: 5, pinned: 2, height: 600.0 }
+    assert r.drop_at(0.0, 0, 10.0) == 0
+    assert r.drop_at(0.0, 0, 60.0) == 1
+    assert r.drop_at(0.0, 0, 500.0) == 1
+    assert r.drop_at(0.0, 3, 10.0) == 2
+    assert r.drop_at(0.0, 3, -50.0) == 2
+    assert r.drop_at(0.0, 2, 170.0) == 3
+    assert r.drop_at(0.0, 2, 900.0) == 4
+    // Scrolled down by two rows.
+    assert Rows { pinned: 0, ..r }.drop_at(96.0, 0, 10.0) == 2
+    assert Rows { pinned: 5, ..r }.drop_at(0.0, 1, 900.0) == 4
+    assert Rows { tabs: 1, pinned: 0, ..r }.drop_at(0.0, 0, 900.0) == 0
 }
 
 test "the pointer finds the row, the pin and the cross" {

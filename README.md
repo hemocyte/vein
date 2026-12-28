@@ -10,13 +10,16 @@ Needs Blood, Clang 19 or newer, and Rust from [rustup.rs](https://rustup.rs).
 
 ```sh
 sudo tools/install-ubuntu.sh   # graphics driver, libraries, and Alacritty and foot to compare with
-tools/build.sh
-build/vein
+tools/install.sh               # builds Vein and puts it in the app menu, for you alone
 ```
 
-The first build takes about two minutes, because it also makes Vein's own version of the graphics library wgpu-native. That becomes part of `build/vein`, so there is nothing else to install.
+The first build takes about two minutes, because it also makes Vein's own version of the graphics library wgpu-native. That becomes part of the program, so there is nothing else to install.
 
-Log out and in once after installing, so that you can use the graphics card. `build/vein -e htop` runs a command instead of your shell.
+Log out and in once after installing, so that you can use the graphics card. Then open Vein from the app menu, where a right click pins it to the dock, or type `vein`. If your shell doesn't find it, add `~/.local/bin` to your `PATH`. `vein -e htop` runs a command instead of your shell.
+
+Run `tools/install.sh` again to update. A window that is open keeps running the old version. `tools/install.sh --remove` takes Vein away and leaves your settings and pinned tabs. Vein goes to `~/.local/bin/vein`.
+
+`tools/build.sh` only builds, into `build/vein`, which leaves the installed one alone. Both use the same settings and pinned tabs.
 
 ## Build on a Mac
 
@@ -41,15 +44,27 @@ blood build --release vein.main -o build/vein
 | Pin the tab, or take the pin out | Ctrl+Shift+P | Cmd+P |
 | Name the tab | Ctrl+Shift+R | Cmd+R |
 | Close the window | Ctrl+Shift+Q | Cmd+Q |
+| Copy, paste | Ctrl+Shift+C, Ctrl+Shift+V | Cmd+C, Cmd+V |
+| Search | Ctrl+Shift+F | Cmd+F |
+| Larger or smaller text | Ctrl and + or - | Cmd and + or - |
+| The text size from the settings | Ctrl+0 | Cmd+0 |
 | Open a link | Ctrl+click | Cmd+click |
 
-Closing a pane or the window ends its programs without asking. A click focuses a pane, and dragging the gap between two panes resizes them. New tabs and splits start in the folder of the pane you were in.
+Closing a pane, a tab or the window with a program still running asks first, with a line at the bottom. Close it again within five seconds to end the program. An idle shell closes at once, and so does one with jobs in the background. A pane opened with `-e` closes without a question.
+
+The search looks through everything the pane has kept, and starts at the oldest match. Enter goes to the next one, Shift+Enter to the one before, and Escape ends the search.
+
+A new text size counts for every tab until Vein closes. For good, set `font_size` in the settings.
+
+A dead key types its own sign when the next key can't be combined with it. So on a Danish keyboard `~` and then `/` gives `~/`, without the space bar.
+
+A click focuses a pane, and dragging the gap between two panes resizes them. New tabs and splits start in the folder of the pane you were in.
 
 A shortcut with nothing to do goes to the program: Alt+3 with two tabs, or Ctrl+Shift+Left in the leftmost pane.
 
 ## Sidebar and pinned tabs
 
-The sidebar lists the tabs, each with its name, folder and Git branch. The name is the title that the shell or program sets, so it can change, until you give the tab a name of your own. A dot marks a tab that printed something while you were in another one. Click a row to go to that tab, the pin to pin it, and the cross that shows under the pointer to close it. With the sidebar hidden, nothing on the screen shows the other tabs, but the shortcuts still work.
+The sidebar lists the tabs, each with its name, folder and Git branch. The name is the title that the shell or program sets, so it can change, until you give the tab a name of your own. A dot marks a tab that printed something while you were in another one. Click a row to go to that tab, the pin to pin it, and the cross that shows under the pointer to close it. Drag a row to move the tab. Pinned tabs stay above the others. Drag the ground between the sidebar and the panes to make the sidebar wider or narrower. With the sidebar hidden, nothing on the screen shows the other tabs, but the shortcuts still work.
 
 To name a tab, click its row twice or press the shortcut, type, and press Enter. A click elsewhere keeps the name too, and Escape drops it. An empty name brings the title back. The window gets the name as well. The name of a tab without a pin goes with the tab.
 
@@ -57,7 +72,7 @@ A pinned tab is still there the next time you open Vein, with its name, its spli
 
 `exit` in the last shell of a pinned tab leaves it in the list, grey. The close shortcut and the cross remove it for good, and so does taking the pin out of a grey one.
 
-The pinned tabs are in `~/.local/state/vein/tabs.json`, or under `$XDG_STATE_HOME` when that is set. All windows share them, but a window shows the pins of another one only after it is opened again.
+The pinned tabs and the width of the sidebar are in `~/.local/state/vein/tabs.json`, or under `$XDG_STATE_HOME` when that is set. All windows share them, but a window shows the pins of another one only after it is opened again.
 
 ## The window
 
@@ -92,6 +107,10 @@ theme = "nord"
 background = "#1e1e2e"
 ```
 
+Without a `font`, Vein takes the monospaced font of the system. When that one has no bold, it takes the first of these that is installed: DejaVu Sans Mono, Ubuntu Sans Mono, Ubuntu Mono, JetBrains Mono, Liberation Mono or FreeMono. A font without a bold or italic of its own shows normal letters instead.
+
+Emoji are in colour with Ubuntu's `fonts-noto-color-emoji`. Other signs that your font lacks come from DejaVu Sans, `fonts-dejavu-core`, and show as boxes without it.
+
 There are twelve themes: `moss`, which is the default, `dark`, `light`, `catppuccin-latte`, `catppuccin-mocha`, `dracula`, `gruvbox-dark`, `gruvbox-light`, `nord`, `solarized-dark`, `solarized-light` and `tokyo-night`. Colors under `[colors]` replace single colors of the theme.
 
 Signs such as `->` and `!=` join into one when the font has ligatures, as Fira Code, JetBrains Mono and Cascadia Code do. Ubuntu has them as `fonts-firacode`, `fonts-jetbrains-mono` and `fonts-cascadia-code`. There is no setting to turn ligatures off. Pick a font without them instead, such as JetBrains Mono NL or Cascadia Mono.
@@ -115,22 +134,14 @@ VEIN_SIZE=800x600 tools/bench/bench.sh latency 1
 
 Run `tools/bench/get-sway.sh` once first. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. The benchmark only works on Linux, so there is nothing to measure the Mac with yet. `VEIN_TRACE=1` makes Vein print when its window, fonts and first frame were ready.
 
-`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, `sidebar.sh` pins tabs and starts Vein again, `names.sh` names tabs, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, `images.sh` shows pictures, `ligatures.sh` compares a font with its twin without ligatures, `changed.sh` looks for old pixels that stay on the screen, also against a Vein that draws every frame whole (`VEIN_DRAW_ALL=1`), `start.sh` checks which graphics drivers get loaded, and `buttons.sh` presses the window buttons and drags the edges. With `VEIN_OWN_BUTTONS=1`, `sidebar.sh`, `names.sh` and `changed.sh` test the sidebar with the window buttons. Each takes about a minute or less:
+`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, `sidebar.sh` pins tabs and starts Vein again, `names.sh` names tabs, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, `images.sh` shows pictures, `ligatures.sh` compares a font with its twin without ligatures, `fonts.sh` looks at bold and italic in several fonts, `emoji.sh` reads the colours of emoji off the screen, `keyboard.sh` types on a Danish keyboard, `search.sh` searches, `dragging.sh` drags tabs and the edge of the sidebar, `install.sh` installs Vein in an empty home folder and starts it from there, `changed.sh` looks for old pixels that stay on the screen, also against a Vein that draws every frame whole (`VEIN_DRAW_ALL=1`), `start.sh` checks which graphics drivers get loaded, and `buttons.sh` presses the window buttons and drags the edges. With `VEIN_OWN_BUTTONS=1`, `sidebar.sh`, `dragging.sh`, `names.sh` and `changed.sh` test the sidebar with the window buttons. Each takes about a minute or less:
 
 ```sh
 tools/ui-test/build.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/tabs.sh
-VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/sidebar.sh
-VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/closing.sh
-VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/config.sh
-VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/themes.sh
-VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/links.sh
-VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/images.sh
-VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/ligatures.sh
-VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/changed.sh
-VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/start.sh
-VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/buttons.sh
 ```
+
+The others start the same way: `sidebar.sh`, `dragging.sh`, `names.sh`, `closing.sh`, `keyboard.sh`, `search.sh`, `config.sh`, `themes.sh`, `fonts.sh`, `ligatures.sh`, `emoji.sh`, `links.sh`, `images.sh`, `changed.sh`, `start.sh`, `buttons.sh` and `install.sh`.
 
 `gnome.py` moves, resizes and enlarges Vein in GNOME's own window manager. `get-mutter.sh` unpacks that in `~/.cache/vein-tools` without installing it:
 

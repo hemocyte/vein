@@ -1,0 +1,59 @@
+/// Asks before it closes something with a program that is still running. The question is a line at the
+/// bottom, and closing the same thing again is the answer.
+namespace vein
+
+/// Closing again sooner than this is not an answer yet. It may be the second half of a double click.
+priv const THINK_NS: u64 = 450_000_000
+
+/// Panes and tabs by their `id`, because their places in the lists can change meanwhile.
+@derive(Copy, Eq, Show)
+enum Closing {
+    Pane(u64)
+    Tab(u64)
+    Window
+}
+
+@derive(Copy, Eq, Show)
+struct Asked {
+    what: Closing
+    at_ns: u64
+}
+
+/// Whether closing `what` at `now_ns` answers the question.
+fn Asked.is_answer(asked: Asked, what: Closing, now_ns: u64) -> bool {
+    let waited = elapsed(asked.at_ns, now_ns)
+    asked.what == what && waited >= THINK_NS && waited < MESSAGE_NS
+}
+
+/// `names` has the programs that are running. A name can be "", when the system doesn't tell it.
+fn question(names: Vec<str>) -> str {
+    let first = if names.is_empty() || names[0].is_empty() { "a program" } else { names[0].clone() }
+    match names.len() {
+        0 | 1 => "${first} is still running. Close again to end it.",
+        2 => "${first} and another program are still running. Close again to end them.",
+        n => "${first} and ${n - 1} other programs are still running. Close again to end them.",
+    }
+}
+
+/// Whether `what` may close now. When not, the line at the bottom says why.
+fn may_close(mut app: App, shells: Vec<Shell>, what: Closing, now_ns: u64) -> bool needs { FolderSys } {
+    let names: Vec<str> = []
+    for i in 0..shells.len() {
+        let pane = app.panes[i].id
+        let goes = match what {
+            .Pane(p) => p == pane,
+            .Tab(id) => app.has_pane(id, pane),
+            .Window => true,
+        }
+        if !goes { continue }
+        if shells[i].running() is .Some(name) { names.push(name) }
+    }
+    if names.is_empty() { return true }
+    if app.asked is .Some(asked) {
+        if asked.is_answer(what, now_ns) { return true }
+        if asked.what == what && elapsed(asked.at_ns, now_ns) < THINK_NS { return false }
+    }
+    app.asked = .Some(Asked { what, at_ns: now_ns })
+    show_message(mut app, question(names), now_ns)
+    false
+}

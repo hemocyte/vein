@@ -43,7 +43,6 @@ struct App {
     chrome: Chrome
     /// The window starts every frame in the theme's background colour.
     cleared: bool = false
-    color_emoji: bool
     width: f32
     height: f32
     /// Nobody draws a title bar around the window, so the sidebar has its buttons.
@@ -53,6 +52,8 @@ struct App {
     /// Never a sleeping tab. As large as the number of tabs when none is awake.
     active: u64 = 0
     sidebar: bool = false
+    /// The width of the sidebar that the user chose. A narrow window shows less of it.
+    side_width: f32 = SIDEBAR_W
     /// How far the list in the sidebar is scrolled.
     scroll: f32 = 0.0
     /// What the pointer is over in the sidebar.
@@ -74,6 +75,10 @@ struct App {
     /// What went wrong with a link, or "". It covers the bottom line until `message_until_ns`.
     message: str = ""
     message_until_ns: u64 = 0
+    /// The last question before closing something with a program in it.
+    asked: Option<Asked> = .None
+    /// By how many points the shortcuts made the text larger or smaller than the settings say.
+    grown: f32 = 0.0
     /// The pane that the pointer is over.
     hovered: Option<u64> = .None
     /// Set when something outside the panes changed, such as the sidebar.
@@ -101,7 +106,7 @@ fn App.focused(app: App) -> u64 {
     if app.active < app.tabs.len() { app.tabs[app.active].focused } else { 0 }
 }
 
-fn App.side(app: App) -> f32 { if app.sidebar { sidebar_width(app.width) } else { 0.0 } }
+fn App.side(app: App) -> f32 { if app.sidebar { sidebar_width(app.side_width, app.width) } else { 0.0 } }
 
 /// The tabs as rows in the sidebar.
 fn App.rows(app: App) -> Rows {
@@ -113,6 +118,14 @@ fn App.rows(app: App) -> Rows {
 
 /// Then the window closes. Pinned tabs may still be there, asleep.
 fn App.none_awake(app: App) -> bool { app.active >= app.tabs.len() }
+
+fn App.has_pane(app: App, tab_id: u64, pane: u64) -> bool {
+    app.tab_of(pane) is .Some(t) && app.tabs[t].id == tab_id
+}
+
+fn App.font_size(app: App) -> f32 { grown_size(app.config, app.grown) }
+
+priv fn grown_size(config: Config, grown: f32) -> f32 { std.f32.max(MIN_FONT, std.f32.min(MAX_FONT, config.font_size + grown)) }
 
 /// The tab that a pane is in.
 priv fn App.tab_of(app: App, pane: u64) -> Option<u64> {
@@ -223,7 +236,7 @@ priv fn short_name(program: str) -> str {
 
 /// Gives a pane the font and the behaviour from the settings.
 priv fn set_up(mut state: ui.terminal.PaneState, app: App) {
-    state.set_metrics(app.cell, app.config.font_size)
+    state.set_metrics(app.cell, grown_size(app.config, app.grown))
     state.mono_face = app.faces.regular
     state.bold_face = app.faces.bold
     state.italic_face = app.faces.italic
@@ -236,7 +249,7 @@ priv fn set_up(mut state: ui.terminal.PaneState, app: App) {
 
 /// Takes over `next`, in every pane that is open too. A font that can't be used is reported, and
 /// the one before it stays.
-fn apply_config(mut app: App, mut win: ui.Window, move next: Config, move problems: Vec<str>) needs { ui.WindowHost } {
+fn apply_config(mut app: App, mut win: ui.Window, move next: Config, move problems: Vec<str>) needs { ui.WindowHost, FaceSys } {
     if next.font != app.config.font {
         let faces = bind_faces(mut win, next.font)
         let wrong = match faces {
@@ -266,7 +279,7 @@ fn apply_config(mut app: App, mut win: ui.Window, move next: Config, move proble
 
 /// Measures the font again. The next layout pass gives every pane its new number of rows and columns.
 fn refresh_cell(mut app: App, win: ui.Window) needs { ui.WindowHost } {
-    app.cell = measure_cell(win, app.faces.regular, app.config.font_size)
+    app.cell = measure_cell(win, app.faces.regular, app.font_size())
     for i in 0..app.panes.len() {
         set_up(mut app.panes[i].state, app)
         app.panes[i].w = 0.0
@@ -288,7 +301,7 @@ priv fn start_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64
     state.set_custom_theme(app.theme.clone(), kind_of(app.theme))
     // `draw` fills in the background.
     state.bg_alpha = 0.0
-    state.color_emoji_icons = app.color_emoji
+    state.color_emoji_icons = true
     state.term.sink.kitty.max_bytes = PICTURE_BYTES
     set_up(mut state, app)
     shells.push(move shell)
@@ -492,6 +505,27 @@ priv fn App.next_awake(app: App, back: bool) -> Option<u64> {
     .None
 }
 
+/// Moves a tab to another place in the list.
+fn move_tab(mut app: App, from: u64, to: u64) {
+    let at = from
+    while at > to {
+        app.tabs.swap(at, at - 1)
+        at -= 1
+    }
+    while at < to {
+        app.tabs.swap(at, at + 1)
+        at += 1
+    }
+    app.active = index_after_move(app.active, from, to)
+    app.redraw = true
+}
+
+/// The place of a tab in the list.
+fn App.index_of_tab(app: App, id: u64) -> Option<u64> {
+    for t in 0..app.tabs.len() { if app.tabs[t].id == id { return .Some(t) } }
+    .None
+}
+
 /// Pinned tabs come first, and the newest pin is the last of them. A sleeping tab is only there
 /// because it is pinned, so taking the pin out removes it.
 fn toggle_pin(mut app: App, tab: u64, now_ns: u64) needs { std.sys.Clock } {
@@ -502,16 +536,7 @@ fn toggle_pin(mut app: App, tab: u64, now_ns: u64) needs { std.sys.Clock } {
     let pinned = app.rows().pinned
     let to = if app.tabs[tab].is_pinned() { pinned - 1 } else { pinned }
     app.tabs[tab].pin = if app.tabs[tab].is_pinned() { "" } else { "${std.sys.Clock.wall().ns}-${app.tabs[tab].focused}" }
-    let at = tab
-    while at > to {
-        app.tabs.swap(at, at - 1)
-        at -= 1
-    }
-    while at < to {
-        app.tabs.swap(at, at + 1)
-        at += 1
-    }
-    app.active = index_after_move(app.active, tab, to)
+    move_tab(mut app, tab, to)
     app.scroll = app.rows().reveal(app.scroll, app.active)
     look_everywhere(mut app, now_ns)
 }
@@ -613,12 +638,13 @@ fn App.to_save(app: App) -> Saved {
         }
         tabs.push(pack(app.tabs[t], app.tab_title(t), beds))
     }
-    Saved { sidebar: app.sidebar, tabs: move tabs }
+    Saved { sidebar: app.sidebar, width: app.side_width, tabs: move tabs }
 }
 
 /// Puts the saved tabs in the list, all asleep.
 fn restore(mut app: App, saved: Saved) {
     app.sidebar = saved.sidebar
+    app.side_width = saved.width
     for t in saved.tabs {
         if unpack(t, mut app.next_id) is .Some(tab) { app.tabs.push(move tab) }
     }
@@ -638,7 +664,7 @@ fn run_command(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, command
         .Split(cut) => split_pane(mut app, mut shells, win, cut, now_ns),
         .ClosePane => {
             let pane = app.focused()
-            close_pane(mut app, mut shells, mut win, pane, false, now_ns)
+            if may_close(mut app, shells, .Pane(pane), now_ns) { close_pane(mut app, mut shells, mut win, pane, false, now_ns) }
         }
         .Focus(side) => {
             let .Some(pane) = app.layout.neighbor(app.focused(), side) else { return false }
@@ -655,6 +681,17 @@ fn run_command(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, command
         .ToggleSidebar => toggle_sidebar(mut app, mut shells, win, now_ns),
         .TogglePin => toggle_pin(mut app, app.active, now_ns),
         .NameTab => start_naming(mut app, mut shells, win, now_ns),
+        .TextSize(change) => {
+            let size = app.font_size()
+            app.grown = match change {
+                .Larger => std.f32.min(MAX_FONT, size + 1.0) - app.config.font_size,
+                .Smaller => std.f32.max(MIN_FONT, size - 1.0) - app.config.font_size,
+                .Usual => 0.0,
+            }
+            if app.font_size() == size { return true }
+            refresh_cell(mut app, win)
+            relayout(mut app, mut shells, win, false, now_ns)
+        }
     }
     true
 }

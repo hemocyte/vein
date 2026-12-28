@@ -36,7 +36,7 @@ WAYLAND_DEBUG=1 HOME=$work SHELL=$work/shell "$vein" 2> "$out/calls" & app=$!; s
 
 redraw; clean "at the start"
 key l; clean "typing"; key s; key Return; clean "a command"
-mkfifo "$work/pipe"; d type "python3 $root/tools/ui-test/noise.py $work/pipe $seed"; d key Return
+printf '\e]2;go 🚀 now\a' > title; mkfifo "$work/pipe"; d type "python3 $root/tools/ui-test/noise.py $work/pipe $seed"; d key Return
 exec 7> "$work/pipe"; sleep 0.5
 for i in $(seq "${STEPS:-120}"); do echo >&7; sleep 0.05; same; note "random step $i"; done
 is "no old pixels in $steps steps" $bad 0
@@ -46,11 +46,13 @@ run "clear; ls --color=always -la /usr /usr/share"; clean "a list"
 drag 100 100 400 300; clean "a selection"; press 600 500; clean "a selection that is gone"
 d scroll -5; sleep 0.2; clean "scrolling back"; key x; clean "typing again"; key ctrl+u
 run "clear; cat raw"; clean "a picture"; run "echo below"; clean "text below a picture"
+printf '🙂 one\n🇩🇰 two\n' > smile; run "clear; cat smile"; clean "emoji"; key l; clean "typing below emoji"; key ctrl+u
+run "seq 60; cat smile"; clean "emoji that scrolled"; drag 100 500 300 560; clean "emoji selected"; press 600 300
 run "cat moving"; clean_moving "a moving picture"; run clear; clean "no pictures"
 key ctrl+shift+d; clean "a split"; key l; clean "typing in one pane"; key ctrl+u
 key ctrl+shift+Left; clean "another focus"; drag 450 300 300 300; clean "a moved divider"
 key ctrl+shift+Right; clean "the focus on the other side"; key ctrl+shift+e; clean "a split below"; drag 600 300 600 400; clean "a moved gap below"
-key ctrl+shift+s; clean "the sidebar beside three panes"; key l; clean "typing in one of them"; key ctrl+u; key ctrl+shift+s; clean "three panes without it"
+key ctrl+shift+s; sleep 1.2; clean "the sidebar beside three panes"; key l; clean "typing in one of them"; key ctrl+u; key ctrl+shift+s; clean "three panes without it"
 key ctrl+shift+w; clean "two panes again"; key ctrl+shift+Left
 key ctrl+shift+t; clean "a new tab"; run "echo two"; clean "a command in it"
 key ctrl+Tab; clean "the first tab"; key ctrl+shift+w; clean "a closed split"
@@ -58,6 +60,7 @@ key ctrl+Tab; clean "the first tab"; key ctrl+shift+w; clean "a closed split"
 key ctrl+shift+s; sleep 1.2; clean "the sidebar"; run "printf '\e]2;first\a'"; sleep 1.2; clean "a new name in it"; key l; clean "typing beside it"; key ctrl+u
 [ $lower = 0 ] || { d move 42 20; clean "the pointer on a button"; d move 60 20; clean "and on the next"; d move 500 300; clean "and gone"; }
 d move $(at_row 2); clean "the pointer on a row"; d move $(at_pin 1); clean "the pointer on a pin"; key ctrl+shift+p; clean "a pinned tab"
+run "cat ../title 2>/dev/null || cat title"; sleep 1.2; clean "an emoji in a name"
 key ctrl+shift+r; clean "a field for a name"; d type "a name"; clean "a name in it"; key shift+Left; clean "a letter selected"; key Escape; clean "the old name"
 key ctrl+shift+r; for i in $(seq 8); do d type "long name "; done; sleep 0.2; clean "a name that is too long"; key Return; clean "a new name"
 run "sleep 0.8; echo done"; row 2; clean "another tab by mouse"; sleep 1.2; clean "a mark for new output"; row 1; clean "no mark"
@@ -67,6 +70,8 @@ for i in $(seq 14); do key ctrl+shift+t; done; sleep 1.2; clean "a list that is 
 for i in $(seq 14); do key ctrl+shift+w; done; sleep 0.3; clean "a short list"; d move 500 300; key ctrl+shift+s; clean "no sidebar"
 save 'theme = "nord"\ncursor_blink = false\n'; clean "a theme"; key l; clean "typing after it"
 save 'theme = "solarized-light"\nfont_size = 17\ncursor_blink = false\n'; clean "a light theme and another size"; key l; clean "typing after that"
+key ctrl+plus; clean "larger text"; key ctrl+0; clean "the usual size"
+d type "sleep 9"; d key Return; key ctrl+shift+w; clean "a question before closing"; key ctrl+c
 save 'cursor_blink = false\nnonsense = 1\n'; clean "a message"; sleep 0.5; key l; clean "typing under a message"
 save 'cursor_blink = false\n'; clean "no message"
 # Nothing gets shown on another workspace. The shell goes on, and stops there or after the window is back.
@@ -74,7 +79,7 @@ hide() { d type "$1"; d key Return; swaymsg -q workspace 2; sleep "$2"; swaymsg 
 hide "clear; sleep 0.5; seq 30; echo hidden" 1; clean "a window that was hidden"; key l; clean "typing after it was hidden"; key ctrl+u
 hide "for i in 1 2 3 4 5 6 7 8 9; do sleep 0.1; echo \$i; done" 0.5; sleep 0.5; clean "a window that comes back halfway"
 if [ $lower != 0 ]; then
-  key ctrl+shift+s; key ctrl+shift+d; drag 898 598 798 498; clean "a corner dragged in"; key l; clean "typing after that"
+  key ctrl+shift+s; key ctrl+shift+d; sleep 1.2; drag 898 598 798 498; clean "a corner dragged in"; key l; clean "typing after that"
   drag 798 498 848 568; clean "the corner dragged out"; key l; clean "typing after that too"; key ctrl+u; key ctrl+shift+w; key ctrl+shift+s
 fi
 swaymsg -q "[title=.*] resize set 700 500"; sleep 0.3; clean "a smaller window"; key l; clean "typing in it"

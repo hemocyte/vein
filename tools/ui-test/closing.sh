@@ -5,7 +5,8 @@ root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vei
 # try NAME open|closed COMMAND...   "close" is the close button of the desktop, the rest goes to drive
 try() {
   local name=$1 want=$2 app got; shift 2
-  "$vein" & app=$!; sleep 0.8
+  # Every window starts without a sidebar.
+  XDG_STATE_HOME=$(mktemp -d "$XDG_RUNTIME_DIR/state.XXX") "$vein" & app=$!; sleep 0.8
   { for c in "$@"; do [ "$c" = close ] && { sleep 0.5; swaymsg -q '[title=".*"] kill'; } || echo "$c"; done; sleep 0.3; } | "$root/build/ui-test/drive" > /dev/null
   sleep 0.3; got=$(kill -0 $app 2>/dev/null && echo open || echo closed)
   if [ "$got" = "$want" ]; then echo "ok    $name"; else echo "FAIL  $name: $got"; failed=1; fi
@@ -17,4 +18,22 @@ try "Ctrl+Shift+Q" closed "key ctrl+shift+q"
 try "close button" closed close
 try "close button after Ctrl+C" closed "key ctrl+c" "sleep 100" close
 try "close button after Ctrl+Tab" closed "key ctrl+shift+t" "sleep 200" "key ctrl+Tab" "sleep 100" close
+# Now with a program running in the shell. Vein asks once, and closing again is the answer.
+busy=("type sleep 100" "key Return" "sleep 300")
+try "a program keeps the window open" open "${busy[@]}" close
+try "until the close button comes again" closed "${busy[@]}" close "sleep 700" close
+try "Ctrl+Shift+Q asks too" open "${busy[@]}" "key ctrl+shift+q"
+try "and closes the second time" closed "${busy[@]}" "key ctrl+shift+q" "sleep 600" "key ctrl+shift+q"
+try "twice at once is no answer" open "${busy[@]}" "key ctrl+shift+q" "key ctrl+shift+q"
+try "nor is a late one" open "${busy[@]}" "key ctrl+shift+q" "sleep 5200" "key ctrl+shift+q"
+try "nor is holding the key" open "${busy[@]}" "hold ctrl+shift+w"
+try "nor is holding Ctrl+Shift+Q" open "${busy[@]}" "hold ctrl+shift+q"
+try "closing the pane" closed "${busy[@]}" "key ctrl+shift+w" "sleep 600" "key ctrl+shift+w"
+cross=("move 205 48" "down" "up")
+try "the cross of the tab asks" open "${busy[@]}" "key ctrl+shift+s" "sleep 200" "${cross[@]}"
+try "and closes" closed "${busy[@]}" "key ctrl+shift+s" "sleep 200" "${cross[@]}" "sleep 600" "${cross[@]}"
+try "another tab counts for the window" open "${busy[@]}" "key ctrl+shift+t" "sleep 300" "key ctrl+shift+q"
+try "but not for a pane without a program" closed "${busy[@]}" "key ctrl+shift+t" "sleep 300" "key ctrl+shift+w" "key ctrl+c" "sleep 200" "key ctrl+shift+q"
+try "a program that ended is no reason" closed "type sleep 0.1" "key Return" "sleep 500" "key ctrl+shift+q"
+try "a program in the background neither" closed "type sleep 100 &" "key Return" "sleep 300" "key ctrl+shift+q"
 exit $failed

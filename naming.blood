@@ -40,9 +40,7 @@ fn name_from(text: str, given: str, was: str) -> str {
 
 /// The place in the list of the tab that is being named.
 fn App.naming_row(app: App) -> Option<u64> {
-    if app.naming.tab == 0 { return .None }
-    for t in 0..app.tabs.len() { if app.tabs[t].id == app.naming.tab { return .Some(t) } }
-    .None
+    if app.naming.tab == 0 { .None } else { app.index_of_tab(app.naming.tab) }
 }
 
 /// Where the text of the field is in the window.

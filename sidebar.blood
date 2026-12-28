@@ -5,7 +5,9 @@ const ROW_H: f32 = 46.0
 priv const ROW_GAP: f32 = 2.0
 /// Sets the pinned tabs apart from the others.
 priv const GROUP_GAP: f32 = 14.0
-priv const SIDEBAR_W: f32 = 220.0
+const SIDEBAR_W: f32 = 220.0
+priv const SIDEBAR_MIN: f32 = 120.0
+priv const SIDEBAR_MAX: f32 = 600.0
 /// The most of a narrow window that the sidebar takes.
 priv const SIDEBAR_SHARE: f32 = 0.45
 /// The room for the pin and, below it, the cross at the right end of a row.
@@ -47,7 +49,11 @@ fn SideHit.tab(hit: SideHit) -> Option<u64> {
     }
 }
 
-fn sidebar_width(window: f32) -> f32 { std.f32.round(std.f32.min(SIDEBAR_W, window * SIDEBAR_SHARE)) }
+/// How wide the sidebar is in a window when the user chose `width`.
+fn sidebar_width(width: f32, window: f32) -> f32 {
+    let wanted = if std.f32.is_finite(width) { width } else { SIDEBAR_W }
+    std.f32.round(std.f32.min(std.f32.max(SIDEBAR_MIN, std.f32.min(SIDEBAR_MAX, wanted)), window * SIDEBAR_SHARE))
+}
 
 /// Where the rows start. `buttons` says that the window buttons are above them.
 fn rows_from(buttons: bool) -> f32 { if buttons { BUTTONS_H } else { TOP_H } }
@@ -67,6 +73,16 @@ fn Rows.clamp(r: Rows, scroll: f32) -> f32 {
 fn Rows.reveal(r: Rows, scroll: f32, tab: u64) -> f32 {
     let top = r.top(tab)
     std.f32.min(top, std.f32.max(scroll, top + ROW_H - r.height))
+}
+
+/// Where the tab at `from` goes when it is dragged to `y`, which counts from the top of the list. It
+/// stays among the pinned tabs or among the others.
+fn Rows.drop_at(r: Rows, scroll: f32, from: u64, y: f32) -> u64 {
+    let (first, last): (u64, u64) = if from < r.pinned { (0, r.pinned - 1) } else { (r.pinned, r.tabs - 1) }
+    for tab in first..last {
+        if y + scroll < r.top(tab) + ROW_H + ROW_GAP { return tab }
+    }
+    last
 }
 
 /// What lies under the pointer in a list of `width`. `y` counts from the top of the list.

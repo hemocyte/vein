@@ -54,6 +54,9 @@ run "seq 1 200"; d move 100 300; shot scroll-before; d scroll -5; sleep 0.4; sho
 differs "the wheel scrolls" "$(md5sum < "$out/scroll-after.png")" "$(md5sum < "$out/scroll-before.png")"
 
 d hold ctrl+shift+w; sleep 0.25; is "holding the shortcut closes only one pane" "$(shells)" 3
+# On this keyboard + is Shift with =.
+usual=$(ask "stty size"); key ctrl+shift+plus; larger=$(ask "stty size"); differs "larger text" "$larger" "$usual"
+key ctrl+equal; key ctrl+minus; is "and smaller" "$(ask "stty size")" "$larger"; key ctrl+0
 key ctrl+shift+w; key ctrl+shift+w
 is "closing the last pane closes the tab" "$(ask tty)" "$second"
 is "the pane that is left gets the whole window" "$(ask "stty size")" "$whole"

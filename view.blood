@@ -15,7 +15,7 @@ priv fn ink(app: App, alpha: f32) -> ui.Color { ui.terminal.srgb_to_ui(app.chrom
 
 /// How many letters of `pt` points fit in `width`.
 priv fn cells_in(app: App, width: f32, pt: f32) -> u64 {
-    std.f32.max(0.0, width / (app.cell.cell_w * pt / app.config.font_size)).to_u64()
+    std.f32.max(0.0, width / (app.cell.cell_w * pt / app.font_size())).to_u64()
 }
 
 priv fn write(app: App, text: str, x: f32, y: f32, width: f32, pt: f32, alpha: f32, mut v: ui.View<u8>) {
@@ -24,6 +24,31 @@ priv fn write(app: App, text: str, x: f32, y: f32, width: f32, pt: f32, alpha: f
         color: ink(app, alpha),
         font: ui.Font.sized(pt, app.faces.regular),
     })
+}
+
+/// The same for the name of a tab, where an emoji is a picture with letters on both sides of it.
+priv fn write_name(app: App, tab: u64, name: str, y: f32, width: f32, alpha: f32, mut v: ui.View<u8>) {
+    let cell = app.cell.cell_w * FONT_PT / app.font_size()
+    let from: u64 = 0
+    let at: u64 = 0
+    let (x, start) = (ROW_TEXT_X, ROW_TEXT_X)
+    while at < name.len {
+        let next = name.next_grapheme(at)
+        let letter = name[at..next]
+        let wide = std.text.str_width(letter).to_f32() * cell
+        if is_emoji(letter) {
+            if from < at { write(app, name[from..at], start, y, width, FONT_PT, alpha, mut v) }
+            let side = std.f32.min(wide, FONT_PT * LINE)
+            v.stack("emoji-${tab}-${at}", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: x, top: y + (FONT_PT * LINE - side) / 2.0 } }) { mut v =>
+                v.icon("picture", letter, ui.Size { w: side, h: side }, ui.IconSpec { kind: .Emoji, tint: .Native { alpha } })
+            }
+            from = next
+            start = x + wide
+        }
+        x += wide
+        at = next
+    }
+    if from < name.len { write(app, name[from..name.len], start, y, width, FONT_PT, alpha, mut v) }
 }
 
 /// A drawing pin: a head, a neck, a collar and the needle.
@@ -73,7 +98,7 @@ priv fn draw_row(app: App, tab: u64, top: f32, width: f32, mut v: ui.View<u8>) {
     let room = width - ROW_TEXT_X - ICON_W
     let (folder, branch) = app.tab_place(tab)
     let naming = app.tabs[tab].id == app.naming.tab
-    if !naming { write(app, ui.tokens.fit(app.tab_name(tab), cells_in(app, room, FONT_PT), .Middle), ROW_TEXT_X, top + 5.0, room, FONT_PT, strong, mut v) }
+    if !naming { write_name(app, tab, ui.tokens.fit(app.tab_name(tab), cells_in(app, room, FONT_PT), .Middle), top + 5.0, room, strong, mut v) }
     write(app, row_place(folder, branch, app.home, cells_in(app, room, SMALL_PT)), ROW_TEXT_X, top + 25.0, room, SMALL_PT, weak, mut v)
 
     let pinned = app.tabs[tab].is_pinned()

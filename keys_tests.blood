@@ -63,3 +63,20 @@ test "holding a shortcut down opens and closes only once" {
     assert repeats(.Focus(.Left))
     assert repeats(.NextTab)
 }
+
+test "the text size" {
+    for mods in [PRIMARY, PRIMARY | SHIFT] {
+        assert press(43, mods, .Other) == .Some(.TextSize(.Larger))
+        assert press(43, mods, .MacOs) == .Some(.TextSize(.Larger))
+    }
+    for on in [ui.terminal.HostPlatform.Other, ui.terminal.HostPlatform.MacOs] {
+        assert press(61, PRIMARY, on) == .Some(.TextSize(.Larger))
+        assert press(45, PRIMARY, on) == .Some(.TextSize(.Smaller))
+        assert press(48, PRIMARY, on) == .Some(.TextSize(.Usual))
+        assert press(45, 0, on) is .None
+    }
+    // Emacs and shells undo with Ctrl+_.
+    assert press(95, PRIMARY | SHIFT, .Other) is .None
+    assert press(45, PRIMARY | ALT, .Other) is .None
+    assert repeats(.TextSize(.Larger))
+}

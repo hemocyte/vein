@@ -22,8 +22,8 @@ test "a pane never counts for more than its part" {
 test "too many pictures or too many bytes don't fit" {
     let full = Loaded { share: 1 }.with(1000, 1)
     let heavy = Loaded { share: 1 }.with(1, 1 << 40)
-    assert fits([full, Loaded { share: 1, count: 32, bytes: 1 }])
-    assert !fits([full, Loaded { share: 1, count: 33, bytes: 1 }])
+    assert fits([full, Loaded { share: 1, count: 31, bytes: 1 }])
+    assert !fits([full, Loaded { share: 1, count: 32, bytes: 1 }])
     assert fits([heavy, heavy])
     assert !fits([heavy, heavy, Loaded { share: 1, count: 1, bytes: 1 }])
 }

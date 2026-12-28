@@ -1,0 +1,158 @@
+/// Emoji in colour on Linux. `ui` marks where they are and, on a Mac, draws them. Here Vein draws each one
+/// once into a sheet, and shows its part of the sheet as a picture. The sheet is one picture for `ui`,
+/// however many emoji there are.
+namespace vein
+
+extern service EmojiSys {
+    /// See `emoji.c`. `pixels` has rows of `across` pixels.
+    priv fn draw_emoji(text: [u8], mut pixels: [u8], across: i32, x: i32, y: i32, side: i32) -> i32 = "vein_draw_emoji"
+}
+
+priv const SHEET_W: u64 = 512
+/// It starts this high and doubles when it is full.
+priv const SHEET_H: u64 = 64
+priv const SHEET_MAX_H: u64 = 4096
+/// Around every emoji, because the graphics card mixes neighbouring pixels.
+priv const EMPTY: u64 = 1
+/// Instead of a place, for an emoji that the computer has no picture of.
+priv const NONE: u64 = std.u64.MAX
+
+priv const GLASS_ICON: str = "magnifyingglass"
+priv const GLASS: str = "🔍"
+
+struct EmojiSheet {
+    /// `none` until there is an emoji.
+    image: ui.ImageId = ui.ImageId.none()
+    /// Goes up when the emoji get other places.
+    version: u64 = 0
+    /// The width and height of an emoji in pixels.
+    priv side: u64 = 0
+    priv height: u64 = 0
+    priv pixels: Vec<u8> = []
+    priv places: std.Map<str, u64> = std.Map.new<str, u64>()
+    priv used: u64 = 0
+    /// Set when `image` doesn't have all of them yet.
+    priv stale: bool = false
+    /// The emoji of this frame, by their number in `ui`'s list, and their places.
+    priv found: Vec<(u64, u64)> = []
+}
+
+/// The left and top pixel of a place.
+fn spot(place: u64, side: u64) -> (u64, u64) {
+    let step = side + EMPTY * 2
+    let across = std.num.max(1, SHEET_W / step)
+    (place % across * step + EMPTY, place / across * step + EMPTY)
+}
+
+/// Whether one letter of a tab name is an emoji. `ui` finds those in a pane by itself.
+fn is_emoji(letter: str) -> bool {
+    if letter.len < 3 || std.text.str_width(letter) != 2 { return false }
+    if letter.contains("\u{fe0f}") { return true }
+    let bytes: [u8] = letter
+    // From U+1F000 on, and the older ones between arrows and symbols. Chinese signs are wide too.
+    (bytes[0] == 0xF0 && bytes[1] == 0x9F) || (bytes[0] == 0xE2 && bytes[1] < 0xBA)
+}
+
+priv fn EmojiSheet.start_over(mut s: EmojiSheet, side: u64) {
+    s.version += 1
+    s.side = side
+    s.height = 0
+    s.pixels = []
+    s.places.clear()
+    s.used = 0
+    s.stale = true
+}
+
+/// The place of an emoji, which is drawn first when it is new. None when the sheet is full.
+priv fn EmojiSheet.place_of(mut s: EmojiSheet, cluster: [u8]) -> Option<u64> needs { EmojiSys } {
+    if s.places.lookup_bytes(cluster) is .Some(place) { return .Some(place) }
+    let (x, y) = spot(s.used, s.side)
+    let bottom = y + s.side + EMPTY
+    if bottom > SHEET_MAX_H || s.side + EMPTY * 2 > SHEET_W { return .None }
+    if bottom > s.height {
+        s.height = std.num.max(s.height, SHEET_H)
+        while s.height < bottom { s.height *= 2 }
+        s.pixels.resize_u8(SHEET_W * s.height * 4, 0)
+        s.version += 1
+    }
+    let drawn = EmojiSys.draw_emoji(cluster, mut s.pixels.view_of_mut(), SHEET_W.to_i32(), x.to_i32(), y.to_i32(), s.side.to_i32()) != 0
+    let place = if drawn { s.used } else { NONE }
+    if drawn {
+        s.used += 1
+        s.stale = true
+    }
+    s.places.insert(std.text.from_utf8_lossy(cluster), place)
+    .Some(place)
+}
+
+/// Finds the emoji of a frame. False when they don't all fit in the sheet.
+priv fn EmojiSheet.find_all(mut s: EmojiSheet, icons: [ui.engine.IconRun], text: [u8]) -> bool needs { EmojiSys } {
+    s.found.clear()
+    for i in 0..icons.len {
+        let (from, len) = (icons[i].byte_off.to_u64(), icons[i].byte_len.to_u64())
+        if len == 0 || from + len > text.len { continue }
+        let name = text[from..from + len]
+        // The search field has an icon that only a Mac can draw. There is an emoji of the same thing.
+        let glass = (icons[i].kind & ui.engine.ICON_KIND_MASK) == ui.engine.ICON_SYMBOL && std.text.from_utf8_lossy(name) == GLASS_ICON
+        if !glass && (icons[i].kind & ui.engine.ICON_KIND_MASK) != ui.engine.ICON_EMOJI { continue }
+        let .Some(place) = s.place_of(if glass { GLASS } else { name }) else { return false }
+        if place != NONE { s.found.push((i, place)) }
+    }
+    true
+}
+
+/// Draws the emoji of a frame that are new. `side` is how large they are in pixels.
+fn EmojiSheet.prepare(mut s: EmojiSheet, icons: [ui.engine.IconRun], text: [u8], side: u64) needs { EmojiSys } {
+    s.found.clear()
+    if icons.len == 0 { return }
+    if s.side != side { s.start_over(side) }
+    if s.find_all(icons, text) { return }
+    // Emoji that are no longer on the screen may take all the room.
+    s.start_over(side)
+    let _ = s.find_all(icons, text)
+}
+
+/// One emoji as `ui` marked it, as a part of the sheet.
+fn EmojiSheet.picture(s: EmojiSheet, icon: ui.engine.IconRun, place: u64, scale: f32) -> ui.engine.ImageInst {
+    let rect = std.simd.f32x4.to_array(icon.rect)
+    let side = s.side.to_f32()
+    // The pixels of the sheet should fall on the pixels of the screen.
+    if std.f32.abs(rect[2] * scale - side) < 1.0 {
+        rect = [std.f32.round(rect[0] * scale) / scale, std.f32.round(rect[1] * scale) / scale, side / scale, side / scale]
+    }
+    let (x, y) = spot(place, s.side)
+    let (w, h) = (SHEET_W.to_f32(), s.height.to_f32())
+    let band = (icon.weight & ui.engine.ICON_BAND_HI_MASK).to_u32() | ((icon.kind & ui.engine.ICON_BAND_LO_MASK).to_u32() >> ui.engine.ICON_BAND_LO_SHIFT.to_u32())
+    let flags = (band << ui.engine.IMAGE_DRAW_BAND_SHIFT) | (if (icon.kind & ui.engine.ICON_OVERLAY) != 0 { ui.engine.QUAD_OVERLAY } else { 0 })
+    let whole = ui.engine.image_inst(ui.Rect.new(rect[0], rect[1], rect[2], rect[3]), ui.Rect.new(0.0, 0.0, 0.0, 0.0), s.image, flags, icon.rgba[3].to_f32() / 255.0)
+    let part = ui.engine.ImageInst {
+        clip: icon.clip,
+        uv: std.simd.f32x4.from_array([x.to_f32() / w, y.to_f32() / h, (x.to_f32() + side) / w, (y.to_f32() + side) / h]),
+        ..whole
+    }
+    if (icon.kind & ui.engine.ICON_CLIP_INDEX) == 0 { return part }
+    part.with_clip_ix(std.simd.f32x4.to_array(icon.clip)[0].to_bits())
+}
+
+/// Puts the pictures of the sheet in the place of the emoji in a frame. Call `prepare` first.
+fn EmojiSheet.show(mut s: EmojiSheet, mut win: ui.Window, scale: f32) needs { ui.WindowHost } {
+    if s.found.is_empty() { return }
+    if s.stale {
+        let image = win.replace_image(s.image, s.pixels.view_of(), SHEET_W, s.height)
+        if image.is_none() { return }
+        s.image = image
+        s.stale = false
+    }
+    let left: Vec<ui.engine.IconRun> = []
+    let next = 0u64
+    for i in 0..win.core.fb.icons.len() {
+        let icon = win.core.fb.icons[i]
+        if next < s.found.len() && s.found[next].0 == i {
+            win.core.fb.images.push(s.picture(icon, s.found[next].1, scale))
+            next += 1
+        } else {
+            left.push(icon)
+        }
+    }
+    win.core.fb.icons = move left
+}

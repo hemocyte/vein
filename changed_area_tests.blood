@@ -1,6 +1,6 @@
 namespace vein
 
-priv const LOOK: Look = Look { width: 400.0, height: 160.0, scale: 1.0, light: false, ground: ui.terminal.Srgb { r: 1, g: 2, b: 3 }, fonts: 0 }
+priv const LOOK: Look = Look { width: 400.0, height: 160.0, scale: 1.0, light: false, ground: ui.terminal.Srgb { r: 1, g: 2, b: 3 }, fonts: 0, emoji: ui.ImageId.none(), emoji_version: 0 }
 
 /// A line of text that is 16 points high, like the ones `ui` makes.
 priv fn line(y: f32, from: u64, len: u64) -> ui.engine.TextRun {

@@ -68,8 +68,7 @@ The test forced the smaller area from outside with a shim. wgpu-native has no ca
 
 Known gaps:
 
-- Emoji show as boxes on Linux. `ui` has no colour emoji there, in 0.0.25 either. The Mac side of `ui` does, and Vein turns it on.
-- Bold and italic look like normal text unless DejaVu Sans Mono is installed, because Vein asks for that font by name. Naming a font in the settings avoids it. With Liberation Mono put in its place in a test copy, both drew correctly.
+- `ui` looks for signs that a font lacks in one other font only, DejaVu Sans or else Noto Sans. Signs that neither has show as boxes, also when another font on the computer has them. The first two gaps in this list, emoji and bold text, are closed. See "Daily use".
 - The first key of a brand new simulated keyboard can get lost, in Vein (1 of 20) and in foot (3 of 20). With one lasting keyboard no key was lost. Check it with a real keyboard.
 
 ## Tabs and splits
@@ -286,7 +285,7 @@ The numbers are from before the panels. Medians against the version without a si
 
 An idle window uses no measurable processor time in any of the three.
 
-Not built: moving tabs by dragging, and another width.
+Moving tabs by dragging and another width came later. See "Daily use".
 
 ## Panels
 
@@ -326,3 +325,28 @@ Not built: round corners of the window itself. Tested in GNOME's window manager 
 ## Next
 
 1. Run Vein on the Ubuntu desktop and the Mac. On GNOME, check the window buttons, moving and resizing the window, and whether typing leaves old pixels behind.
+
+## Daily use
+
+What it took to use Vein every day on Ubuntu:
+
+- **Installing.** `tools/install.sh` copies the program to `~/.local/bin` and adds a menu entry and an icon. It puts each file there in one step, so an open window goes on and never sees half a file. `ui` names the window `vein`, and the menu entry has to have the same name for the dock to put the two together.
+- **Emoji.** `ui` marks emoji for its Mac side to draw, and on Linux it only has room for letters of one colour. So `emoji.c` draws each emoji once from the system's emoji font into a sheet, and `emoji.blood` swaps the marks in a finished frame for parts of that sheet. The sheet counts as one of the 256 pictures that `ui` allows. The font is opened with the first emoji and not at start. Emoji in the names of tabs go the same way, but the field for a new name still shows boxes.
+- **Bold and italic.** `ui` finds a font only by its exact name. `fast_start.c` asks Fontconfig which files have the four faces and gives `ui` those names. Fontconfig also offers faces that it makes up, with an order to draw them thicker or slanted. Those are refused, because `ui` ignores the order.
+- **Danish keyboard.** Letters, the signs behind AltGr and dead keys worked. One thing did not: a dead key and then a key that it can't be combined with typed nothing. `dead_keys.c` changes that, by standing in for four functions of libxkbcommon.
+- **Closing.** Vein asks when the program in front of a terminal is not the shell. It checks only at that moment. The question is a line at the bottom and not a dialog, so that nothing can stand in the way of typing. `ui` doesn't say when Ctrl+Shift+Q repeats, so `window_frame.c` counts the real key presses. Under X11 and on a Mac nothing counts them, and there holding the shortcut may answer the question.
+- **Dragging.** A tab moves as soon as the pointer is over another row, so there is no shadow of it to draw. A pinned tab can't be dragged out of its group, because the pin is what makes it come back. With two windows, the order of the one where a tab was dragged wins.
+
+Before and after, medians, the same font in both, two copies of each in alternating order:
+
+| | Before | After |
+|---|---|---|
+| Start, ms | 25.4, 25.3 | 23.2, 23.4 |
+| Typing delay, full screen, ms | 2.24, 2.16 | 2.12, 2.13 |
+| Plain text, MB/s | 305, 309 | 308, 315 |
+| Coloured text, MB/s | 188, 182 | 183, 184 |
+| Unicode text, MB/s | 189, 187 | 189, 194 |
+| Memory, MB | 22.2 | 22.3 |
+| Graphics memory, MB | 31.9 | 31.9 |
+
+Only the start differs by more than two copies of one program do. In an earlier run, typing took 2.31 ms with ten emoji in the sidebar and 2.39 ms without them.

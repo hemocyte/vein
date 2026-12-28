@@ -130,3 +130,23 @@ test "without a home folder nothing is saved" {
         assert wrong == "" && f.save(Saved { sidebar: true }) == .Failed
     }
 }
+
+test "a new order is kept, and only the window that changed it says so" {
+    let (a, b, c, d) = (pinned("a", "a"), pinned("b", "b"), pinned("c", "c"), pinned("d", "d"))
+    let before = Saved { tabs: [a.clone(), b.clone(), c.clone()] }
+    let moved = Saved { tabs: [c.clone(), a.clone(), b.clone()] }
+    assert names(merge(before, before, moved)) == "c=c a=a b=b "
+    // Another window pinned d and closed b meanwhile.
+    let file = Saved { tabs: [a.clone(), d.clone(), c.clone()] }
+    assert names(merge(file, before, moved)) == "c=c d=d a=a "
+    // A window that knows the old order, and changes something else.
+    assert names(merge(moved, before, Saved { sidebar: true, ..before.clone() })) == "c=c a=a b=b "
+}
+
+test "the width of the sidebar" {
+    let old = std.json.decode<Saved>("{\"sidebar\":true,\"tabs\":[]}")?
+    assert old.width == 220.0
+    let wide = Saved { width: 300.0 }
+    assert merge(Saved {}, Saved {}, wide).width == 300.0
+    assert merge(wide, Saved {}, Saved { sidebar: true }).width == 300.0
+}

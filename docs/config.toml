@@ -1,7 +1,7 @@
 # Every setting of Vein with its default. Copy what you want to change to
 # ~/.config/vein/config.toml.
 
-# A font family. "" is the system's own monospaced font.
+# A font family. "" is the monospaced font of the system, or another one when that has no bold.
 # Fonts such as "JetBrains Mono" join signs like -> and !=. "JetBrains Mono NL" is the same without that.
 font = ""
 # In points, from 6 to 72.

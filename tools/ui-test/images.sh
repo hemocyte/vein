@@ -25,7 +25,8 @@ show moving; seen=$(for i in 1 2 3 4 5 6 7 8; do pixel 100 50; echo; sleep 0.13;
 is "a moving picture" "$seen" "ffff00 ffffff "
 
 show "raw png raw png raw png raw"
-is "a picture that is partly scrolled away" "$(pixel 108 20)$(pixel 100 500)" 00ff00ff0000; shot scrolled
+# Which one is cut at the top depends on the height of a line.
+top=$(pixel 108 18); is "a picture that is partly scrolled away" "${top/00ff00/ff0000}$(pixel 100 500)" ff0000ff0000; shot scrolled
 run "less $work/shell"; is "less covers pictures" "$(pixel 100 300)" $ground
 key q; sleep 0.2; is "and they come back after it" "$(pixel 100 400)" 00ff00
 run clear; is "clear removes them" "$(pixel 100 100)" $ground

@@ -137,15 +137,103 @@ HIDDEN FcPattern *FcFontMatch(FcConfig *config, FcPattern *p, FcResult *result) 
     return found;
 }
 
-static void look_up(const char *kind, const char *name, int weight) {
+static FcPattern *match(const char *kind, const char *name, int weight) {
     FcPattern *p = FcPatternCreate();
-    if (!p) return;
+    if (!p) return NULL;
     FcPatternAddString(p, kind, (const FcChar8 *)name);
     FcPatternAddInteger(p, FC_WEIGHT, weight);
     FcResult result;
     FcPattern *found = FcFontMatch(NULL, p, &result);
-    if (found) FcPatternDestroy(found);
     FcPatternDestroy(p);
+    return found;
+}
+
+static void look_up(const char *kind, const char *name, int weight) {
+    FcPattern *found = match(kind, name, weight);
+    if (found) FcPatternDestroy(found);
+}
+
+// The faces of a font. `ui` finds a bold one by its weight, but an italic one only by the name in the
+// font file, and it gives up when the monospaced font of the system has neither.
+enum { BOLD = 1, ITALIC = 2 };
+
+// A face of `family`, or NULL when it has none like that. Fontconfig always answers something.
+static FcPattern *find_face(const char *family, int style) {
+    FcPattern *p = FcPatternCreate(), *found = NULL;
+    if (!p) return NULL;
+    FcPatternAddString(p, FC_FAMILY, (const FcChar8 *)family);
+    FcPatternAddInteger(p, FC_WEIGHT, style & BOLD ? FC_WEIGHT_BOLD : FC_WEIGHT_REGULAR);
+    FcPatternAddInteger(p, FC_SLANT, style & ITALIC ? FC_SLANT_ITALIC : FC_SLANT_ROMAN);
+    // Some fonts have all their weights in one file. `ui` can open the named ones, but not set one.
+    FcPatternAddBool(p, FC_VARIABLE, FcFalse);
+    FcResult result;
+    found = FcFontMatch(NULL, p, &result);
+    FcPatternDestroy(p);
+    if (!found) return NULL;
+    int weight = 0, slant = 0;
+    FcPatternGetInteger(found, FC_WEIGHT, 0, &weight);
+    FcPatternGetInteger(found, FC_SLANT, 0, &slant);
+    bool named = false;
+    FcChar8 *name;
+    for (int i = 0; !named && FcPatternGetString(found, FC_FAMILY, i, &name) == FcResultMatch; i++)
+        named = FcStrCmpIgnoreCase(name, (const FcChar8 *)family) == 0;
+    // Fontconfig can ask for a plain face to be drawn thicker or slanted, and `ui` doesn't do that.
+    FcBool thicker = FcFalse;
+    FcPatternGetBool(found, FC_EMBOLDEN, 0, &thicker);
+    FcMatrix *slanted;
+    const bool faked = (style & BOLD && thicker) || (style & ITALIC && FcPatternGetMatrix(found, FC_MATRIX, 0, &slanted) == FcResultMatch);
+    if (named && !faked && (weight >= FC_WEIGHT_DEMIBOLD) == !!(style & BOLD) && (slant != FC_SLANT_ROMAN) == !!(style & ITALIC)) return found;
+    FcPatternDestroy(found);
+    return NULL;
+}
+
+static bool has_face(const char *family, int style) {
+    FcPattern *found = find_face(family, style);
+    if (found) FcPatternDestroy(found);
+    return found != NULL;
+}
+
+// The font for someone who chose none: the monospaced font of the system. When that has no bold face,
+// it is the first of these that has all four.
+static const char *usual_family(void) {
+    static const char *const known[] = { "DejaVu Sans Mono", "Ubuntu Sans Mono", "Ubuntu Mono", "JetBrains Mono", "Liberation Mono", "FreeMono" };
+    static char chosen[128];
+    static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&mutex);
+    if (!chosen[0]) {
+        FcPattern *found = match(FC_FAMILY, "monospace", FC_WEIGHT_REGULAR);
+        FcChar8 *name;
+        if (found && FcPatternGetString(found, FC_FAMILY, 0, &name) == FcResultMatch) snprintf(chosen, sizeof chosen, "%s", (const char *)name);
+        if (found) FcPatternDestroy(found);
+        for (size_t i = 0; !has_face(chosen, BOLD) && i < sizeof known / sizeof known[0]; i++) {
+            bool all = true;
+            for (int style = 0; all && style < 4; style++) all = has_face(known[i], style);
+            if (all) snprintf(chosen, sizeof chosen, "%s", known[i]);
+        }
+    }
+    pthread_mutex_unlock(&mutex);
+    return chosen;
+}
+
+static int face_name(const char *family, int style, char *out, size_t cap) {
+    if (!family[0]) family = usual_family();
+    FcPattern *found = find_face(family, style);
+    if (!found) return 0;
+    FcChar8 *name;
+    int n = 0;
+    if (FcPatternGetString(found, FC_POSTSCRIPT_NAME, 0, &name) == FcResultMatch) n = snprintf(out, cap, "%s", (const char *)name);
+    FcPatternDestroy(found);
+    return n > 0 && (size_t)n < cap ? n : 0;
+}
+
+// The name of a face in its font file, for `ui`. An empty `family` is the usual font. Returns the
+// length, or 0 when the font has no such face.
+int32_t vein_font_face(const uint8_t *family, size_t len, int32_t style, uint8_t *out, size_t cap) {
+    char name[128];
+    if (len >= sizeof name) return 0;
+    memcpy(name, family, len);
+    name[len] = '\0';
+    return face_name(name, style, (char *)out, cap);
 }
 
 static void *read_font_settings(void *unused) {
@@ -156,14 +244,13 @@ static void *read_font_settings(void *unused) {
     look_up(FC_FAMILY, "monospace", FC_WEIGHT_REGULAR);
     look_up(FC_FAMILY, "sans-serif", FC_WEIGHT_LIGHT);
     look_up(FC_FAMILY, "DejaVu Sans", FC_WEIGHT_REGULAR);
-    static const struct { const char *name; int weight; } faces[] = {
-        { "SF Mono", FC_WEIGHT_BOLD }, { "Menlo", FC_WEIGHT_BOLD }, { "DejaVu Sans Mono", FC_WEIGHT_BOLD },
-        { "SFMono-RegularItalic", FC_WEIGHT_REGULAR }, { "Menlo-Italic", FC_WEIGHT_REGULAR }, { "DejaVuSansMono-Oblique", FC_WEIGHT_REGULAR },
-        { "SFMono-BoldItalic", FC_WEIGHT_REGULAR }, { "Menlo-BoldItalic", FC_WEIGHT_REGULAR }, { "DejaVuSansMono-BoldOblique", FC_WEIGHT_REGULAR },
-    };
-    for (size_t i = 0; i < sizeof faces / sizeof faces[0]; i++) {
-        look_up(FC_FAMILY, faces[i].name, faces[i].weight);
-        look_up(FC_POSTSCRIPT_NAME, faces[i].name, faces[i].weight);
+    for (int style = 0; style < 4; style++) {
+        char name[128];
+        const int n = face_name("", style, name, sizeof name);
+        if (!n) continue;
+        // `ui` tries every name as a family first.
+        look_up(FC_FAMILY, name, style & BOLD ? FC_WEIGHT_BOLD : FC_WEIGHT_REGULAR);
+        look_up(FC_POSTSCRIPT_NAME, name, style & BOLD ? FC_WEIGHT_BOLD : FC_WEIGHT_REGULAR);
     }
     return unused;
 }
@@ -215,4 +302,5 @@ void vein_start_end(void) {
 #else
 void vein_start_begin(int32_t every_driver) { (void)every_driver; }
 void vein_start_end(void) {}
+int32_t vein_font_face(const uint8_t *family, size_t len, int32_t style, uint8_t *out, size_t cap) { (void)family; (void)len; (void)style; (void)out; (void)cap; return 0; }
 #endif

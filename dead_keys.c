@@ -1,0 +1,89 @@
+// Types both signs when a dead key is followed by a key that it can't be combined with, so that a dead
+// ~ and then / give ~/ as on a Mac. `ui` would type nothing at all.
+#if defined(__linux__)
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <pthread.h>
+#include <stdbool.h>
+#include <string.h>
+#include <xkbcommon/xkbcommon-compose.h>
+
+// These replace the functions of the same name in libxkbcommon, for `ui` in Vein only.
+#define INSTEAD_OF(name) __asm__(name) __attribute__((visibility("hidden")))
+enum xkb_compose_feed_result feed(struct xkb_compose_state *, xkb_keysym_t) INSTEAD_OF("xkb_compose_state_feed");
+enum xkb_compose_status status_of(struct xkb_compose_state *) INSTEAD_OF("xkb_compose_state_get_status");
+int text_of(struct xkb_compose_state *, char *, size_t) INSTEAD_OF("xkb_compose_state_get_utf8");
+void reset(struct xkb_compose_state *) INSTEAD_OF("xkb_compose_state_reset");
+
+static struct {
+    enum xkb_compose_feed_result (*feed)(struct xkb_compose_state *, xkb_keysym_t);
+    enum xkb_compose_status (*status)(struct xkb_compose_state *);
+    int (*text)(struct xkb_compose_state *, char *, size_t);
+    void (*reset)(struct xkb_compose_state *);
+} real;
+
+// The keys of the sequence so far, and what a broken one types. There is one keyboard.
+static xkb_keysym_t first;
+static int count;
+static char both[32];
+
+static void find_real(void) {
+    *(void **)&real.feed = dlsym(RTLD_NEXT, "xkb_compose_state_feed");
+    *(void **)&real.status = dlsym(RTLD_NEXT, "xkb_compose_state_get_status");
+    *(void **)&real.text = dlsym(RTLD_NEXT, "xkb_compose_state_get_utf8");
+    *(void **)&real.reset = dlsym(RTLD_NEXT, "xkb_compose_state_reset");
+}
+
+// The sign on the dead key, which is what it gives with the space bar.
+static size_t sign_of(struct xkb_compose_state *state, xkb_keysym_t dead, char *out, size_t room) {
+    struct xkb_compose_state *own = xkb_compose_state_new(xkb_compose_state_get_compose_table(state), XKB_COMPOSE_STATE_NO_FLAGS);
+    if (!own) return 0;
+    real.feed(own, dead);
+    real.feed(own, XKB_KEY_space);
+    int n = real.status(own) == XKB_COMPOSE_COMPOSED ? real.text(own, out, room) : 0;
+    xkb_compose_state_unref(own);
+    return n > 0 && (size_t)n < room ? (size_t)n : 0;
+}
+
+enum xkb_compose_feed_result feed(struct xkb_compose_state *state, xkb_keysym_t key) {
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    pthread_once(&once, find_real);
+    enum xkb_compose_feed_result result = real.feed(state, key);
+    if (result != XKB_COMPOSE_FEED_ACCEPTED) return result;
+    both[0] = '\0';
+    enum xkb_compose_status status = real.status(state);
+    if (status == XKB_COMPOSE_COMPOSING) {
+        if (count++ == 0) first = key;
+        return result;
+    }
+    // Every dead key has its keysym in this range. Enter and the arrows type nothing, so they get no sign.
+    const bool dead = count == 1 && first >= XKB_KEY_dead_grave && first <= 0xfe9f;
+    count = 0;
+    if (status != XKB_COMPOSE_CANCELLED || !dead || xkb_keysym_to_utf32(key) <= ' ') return result;
+    size_t n = sign_of(state, first, both, sizeof both / 2);
+    if (n) xkb_keysym_to_utf8(key, both + n, sizeof both - n);
+    return result;
+}
+
+enum xkb_compose_status status_of(struct xkb_compose_state *state) {
+    return both[0] ? XKB_COMPOSE_COMPOSED : real.status(state);
+}
+
+int text_of(struct xkb_compose_state *state, char *out, size_t room) {
+    if (!both[0]) return real.text(state, out, room);
+    const size_t n = strlen(both);
+    if (room) {
+        const size_t some = n < room ? n : room - 1;
+        memcpy(out, both, some);
+        out[some] = '\0';
+    }
+    return (int)n;
+}
+
+void reset(struct xkb_compose_state *state) {
+    if (!real.reset) find_real();
+    both[0] = '\0';
+    count = 0;
+    real.reset(state);
+}
+#endif

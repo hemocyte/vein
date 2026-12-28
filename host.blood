@@ -29,6 +29,19 @@ priv const DOUBLE_CLICK_NS: u64 = 450_000_000
 /// The Super key in an event on Linux.
 priv const MOD_SUPER: u32 = 8
 
+/// How far the pointer moves with its button down before a click on a row becomes a drag.
+priv const DRAG_FROM: f32 = 5.0
+
+/// What the pointer drags.
+@derive(Copy, Eq)
+enum Drag {
+    Divider(Divider)
+    /// The right edge of the sidebar. The number is how far to the right of it the pointer went down.
+    SideEdge(f32)
+    /// The row of a tab, by its `id`, from where the pointer went down. It only moves with `moving`.
+    Tab { id: u64, y: f32, moving: bool }
+}
+
 struct Loop {
     open: bool = true
     first_frame: bool = true
@@ -42,8 +55,7 @@ struct Loop {
     last_hidden_ns: u64 = 0
     ptr_x: f32 = 0.0
     ptr_y: f32 = 0.0
-    /// The divider being dragged.
-    drag: Option<Divider> = .None
+    drag: Option<Drag> = .None
     /// The key that ended the naming of a tab. The shell must not see it repeat or come up.
     ended_by: Option<i32> = .None
     /// The tab whose row was clicked last, by its `id`, and when.
@@ -53,6 +65,8 @@ struct Loop {
     held: Option<u64> = .None
     /// The modifier keys that were last reported, as the window system counts them.
     mods: u32 = 0
+    /// How many keys had gone down at the last Ctrl+Shift+Q.
+    quit_press: u32 = 0
 }
 
 fn elapsed(from_ns: u64, to_ns: u64) -> u64 {
@@ -85,6 +99,8 @@ extern service FrameSys {
     priv fn point(side: i32) = "vein_window_point"
     priv fn hide() = "vein_window_hide"
     priv fn zoom() = "vein_window_zoom"
+    /// How often a key went down, or 0 when the system doesn't tell. A held key counts once.
+    priv fn key_presses() -> u32 = "vein_key_presses"
 }
 
 /// Whether the compositor still has to show the last frame. `ui` would wait for that before it shows
@@ -104,10 +120,25 @@ fn wait_ms(now_ns: u64, until: u64) -> u64 {
 /// Shows a finished frame, and tells the compositor which rows are different from the last one. False
 /// when the frame has to be made again, because it was made for a part of the window and then the
 /// whole window was needed.
-priv fn present(mut scene: ui.Scene<u8>, mut win: ui.Window, mut changed: ChangedArea, kind: ui.engine.FrameKind, app: App) -> bool
-    needs { ui.WindowHost, AreaSys }
+priv fn present(mut scene: ui.Scene<u8>, mut win: ui.Window, mut changed: ChangedArea, mut emoji: EmojiSheet, kind: ui.engine.FrameKind, app: App) -> bool
+    needs { ui.WindowHost, AreaSys, EmojiSys }
 {
-    let look = Look { width: app.width, height: app.height, ground: app.theme.bg, scale: window_scale(win), light: win.core.theme is ui.tokens.Theme.Light, fonts: win.fontset_rev }
+    let scale = window_scale(win)
+    if win.core.fb.icons.len() > 0 && !(app.platform is .MacOs) {
+        let words = if win.core.fb.text.len() > 0 { win.core.fb.text.view_of() } else { scene.slab.v.decl.bytes.view_of() }
+        emoji.prepare(win.core.fb.icons.view_of(), words, std.f32.round(std.f32.min(app.cell.cell_w * 2.0, app.cell.cell_h) * scale).to_u64())
+        emoji.show(mut win, scale)
+    }
+    let look = Look {
+        width: app.width,
+        height: app.height,
+        ground: app.theme.bg,
+        scale,
+        light: win.core.theme is ui.tokens.Theme.Light,
+        fonts: win.fontset_rev,
+        emoji: emoji.image,
+        emoji_version: emoji.version,
+    }
     // `ui` keeps the text in one of these two places.
     let text = if win.core.fb.text.len() > 0 { win.core.fb.text.view_of() } else { scene.slab.v.decl.bytes.view_of() }
     let rows = to_pixels(changed.compare(look, win.core.fb, text).view_of(), look.scale)
@@ -196,7 +227,7 @@ priv fn leave_link(mut app: App) {
 
 /// Handles the pointer over the sidebar.
 priv fn on_sidebar(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, now_ns: u64)
-    needs { FrameSys, ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc, std.sys.Fs, std.sys.Clock }
+    needs { FrameSys, ui.WindowHost, pty.PtySys, ReadSys, FolderSys, std.os.Libc, std.sys.Fs, std.sys.Clock }
 {
     if ev.kind == ui.engine.EV_SCROLL {
         app.scroll = app.rows().clamp(app.scroll - ev.b.to_f32() / 16.0)
@@ -213,11 +244,16 @@ priv fn on_sidebar(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev:
                 st.clicked_tab = 0
                 return start_naming(mut app, mut shells, win, now_ns)
             }
-            go_to_tab(mut app, mut shells, win, tab, now_ns)
+            st.drag = .Some(.Tab { id, y: st.ptr_y, moving: false })
+            // A sleeping tab waits until the button comes up, because a drag must not start its shells.
+            if !app.tabs[tab].sleeps() { go_to_tab(mut app, mut shells, win, tab, now_ns) }
         }
         .Some(.Pin(tab)) => toggle_pin(mut app, tab, now_ns),
-        .Some(.Close(tab)) => close_tab(mut app, mut shells, mut win, tab, now_ns),
-        .Some(.Button(.Quit)) => { st.open = false }
+        .Some(.Close(tab)) => {
+            let id = app.tabs[tab].id
+            if may_close(mut app, shells, .Tab(id), now_ns) { close_tab(mut app, mut shells, mut win, tab, now_ns) }
+        }
+        .Some(.Button(.Quit)) => if may_close(mut app, shells, .Window, now_ns) { st.open = false }
         .Some(.Button(.Hide)) => FrameSys.hide(),
         .Some(.Button(.Zoom)) => FrameSys.zoom(),
         .None => if app.bare { FrameSys.move_along() },
@@ -232,7 +268,12 @@ priv fn side_under(app: App, st: Loop) -> i32 needs { FrameSys } {
 
 /// What the pointer is over in the sidebar now.
 priv fn hover_sidebar(mut app: App, st: Loop) {
-    let hit: Option<SideHit> = if st.held is .None && st.drag is .None {
+    let hit: Option<SideHit> = if st.drag is .Some(.Tab { id, .. }) {
+        match app.index_of_tab(id) {
+            .Some(tab) => .Some(.Row(tab)),
+            .None => .None,
+        }
+    } else if st.held is .None && st.drag is .None {
         let button: Option<WindowButton> = if app.bare && st.ptr_x < app.side() { button_at(st.ptr_x, st.ptr_y) } else { .None }
         match button {
             .Some(b) => .Some(.Button(b)),
@@ -275,20 +316,67 @@ priv fn on_naming_key(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, 
     type_name(mut app, win, ev)
 }
 
-/// Routes the pointer: to the sidebar, to a divider, or to the pane under it.
-/// Returns true when that sent something to a program.
-priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, mut tracker: ui.terminal.InputTracker, now_ns: u64) -> bool
-    needs { FrameSys, ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc, std.sys.Fs, std.sys.Clock }
+/// Whether the pointer is on the ground between the sidebar and the panes.
+priv fn on_side_edge(app: App, st: Loop) -> bool {
+    let side = app.side()
+    app.sidebar && st.ptr_x >= side && st.ptr_x < side + MARGIN && st.ptr_y >= MARGIN && st.ptr_y < app.height - MARGIN
+}
+
+/// Handles the pointer while it drags something.
+priv fn on_drag(mut app: App, mut shells: Vec<Shell>, win: ui.Window, ev: ui.engine.HostEvent, drag: Drag, mut st: Loop, now_ns: u64)
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc, std.sys.Fs }
 {
-    if st.drag is .Some(divider) {
-        if ev.kind == ui.engine.EV_MOVE {
+    let ends = ev.kind == ui.engine.EV_UP
+    if ends { st.drag = .None } else if ev.kind != ui.engine.EV_MOVE { return }
+    match drag {
+        .Divider(divider) => {
+            if ends {
+                if app.tabs[app.active].is_pinned() { app.unsaved = true }
+                return
+            }
             app.tabs[app.active].drag(divider, st.ptr_x, st.ptr_y)
             relayout(mut app, mut shells, win, false, now_ns)
         }
-        if ev.kind == ui.engine.EV_UP {
-            st.drag = .None
-            if app.tabs[app.active].is_pinned() { app.unsaved = true }
+        .SideEdge(grabbed) => {
+            if ends {
+                app.unsaved = true
+                return
+            }
+            let width = sidebar_width(st.ptr_x - grabbed, app.width)
+            if width == app.side() { return }
+            app.side_width = width
+            relayout(mut app, mut shells, win, false, now_ns)
         }
+        .Tab { id, y, moving } => {
+            let .Some(tab) = app.index_of_tab(id) else {
+                st.drag = .None
+                return
+            }
+            if ends {
+                if moving && app.tabs[tab].is_pinned() { app.unsaved = true }
+                if !moving && app.tabs[tab].sleeps() { go_to_tab(mut app, mut shells, win, tab, now_ns) }
+                return
+            }
+            if !moving && std.f32.abs(st.ptr_y - y) < DRAG_FROM { return }
+            st.drag = .Some(.Tab { id, y, moving: true })
+            // The second click of a pair starts naming, and this was no click.
+            st.clicked_tab = 0
+            let rows = app.rows()
+            let to = rows.drop_at(app.scroll, tab, st.ptr_y - rows_from(app.bare))
+            if to != tab { move_tab(mut app, tab, to) }
+            app.scroll = rows.reveal(app.scroll, to)
+            hover_sidebar(mut app, st)
+        }
+    }
+}
+
+/// Routes the pointer: to the sidebar, to a divider, or to the pane under it.
+/// Returns true when that sent something to a program.
+priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, mut tracker: ui.terminal.InputTracker, now_ns: u64) -> bool
+    needs { FrameSys, ui.WindowHost, pty.PtySys, ReadSys, FolderSys, std.os.Libc, std.sys.Fs, std.sys.Clock }
+{
+    if st.drag is .Some(drag) {
+        on_drag(mut app, mut shells, win, ev, drag, mut st, now_ns)
         return false
     }
     if app.naming.tab != 0 {
@@ -315,10 +403,14 @@ priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev:
         hover_sidebar(mut app, st)
         return false
     }
+    if ev.kind == ui.engine.EV_DOWN && st.held is .None && on_side_edge(app, st) {
+        st.drag = .Some(.SideEdge(st.ptr_x - app.side()))
+        return false
+    }
     let line: Option<Divider> = if st.held is .None { app.layout.divider_at(st.ptr_x, st.ptr_y) } else { .None }
     if ev.kind == ui.engine.EV_DOWN && st.held is .None {
-        if line is .Some(_) {
-            st.drag = line
+        if line is .Some(d) {
+            st.drag = .Some(.Divider(d))
             return false
         }
     }
@@ -365,7 +457,12 @@ fn as_link_click(ev: ui.engine.HostEvent, held_mods: u32, platform: ui.terminal.
 
 /// A hand only shows when a click would open the link.
 priv fn pointer_shape(app: App, st: Loop) -> ui.PointerCursor {
-    let line = if st.drag is .None && st.held is .None { app.layout.divider_at(st.ptr_x, st.ptr_y) } else { st.drag }
+    if st.drag is .Some(.SideEdge(_)) || (st.drag is .None && st.held is .None && on_side_edge(app, st)) { return .ResizeEW }
+    let line: Option<Divider> = match st.drag {
+        .Some(.Divider(d)) => .Some(d),
+        .Some(_) => return .Default,
+        .None => if st.held is .None { app.layout.divider_at(st.ptr_x, st.ptr_y) } else { .None },
+    }
     if line is .Some(d) { return if d.cut == .Beside { .ResizeEW } else { .ResizeNS } }
     if app.name_area() is .Some(area) && name_box(area).contains(st.ptr_x, st.ptr_y) { return .Text }
     let .Some(pane) = app.hovered else { return .Default }
@@ -375,7 +472,7 @@ priv fn pointer_shape(app: App, st: Loop) -> ui.PointerCursor {
     if opens_links(ui.terminal.mods_from_host_for(st.mods, app.platform), mouse) { .Pointer } else { .Default }
 }
 
-priv fn show_message(mut app: App, move text: str, now_ns: u64) {
+fn show_message(mut app: App, move text: str, now_ns: u64) {
     app.message = move text
     app.message_until_ns = now_ns.saturating_add(MESSAGE_NS)
     app.redraw = true
@@ -388,6 +485,17 @@ fn quit_as_key(ev: ui.engine.HostEvent, held_mods: u32, platform: ui.terminal.Ho
     let m = ui.terminal.mods_from_host_for(held_mods, platform)
     if !m.ctrl || m.shift { return .None }
     .Some(ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods: held_mods, a: 113, b: 0, t_ns: ev.t_ns })
+}
+
+/// Whether this "close the window" comes from Ctrl+Shift+Q that is still down. `ui` doesn't mark it as a
+/// repeat, and holding the key would answer the question whether to close.
+priv fn quit_is_held(mut st: Loop, held_mods: u32, platform: ui.terminal.HostPlatform) -> bool needs { FrameSys } {
+    // The close button of the window comes without the key.
+    if !ui.terminal.mods_from_host_for(held_mods, platform).ctrl { return false }
+    let presses = FrameSys.key_presses()
+    if presses != 0 && presses == st.quit_press { return true }
+    st.quit_press = presses
+    false
 }
 
 /// When the next timer of any pane runs out.
@@ -449,7 +557,7 @@ priv fn open_window(width: f32, height: f32) -> ui.Window needs { ui.WindowHost,
 
 /// `command` runs in the first tab, if there is one. Every other tab and split runs the shell.
 fn run(command: [str], login_shell: str) -> u8
-    needs { ui.WindowHost, pty.PtySys, std.sys.Fs, ui.terminal.KittyTransferSys, FolderSys, OpenSys, AreaSys, FrameSys, ReadSys, StartSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
+    needs { ui.WindowHost, pty.PtySys, std.sys.Fs, ui.terminal.KittyTransferSys, FaceSys, FolderSys, OpenSys, AreaSys, EmojiSys, FrameSys, ReadSys, StartSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
 {
     let tracing = std.sys.Env.var("VEIN_TRACE") is .Some(_)
     trace(tracing, "start")
@@ -480,7 +588,6 @@ fn run(command: [str], login_shell: str) -> u8
         faces,
         theme: dark_theme(),
         chrome: chrome_for(dark_theme()),
-        color_emoji: win.has_cap(ui.CAP_ICONS),
         width: 0.0,
         height: 0.0,
     }
@@ -490,7 +597,7 @@ fn run(command: [str], login_shell: str) -> u8
     restore(mut app, saved)
     let width: f32 = std.f32.ceil(cols * cell.cell_w + cell.pad_x * 2.0) + MARGIN * 2.0
     // The sidebar comes on top of the columns from the settings.
-    if app.sidebar { width += sidebar_width(std.f32.MAX) }
+    if app.sidebar { width += sidebar_width(app.side_width, std.f32.MAX) }
     let height: f32 = std.f32.ceil(rows * cell.cell_h + cell.pad_y * 2.0) + MARGIN * 2.0
     win.set_logical_size(width.to_u32(), height.to_u32())
     app.width = width
@@ -518,6 +625,7 @@ fn run(command: [str], login_shell: str) -> u8
     let events = std.buf.filled<ui.engine.HostEvent>(EVENT_CAP, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
     let openers: Vec<Opener> = []
     let changed = ChangedArea {}
+    let emoji = EmojiSheet {}
     let st = Loop {}
     // When to save the pinned tabs. Later than now while another window is saving.
     let save_at_ns: u64 = 0
@@ -563,7 +671,10 @@ fn run(command: [str], login_shell: str) -> u8
             let raw = events.get(n)
             let now = std.sys.Clock.now()
             let ev = quit_as_key(raw, tracker.tracked_mods, app.platform) ?? raw
-            if ev.kind == ui.engine.EV_QUIT { st.open = false }
+            if ev.kind == ui.engine.EV_QUIT {
+                let held = quit_is_held(mut st, tracker.tracked_mods, app.platform)
+                if !held && may_close(mut app, shells, .Window, now) { st.open = false }
+            }
             if app.none_awake() { break }
             if ev.kind == ui.engine.EV_RESIZE {
                 app.width = ev.a.to_f32() / 16.0
@@ -752,7 +863,7 @@ fn run(command: [str], login_shell: str) -> u8
             let bg = app.theme.bg
             app.cleared = AreaSys.clear_to((bg.r.to_i32() << 16) | (bg.g.to_i32() << 8) | bg.b.to_i32()) != 0
             let kind = scene.step_host_with(app, mut win, draw)
-            if !present(mut scene, mut win, mut changed, kind, app) { app.redraw = true }
+            if !present(mut scene, mut win, mut changed, mut emoji, kind, app) { app.redraw = true }
             for i in 0..app.panes.len() {
                 if app.shows(app.panes[i].id) { app.panes[i].state.mark_presented() }
             }

@@ -1,0 +1,16 @@
+namespace vein
+
+test "emoji lie beside and below each other with a pixel around them" {
+    assert spot(0, 20) == (1, 1)
+    assert spot(1, 20) == (23, 1)
+    assert spot(22, 20) == (485, 1)
+    assert spot(23, 20) == (1, 23)
+    // So large that only one fits beside another.
+    assert spot(3, 200) == (203, 203)
+    assert spot(1, 510) == (1, 513)
+}
+
+test "which letters of a name are emoji" {
+    for e in ["🚀", "🇩🇰", "👩‍💻", "❤️", "✅", "⚡"] { assert is_emoji(e) }
+    for e in ["a", "å", "é", "→", "中", "語", "✔", "€", "한", ""] { assert !is_emoji(e) }
+}

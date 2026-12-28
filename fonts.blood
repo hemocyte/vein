@@ -1,6 +1,28 @@
 /// Font faces and cell size.
 namespace vein
 
+priv const NAME_BYTES: u64 = 128
+
+/// See `fast_start.c`.
+extern service FaceSys {
+    /// `style` is 1 for bold, 2 for italic and 3 for both.
+    priv fn font_face(family: [u8], style: i32, mut out: [u8]) -> i32 = "vein_font_face"
+}
+
+/// The name of one face of `family`, or of the system's font for "". `.None` when it has none like
+/// that, and always on a Mac, where only `ui` looks for fonts.
+priv fn face_name(family: str, style: i32) -> Option<str> needs { FaceSys } {
+    let name = std.buf.filled<u8>(NAME_BYTES, 0)
+    let n: i32 = {
+        let into = std.buf.slice_mut<u8>(mut name, 0, NAME_BYTES)
+        FaceSys.font_face(std.bytes.of_str(family).view_of(), style, mut into)
+    }
+    if n <= 0 { return .None }
+    let bytes = std.bytes.Bytes.new()
+    for i in 0..n.to_u64() { bytes.push_byte(name.get(i)) }
+    .Some(bytes.into_str_lossy())
+}
+
 /// Binds the first installed face of `names` to `slot`, or returns `fallback`.
 priv fn bind_face(mut win: ui.Window, slot: u8, names: [str], weight: u8, fallback: u8) -> u8 needs { ui.WindowHost } {
     for name in names {
@@ -17,20 +39,35 @@ struct Faces {
     bold_italic: u8
 }
 
-/// The faces of the system's own monospaced font. `ui` can't name its bold and italic, so these are
-/// the usual fonts of each system.
+/// The four faces of a font that Fontconfig knows. `.None` when it has no regular one.
+priv fn known_faces(mut win: ui.Window, family: str) -> Option<Faces> needs { ui.WindowHost, FaceSys } {
+    let .Some(name) = face_name(family, 0) else { return .None }
+    let regular: u8 = ui.FACE_USER + 3
+    if !win.font(regular, name, 0) { return .None }
+    let bold = if face_name(family, 1) is .Some(n) { bind_face(mut win, ui.FACE_USER, [n], 3, regular) } else { regular }
+    .Some(Faces {
+        regular,
+        bold,
+        italic: if face_name(family, 2) is .Some(n) { bind_face(mut win, ui.FACE_USER + 1, [n], 0, regular) } else { regular },
+        bold_italic: if face_name(family, 3) is .Some(n) { bind_face(mut win, ui.FACE_USER + 2, [n], 3, bold) } else { bold },
+    })
+}
+
+/// The faces of the system's own monospaced font. On a Mac `ui` can't name its bold and italic, so
+/// these are the usual fonts there.
 priv fn system_faces(mut win: ui.Window) -> Faces needs { ui.WindowHost } {
     let regular = ui.FACE_MONO
     Faces {
         regular,
-        bold: bind_face(mut win, ui.FACE_USER, ["SF Mono", "Menlo", "DejaVu Sans Mono"], 3, regular),
-        italic: bind_face(mut win, ui.FACE_USER + 1, ["SFMono-RegularItalic", "Menlo-Italic", "DejaVuSansMono-Oblique"], 0, regular),
-        bold_italic: bind_face(mut win, ui.FACE_USER + 2, ["SFMono-BoldItalic", "Menlo-BoldItalic", "DejaVuSansMono-BoldOblique"], 0, regular),
+        bold: bind_face(mut win, ui.FACE_USER, ["SF Mono", "Menlo"], 3, regular),
+        italic: bind_face(mut win, ui.FACE_USER + 1, ["SFMono-RegularItalic", "Menlo-Italic"], 0, regular),
+        bold_italic: bind_face(mut win, ui.FACE_USER + 2, ["SFMono-BoldItalic", "Menlo-BoldItalic"], 0, regular),
     }
 }
 
 /// Binds the faces of `family`, or of the system's font for "". `.None` when it isn't installed.
-fn bind_faces(mut win: ui.Window, family: str) -> Option<Faces> needs { ui.WindowHost } {
+fn bind_faces(mut win: ui.Window, family: str) -> Option<Faces> needs { ui.WindowHost, FaceSys } {
+    if known_faces(mut win, family) is .Some(faces) { return .Some(faces) }
     if family.is_empty() { return .Some(system_faces(mut win)) }
     let regular: u8 = ui.FACE_USER + 3
     if !win.font(regular, family, 0) { return .None }

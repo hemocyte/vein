@@ -1,4 +1,4 @@
-/// The file that keeps the pinned tabs, and whether the sidebar is open, for the next start.
+/// The file that keeps the pinned tabs, and how the sidebar was, for the next start.
 ///
 /// Every window has the pinned tabs, and every window is a program of its own. So a window saves only
 /// what it changed: under a lock it reads the file again and puts its own changes in.
@@ -34,6 +34,8 @@ struct SavedTab {
 @derive(std.Json, Eq)
 struct Saved {
     sidebar: bool = false
+    /// Of the sidebar, in points. Older files don't have it.
+    width: f32 = SIDEBAR_W
     tabs: Vec<SavedTab> = []
 }
 
@@ -73,6 +75,29 @@ priv fn find_tab(tabs: Vec<SavedTab>, pin: str) -> Option<u64> {
     .None
 }
 
+/// The pins that both have, in the order of `of`.
+priv fn shared_pins(of: Vec<SavedTab>, other: Vec<SavedTab>) -> Vec<str> {
+    let out: Vec<str> = []
+    for t in of { if find_tab(other, t.pin) is .Some(_) { out.push(t.pin.clone()) } }
+    out
+}
+
+/// Puts `tabs` in the order of `wanted`. Those that aren't in it keep their places.
+priv fn in_order(tabs: Vec<SavedTab>, wanted: Vec<SavedTab>) -> Vec<SavedTab> {
+    let pins = shared_pins(wanted, tabs)
+    let out: Vec<SavedTab> = []
+    let next: u64 = 0
+    for t in tabs {
+        if next < pins.len() && find_tab(wanted, t.pin) is .Some(_) {
+            if find_tab(tabs, pins[next]) is .Some(i) { out.push(tabs[i].clone()) }
+            next += 1
+        } else {
+            out.push(t.clone())
+        }
+    }
+    out
+}
+
 /// Puts what changed from `before` to `now` into `file`. A tab that is gone from `file` stays gone,
 /// because another window unpinned it.
 fn merge(file: Saved, before: Saved, now: Saved) -> Saved {
@@ -90,7 +115,13 @@ fn merge(file: Saved, before: Saved, now: Saved) -> Saved {
     for t in now.tabs {
         if find_tab(before.tabs, t.pin) is .None && find_tab(file.tabs, t.pin) is .None { tabs.push(t.clone()) }
     }
-    Saved { sidebar: if now.sidebar != before.sidebar { now.sidebar } else { file.sidebar }, tabs: move tabs }
+    // Only the window where a tab was dragged knows the new order.
+    let dragged = shared_pins(before.tabs, now.tabs) != shared_pins(now.tabs, before.tabs)
+    Saved {
+        sidebar: if now.sidebar != before.sidebar { now.sidebar } else { file.sidebar },
+        width: if now.width != before.width { now.width } else { file.width },
+        tabs: if dragged { in_order(tabs, now.tabs) } else { move tabs },
+    }
 }
 
 priv fn pack_node(t: Tab, node: u64, beds: Vec<Bed>, mut into: SavedTab) {

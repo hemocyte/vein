@@ -7,7 +7,8 @@ run() { d type "$1"; d key Return; sleep 0.25; }
 # The answer of a command run in the focused pane.
 ask() { rm -f "$work/a"; run "$1 > $work/a"; cat "$work/a" 2>/dev/null; }
 press() { d move "$1" "$2"; d down; d up; sleep 0.2; }
-drag() { d move "$1" "$2"; d down; for i in 1 2 3 4; do d move $(($1 + ($3 - $1) * i / 4)) $(($2 + ($4 - $2) * i / 4)); sleep 0.03; done; d up; sleep 0.3; }
+# The pause after the button is for dragging the window. A step that comes before the compositor knows of it is lost.
+drag() { d move "$1" "$2"; d down; sleep 0.05; for i in 1 2 3 4; do d move $(($1 + ($3 - $1) * i / 4)) $(($2 + ($4 - $2) * i / 4)); sleep 0.03; done; d up; sleep 0.3; }
 # With VEIN_OWN_BUTTONS=1 the rows start lower, below the window buttons.
 lower=$((${VEIN_OWN_BUTTONS:+1}0 / 10 * 28))
 # Places in row $1 of the sidebar, counted from 1. They also fit below the gap after the pinned tabs.

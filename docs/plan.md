@@ -208,7 +208,7 @@ What is left of the start: about 12 ms for the shaders and pipelines of `ui`, an
 
 ## Fine-tuning
 
-Four rounds, one each for start, memory, typing and text, 28 December 2026. Medians in one rotating run:
+Four rounds, one each for start, memory, typing and text, 28 December 2026. Medians, and the programs in one row always took turns in the same runs:
 
 | | Before | After | Alacritty |
 |---|---|---|---|
@@ -254,7 +254,9 @@ Tried and left out:
 
 Blood builds for processors with AVX2 unless `BLOOD_CPU=generic` is set, so Vein doesn't run on most Intel processors from before 2013 and some cheap ones after that. The generic build reads Unicode text 7% slower.
 
-Not tried: AMD, Nvidia, two cards, older Intel cards, ARM, GNOME, a Mac. A photo of 12 megapixels still takes 48 MB until its tab closes.
+Also checked by hand: a window that nobody can see uses as little processor time as before, also while text pours in. Under X11, tried with Xwayland in the test display, 18 very full screens look the same as before and no old pixels stay.
+
+Not tried: AMD, Nvidia, two cards, older Intel cards, ARM, GNOME, a real X11 desktop, a Mac. A photo of 12 megapixels still takes 48 MB until its tab closes.
 
 ## Next
 

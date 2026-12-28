@@ -3,7 +3,9 @@
 # build/wgpu. Needs git, curl, Clang and Rust from rustup.rs. Takes about two minutes, and
 # tools/build.sh runs it when needed.
 #
-# It differs from the official build in four ways. wgpu-native.patch has the first two:
+# It differs from the official build in these ways. wgpu-native.patch has the first two, and every
+# other wgpu-*.patch has one change of its own, described at its top. They go on in the order of their
+# names, and each can be left out. To change one, commit the source with the others, and diff.
 # - `veinSetChangedRows` tells the graphics driver which rows changed, so that the desktop redraws
 #   only those.
 # - It reserves 12 MB of graphics memory at start instead of 192.
@@ -17,7 +19,7 @@ cd "$(dirname "$0")/.."
 # wgpu-hal is the part of wgpu that talks to the driver. Cargo.lock of that version has this checksum.
 HAL=wgpu-hal-29.0.3
 HAL_SHA256=31f8e1a9e7a8512f276f7c62e018c7fa8d60954303fed2e5750114332049193f
-patch=$PWD/tools/wgpu-native.patch; out=$PWD/build/wgpu; src=$out/src
+out=$PWD/build/wgpu; src=$out/src
 command -v cargo > /dev/null || { echo "Rust is missing. Get it from https://rustup.rs" >&2; exit 1; }
 
 mkdir -p "$src" "$out/lib"
@@ -25,13 +27,15 @@ rm -f "$out/stamp"
 git -C "$src" init -q
 git -C "$src" fetch -q --depth 1 https://github.com/gfx-rs/wgpu-native "$COMMIT"
 git -C "$src" checkout -q -f "$COMMIT"
+# Files that a patch added the last time.
+git -C "$src" clean -qfd src
 git -C "$src" submodule -q update --init --depth 1 ffi/webgpu-headers
 curl -sfL -m 60 -o "$out/hal.crate" "https://static.crates.io/crates/wgpu-hal/$HAL.crate"
 echo "$HAL_SHA256  $out/hal.crate" | sha256sum -c --quiet -
 rm -rf "$src/wgpu-hal" "$src/$HAL"
 tar -xzf "$out/hal.crate" -C "$src"
 mv "$src/$HAL" "$src/wgpu-hal"
-git -C "$src" apply "$patch"
+for patch in tools/wgpu-*.patch; do git -C "$src" apply "$PWD/$patch"; done
 # `ui` is compiled with the installed headers, and they have to fit the library.
 for h in ffi/webgpu-headers/webgpu.h ffi/wgpu.h; do
   cmp -s "$src/$h" "/usr/local/include/webgpu/${h##*/}" || { echo "Run sudo tools/install-wgpu-headers.sh first" >&2; exit 1; }
@@ -41,4 +45,4 @@ echo "Building wgpu-native $VERSION"
 (cd "$src" && RUSTFLAGS=-Awarnings CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_PROFILE_RELEASE_PANIC=abort \
   cargo rustc -q --release --locked --lib --crate-type staticlib --no-default-features --features wgsl,vulkan)
 cp "$src/target/release/libwgpu_native.a" "$out/lib/"
-cat tools/build-wgpu.sh "$patch" | sha256sum > "$out/stamp"
+cat tools/build-wgpu.sh tools/wgpu-*.patch | sha256sum > "$out/stamp"

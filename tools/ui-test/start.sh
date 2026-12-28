@@ -26,6 +26,7 @@ is "the window opened" "$([ -s "$work/env" ] && echo yes)" yes
 is "programs in Vein don't get Vein's choice" "$(grep -cE 'VK_|NODEVICE_SELECT' "$work/env")" 0
 is "nothing on standard error" "$(cat "$out/errors")" ""
 stop
+is "other libraries don't get Vein's font functions" "$(nm -D --defined-only "$vein" | grep -c ' Fc')" 0
 is "Vein's copy of the shader is the one in \`ui\`" "$(python3 -c '
 import sys
 print(open(sys.argv[1], "rb").read().count(open(sys.argv[2], "rb").read()))' "$vein" "$root/ui_shader.wgsl")" 2

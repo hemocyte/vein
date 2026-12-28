@@ -19,6 +19,7 @@
 
 #define SELECT "VK_LOADER_DRIVERS_SELECT"
 #define NO_LAYER "NODEVICE_SELECT"
+#define HIDDEN __attribute__((visibility("hidden")))
 
 static unsigned long number_in(const char *device, const char *file) {
     char path[300], text[16] = "";
@@ -83,6 +84,7 @@ static bool drivers_are_chosen(void) {
 // takes 0.2 ms. So the answers are kept, and the thread that reads the font settings asks for the
 // usual ones before `ui` does. These three functions replace the ones in Fontconfig for Vein's own
 // code. The first two do nothing, because their work is only needed for a font that isn't kept yet.
+// They are hidden, so that a library that draws text itself, such as Pango, gets the real ones.
 static struct { FcPattern *wanted, *found; bool ready; } kept[64];
 static size_t kept_count;
 static pthread_mutex_t kept_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -99,9 +101,9 @@ static void find_real(void) {
     *(void **)&real.match = dlsym(RTLD_NEXT, "FcFontMatch");
 }
 
-FcBool FcConfigSubstitute(FcConfig *config, FcPattern *p, FcMatchKind kind) { (void)config; (void)p; (void)kind; return FcTrue; }
-void FcDefaultSubstitute(FcPattern *p) { (void)p; }
-FcPattern *FcFontMatch(FcConfig *config, FcPattern *p, FcResult *result) {
+HIDDEN FcBool FcConfigSubstitute(FcConfig *config, FcPattern *p, FcMatchKind kind) { (void)config; (void)p; (void)kind; return FcTrue; }
+HIDDEN void FcDefaultSubstitute(FcPattern *p) { (void)p; }
+HIDDEN FcPattern *FcFontMatch(FcConfig *config, FcPattern *p, FcResult *result) {
     static pthread_once_t once = PTHREAD_ONCE_INIT;
     const size_t room = sizeof kept / sizeof kept[0];
     size_t i = 0;

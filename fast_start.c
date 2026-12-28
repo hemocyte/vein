@@ -9,6 +9,7 @@
 #include <stdint.h>
 #if defined(__linux__)
 #include <dirent.h>
+#include <dlfcn.h>
 #include <fontconfig/fontconfig.h>
 #include <pthread.h>
 #include <stdbool.h>
@@ -78,8 +79,89 @@ static bool drivers_are_chosen(void) {
     return false;
 }
 
+// `ui` looks up 33 fonts one after the other while it opens the window, most of them twice, and each
+// takes 0.2 ms. So the answers are kept, and the thread that reads the font settings asks for the
+// usual ones before `ui` does. These three functions replace the ones in Fontconfig for Vein's own
+// code. The first two do nothing, because their work is only needed for a font that isn't kept yet.
+static struct { FcPattern *wanted, *found; bool ready; } kept[64];
+static size_t kept_count;
+static pthread_mutex_t kept_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t kept_ready = PTHREAD_COND_INITIALIZER;
+static struct {
+    FcBool (*substitute)(FcConfig *, FcPattern *, FcMatchKind);
+    void (*defaults)(FcPattern *);
+    FcPattern *(*match)(FcConfig *, FcPattern *, FcResult *);
+} real;
+
+static void find_real(void) {
+    *(void **)&real.substitute = dlsym(RTLD_NEXT, "FcConfigSubstitute");
+    *(void **)&real.defaults = dlsym(RTLD_NEXT, "FcDefaultSubstitute");
+    *(void **)&real.match = dlsym(RTLD_NEXT, "FcFontMatch");
+}
+
+FcBool FcConfigSubstitute(FcConfig *config, FcPattern *p, FcMatchKind kind) { (void)config; (void)p; (void)kind; return FcTrue; }
+void FcDefaultSubstitute(FcPattern *p) { (void)p; }
+FcPattern *FcFontMatch(FcConfig *config, FcPattern *p, FcResult *result) {
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    const size_t room = sizeof kept / sizeof kept[0];
+    size_t i = 0;
+    pthread_once(&once, find_real);
+    pthread_mutex_lock(&kept_mutex);
+    while (i < kept_count && !FcPatternEqual(kept[i].wanted, p)) i++;
+    const bool asked = i < kept_count;
+    if (!asked && i < room && (kept[i].wanted = FcPatternDuplicate(p))) kept_count++;
+    const bool keep = i < kept_count;
+    // Another thread may still be looking for the same one.
+    while (asked && !kept[i].ready) pthread_cond_wait(&kept_ready, &kept_mutex);
+    FcPattern *found = asked ? kept[i].found : NULL;
+    if (found) FcPatternReference(found);
+    pthread_mutex_unlock(&kept_mutex);
+    if (asked) {
+        *result = found ? FcResultMatch : FcResultNoMatch;
+        return found;
+    }
+    real.substitute(config, p, FcMatchPattern);
+    real.defaults(p);
+    found = real.match(config, p, result);
+    if (keep) {
+        if (found) FcPatternReference(found);
+        pthread_mutex_lock(&kept_mutex);
+        kept[i].found = found;
+        kept[i].ready = true;
+        pthread_cond_broadcast(&kept_ready);
+        pthread_mutex_unlock(&kept_mutex);
+    }
+    return found;
+}
+
+static void look_up(const char *kind, const char *name, int weight) {
+    FcPattern *p = FcPatternCreate();
+    if (!p) return;
+    FcPatternAddString(p, kind, (const FcChar8 *)name);
+    FcPatternAddInteger(p, FC_WEIGHT, weight);
+    FcResult result;
+    FcPattern *found = FcFontMatch(NULL, p, &result);
+    if (found) FcPatternDestroy(found);
+    FcPatternDestroy(p);
+}
+
 static void *read_font_settings(void *unused) {
     FcInit();
+    // What `ui_text_create` and fonts.blood ask for, in that order.
+    static const int weights[] = { FC_WEIGHT_REGULAR, FC_WEIGHT_MEDIUM, FC_WEIGHT_SEMIBOLD, FC_WEIGHT_BOLD };
+    for (int i = 0; i < 4; i++) look_up(FC_FAMILY, "sans-serif", weights[i]);
+    look_up(FC_FAMILY, "monospace", FC_WEIGHT_REGULAR);
+    look_up(FC_FAMILY, "sans-serif", FC_WEIGHT_LIGHT);
+    look_up(FC_FAMILY, "DejaVu Sans", FC_WEIGHT_REGULAR);
+    static const struct { const char *name; int weight; } faces[] = {
+        { "SF Mono", FC_WEIGHT_BOLD }, { "Menlo", FC_WEIGHT_BOLD }, { "DejaVu Sans Mono", FC_WEIGHT_BOLD },
+        { "SFMono-RegularItalic", FC_WEIGHT_REGULAR }, { "Menlo-Italic", FC_WEIGHT_REGULAR }, { "DejaVuSansMono-Oblique", FC_WEIGHT_REGULAR },
+        { "SFMono-BoldItalic", FC_WEIGHT_REGULAR }, { "Menlo-BoldItalic", FC_WEIGHT_REGULAR }, { "DejaVuSansMono-BoldOblique", FC_WEIGHT_REGULAR },
+    };
+    for (size_t i = 0; i < sizeof faces / sizeof faces[0]; i++) {
+        look_up(FC_FAMILY, faces[i].name, faces[i].weight);
+        look_up(FC_POSTSCRIPT_NAME, faces[i].name, faces[i].weight);
+    }
     return unused;
 }
 

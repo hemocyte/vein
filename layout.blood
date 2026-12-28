@@ -51,10 +51,14 @@ struct Bed {
 struct Tab {
     priv nodes: Vec<Node>
     focused: u64
+    /// The first pane it had. Stays the same when that pane is gone.
+    id: u64
     /// Marks a pinned tab in the file with the pinned tabs. "" for any other tab.
     pin: str = ""
-    /// What the sidebar calls the tab while it sleeps.
+    /// The title that its programs had set when it went to sleep.
     name: str = ""
+    /// The name that the user gave it, or "".
+    given: str = ""
     /// Every pane of a sleeping tab, which has no shells. Only a pinned tab sleeps. Empty when awake.
     beds: Vec<Bed> = []
     /// Set when it printed something while another tab was in front.
@@ -85,7 +89,7 @@ struct Layout {
 }
 
 fn Tab.new(pane: u64) -> Tab {
-    Tab { nodes: [Node.Pane(pane)], focused: pane }
+    Tab { nodes: [Node.Pane(pane)], focused: pane, id: pane }
 }
 
 fn Tab.sleeps(t: Tab) -> bool { !t.beds.is_empty() }

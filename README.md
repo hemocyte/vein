@@ -39,6 +39,7 @@ blood build --release vein.main -o build/vein
 | Go to tab 1 to 9 | Alt+1 to Alt+9 | Cmd+1 to Cmd+9 |
 | Show or hide the sidebar | Ctrl+Shift+S | Cmd+S |
 | Pin the tab, or take the pin out | Ctrl+Shift+P | Cmd+P |
+| Name the tab | Ctrl+Shift+R | Cmd+R |
 | Close the window | Ctrl+Shift+Q | Cmd+Q |
 | Open a link | Ctrl+click | Cmd+click |
 
@@ -48,7 +49,9 @@ A shortcut with nothing to do goes to the program: Alt+3 with two tabs, or Ctrl+
 
 ## Sidebar and pinned tabs
 
-The sidebar lists the tabs, each with its name, folder and Git branch. The name is the title that the shell or program sets, so it can change. A dot marks a tab that printed something while you were in another one. Click a row to go to that tab, the pin to pin it, and the cross that shows under the pointer to close it. With the sidebar hidden, nothing on the screen shows the other tabs, but the shortcuts still work.
+The sidebar lists the tabs, each with its name, folder and Git branch. The name is the title that the shell or program sets, so it can change, until you give the tab a name of your own. A dot marks a tab that printed something while you were in another one. Click a row to go to that tab, the pin to pin it, and the cross that shows under the pointer to close it. With the sidebar hidden, nothing on the screen shows the other tabs, but the shortcuts still work.
+
+To name a tab, click its row twice or press the shortcut, type, and press Enter. A click elsewhere keeps the name too, and Escape drops it. An empty name brings the title back. The window gets the name as well. The name of a tab without a pin goes with the tab.
 
 A pinned tab is still there the next time you open Vein, with its name, its splits and the folder of every pane. It is grey until you go to it with a click or with Alt+1 to Alt+9, and only then do its shells start. Ctrl+Tab leaves grey tabs out. What was running or printed before is not saved. Vein itself opens with a new tab below the pinned ones.
 
@@ -106,7 +109,7 @@ VEIN_SIZE=800x600 tools/bench/bench.sh latency 1
 
 Run `tools/bench/get-sway.sh` once first. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. The benchmark only works on Linux, so there is nothing to measure the Mac with yet. `VEIN_TRACE=1` makes Vein print when its window, fonts and first frame were ready.
 
-`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, `sidebar.sh` pins tabs and starts Vein again, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, `images.sh` shows pictures, `ligatures.sh` compares a font with its twin without ligatures, `changed.sh` looks for old pixels that stay on the screen, also against a Vein that draws every frame whole (`VEIN_DRAW_ALL=1`), and `start.sh` checks which graphics drivers get loaded. Each takes about a minute or less:
+`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, `sidebar.sh` pins tabs and starts Vein again, `names.sh` names tabs, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, `images.sh` shows pictures, `ligatures.sh` compares a font with its twin without ligatures, `changed.sh` looks for old pixels that stay on the screen, also against a Vein that draws every frame whole (`VEIN_DRAW_ALL=1`), and `start.sh` checks which graphics drivers get loaded. Each takes about a minute or less:
 
 ```sh
 tools/ui-test/build.sh

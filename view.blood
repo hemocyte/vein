@@ -2,11 +2,11 @@
 namespace vein
 
 priv const FOCUS_MARK_H: f32 = 2.0
-priv const FONT_PT: f32 = 11.0
+const FONT_PT: f32 = 11.0
 priv const SMALL_PT: f32 = 10.0
-priv const PAD: f32 = 12.0
+const PAD: f32 = 12.0
 /// Where the text of a row starts, after the number of the tab.
-priv const ROW_TEXT_X: f32 = 32.0
+const ROW_TEXT_X: f32 = 32.0
 priv const LINE: f32 = 1.4
 
 /// The text colour, but always readable: the message about a bad colour is drawn with it too.
@@ -43,6 +43,28 @@ priv fn draw_pin(x: f32, y: f32, color: ui.Color, mut v: ui.View<u8>) {
     let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x + 3.5, y + 7.0, 1.0, 4.0), fill: color })
 }
 
+/// The field for the name of a tab, instead of the name.
+priv fn draw_field(app: App, area: Area, mut v: ui.View<u8>) {
+    let field = app.naming.field
+    let around = name_box(area)
+    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(around.x, around.y, around.w, around.h), fill: ink(app, 0.1), radius: 3.0 })
+    let clip = v.style(ui.Style { clip_children: true })
+    v.stack("name", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: area.x, top: area.y } }) { mut v =>
+        v.stack("field", ui.Box { style: clip, ..ui.Box.fixed(area.w, area.h) }) { mut v =>
+            let start = field.byte_x(field.selection.start()) ?? 0.0
+            let width = (field.byte_x(field.selection.end()) ?? 0.0) - start
+            if width > 0.0 { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(start, 0.0, width, area.h), fill: ink(app, 0.25) }) }
+            // Letters from an input method that are not final yet have no selection.
+            let composing = !field.marked_line.is_empty()
+            let text = if composing { field.marked_line } else { field.value }
+            // Wide enough for all of it, because `ui` shortens text that doesn't fit.
+            write(app, text, if composing { 0.0 } else { field.byte_x(0) ?? 0.0 }, 0.0, std.f32.max(field.line.width, area.w) + 8.0, FONT_PT, 1.0, mut v)
+            let color = ui.terminal.srgb_to_ui(ui.terminal.ensure_min_contrast(app.theme.cursor, app.theme.bg, 3.0), 1.0)
+            if width <= 0.0 { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(field.caret_x(), 0.0, 1.5, area.h), fill: color }) }
+        }
+    }
+}
+
 priv fn draw_row(app: App, tab: u64, width: f32, mut v: ui.View<u8>) {
     let y = tab.to_f32() * ROW_H - app.scroll
     let active = tab == app.active
@@ -58,16 +80,17 @@ priv fn draw_row(app: App, tab: u64, width: f32, mut v: ui.View<u8>) {
     let room = width - ROW_TEXT_X - ICON_W * 2.0
     let (folder, branch) = app.tab_place(tab)
     write(app, "${tab + 1}", PAD, y + 5.0, ROW_TEXT_X - PAD, FONT_PT, weak, mut v)
-    write(app, ui.tokens.fit(app.tab_name(tab), cells_in(app, room, FONT_PT), .Middle), ROW_TEXT_X, y + 5.0, room, FONT_PT, strong, mut v)
+    let naming = app.tabs[tab].id == app.naming.tab
+    if !naming { write(app, ui.tokens.fit(app.tab_name(tab), cells_in(app, room, FONT_PT), .Middle), ROW_TEXT_X, y + 5.0, room, FONT_PT, strong, mut v) }
     let below = width - ROW_TEXT_X - PAD
     write(app, row_place(folder, branch, app.home, cells_in(app, below, SMALL_PT)), ROW_TEXT_X, y + 22.0, below, SMALL_PT, weak, mut v)
 
     let pinned = app.tabs[tab].is_pinned()
-    if pinned || hit is .Some(_) {
+    if (pinned || hit is .Some(_)) && !naming {
         let alpha: f32 = if hit is .Some(.Pin(_)) { 1.0 } else if pinned { strong * 0.8 } else { 0.3 }
         draw_pin(width - ICON_W * 2.0 + 7.0, y + 7.0, ink(app, alpha), mut v)
     }
-    if hit is .Some(_) {
+    if hit is .Some(_) && !naming {
         write(app, "×", width - ICON_W + 5.0, y + 3.0, ICON_W, 14.0, if hit is .Some(.Close(_)) { 1.0 } else { 0.5 }, mut v)
     } else if app.tabs[tab].unseen {
         let color = ui.terminal.srgb_to_ui(ui.terminal.ensure_min_contrast(app.theme.cursor, app.theme.bg, 3.0), 1.0)
@@ -88,6 +111,7 @@ priv fn draw_sidebar(app: App, mut v: ui.View<u8>) {
             if tab.to_f32() * ROW_H - app.scroll >= height { break }
             draw_row(app, tab, width, mut v)
         }
+        if app.name_area() is .Some(area) { draw_field(app, area, mut v) }
     }
 }
 

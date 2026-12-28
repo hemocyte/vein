@@ -1,0 +1,22 @@
+namespace vein
+
+test "a name loses the spaces around it and what is too much" {
+    assert clean_name("  api server ") == "api server"
+    assert clean_name(" \t ") == ""
+    assert clean_name("æøå") == "æøå"
+    let long = ""
+    for _ in 0..NAME_LETTERS + 50 { long = "${long}å" }
+    assert clean_name(long).len() == NAME_LETTERS * 2
+}
+
+test "leaving the title as it is gives no name" {
+    assert name_from("zsh", "", "zsh") == ""
+    assert name_from("server", "", "zsh") == "server"
+    assert name_from("zsh", "server", "server") == "zsh"
+    assert name_from("server", "server", "server") == "server"
+}
+
+test "an empty name brings the title back" {
+    assert name_from("", "server", "server") == ""
+    assert name_from("  ", "", "zsh") == ""
+}

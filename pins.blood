@@ -22,7 +22,10 @@ struct SavedNode {
 @derive(std.Json, Eq)
 struct SavedTab {
     pin: str
+    /// The title that its programs had set.
     name: str
+    /// The name that the user gave it, or "". Files from before names don't have it.
+    given: str = ""
     /// Counts the panes from 0.
     focused: u64
     nodes: Vec<SavedNode>
@@ -111,8 +114,8 @@ priv fn pack_node(t: Tab, node: u64, beds: Vec<Bed>, mut into: SavedTab) {
 }
 
 /// `beds` has the folder of every pane, also when the tab is awake.
-fn pack(t: Tab, name: str, beds: Vec<Bed>) -> SavedTab {
-    let out = SavedTab { pin: t.pin.clone(), name: name.clone(), focused: 0, nodes: [] }
+fn pack(t: Tab, title: str, beds: Vec<Bed>) -> SavedTab {
+    let out = SavedTab { pin: t.pin.clone(), name: title.clone(), given: t.given.clone(), focused: 0, nodes: [] }
     pack_node(t, 0, beds, mut out)
     out
 }
@@ -145,7 +148,7 @@ priv fn unpack_node(saved: Vec<SavedNode>, mut at: u64, mut into: Tab, mut next_
 /// A sleeping tab, or None when the file does not describe one. `next_id` counts up for its panes.
 fn unpack(saved: SavedTab, mut next_id: u64) -> Option<Tab> {
     if saved.pin.is_empty() || saved.nodes.is_empty() || saved.nodes.len() > MAX_NODES { return .None }
-    let tab = Tab { nodes: [], focused: 0, pin: saved.pin.clone(), name: saved.name.clone() }
+    let tab = Tab { nodes: [], focused: 0, id: next_id, pin: saved.pin.clone(), name: saved.name.clone(), given: clean_name(saved.given) }
     let at: u64 = 0
     if !unpack_node(saved.nodes, mut at, mut tab, mut next_id) || at != saved.nodes.len() { return .None }
     tab.focused = tab.beds[if saved.focused < tab.beds.len() { saved.focused } else { 0 }].pane

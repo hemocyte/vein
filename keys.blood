@@ -14,6 +14,8 @@ enum Command {
     ToggleSidebar
     /// Of the tab in front.
     TogglePin
+    /// Of the tab in front.
+    NameTab
 }
 
 priv fn is_letter(code: i32, letter: i32) -> bool { code == letter || code == letter - 32 }
@@ -29,7 +31,7 @@ priv fn arrow(code: i32) -> Option<Side> {
 /// Holding a shortcut down must not close or open one pane after the other, or flicker.
 fn repeats(command: Command) -> bool {
     match command {
-        .NewTab | .Split(_) | .ClosePane | .ToggleSidebar | .TogglePin => false,
+        .NewTab | .Split(_) | .ClosePane | .ToggleSidebar | .TogglePin | .NameTab => false,
         .Focus(_) | .NextTab | .PreviousTab | .GoToTab(_) => true,
     }
 }
@@ -63,6 +65,7 @@ fn command_for(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform) -> O
         if is_letter(ev.a, 119) { return .Some(.ClosePane) }
         if is_letter(ev.a, 115) { return .Some(.ToggleSidebar) }
         if is_letter(ev.a, 112) { return .Some(.TogglePin) }
+        if is_letter(ev.a, 114) { return .Some(.NameTab) }
         return .None
     }
     if !m.ctrl || !m.shift || m.alt || m.super_key { return .None }
@@ -73,5 +76,6 @@ fn command_for(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform) -> O
     if is_letter(ev.a, 101) { return .Some(.Split(.Below)) }
     if is_letter(ev.a, 115) { return .Some(.ToggleSidebar) }
     if is_letter(ev.a, 112) { return .Some(.TogglePin) }
+    if is_letter(ev.a, 114) { return .Some(.NameTab) }
     .None
 }

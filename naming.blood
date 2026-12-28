@@ -1,0 +1,103 @@
+/// Giving a tab a name by hand, in its row of the sidebar. The tab in front is the only one that can
+/// be named, and its panes don't have the focus meanwhile.
+namespace vein
+
+/// The most letters of a name.
+const NAME_LETTERS: u64 = 200
+/// The room for the text of the field, in the row of the tab.
+priv const FIELD_TOP: f32 = 5.0
+priv const FIELD_H: f32 = 16.0
+priv const CTRL: u32 = 1
+priv const CTRL_SHIFT: u32 = 3
+priv const ALT_HELD: u32 = 4
+
+struct Naming {
+    /// The `id` of the tab, or 0 when no tab is being named. Its place in the list can change meanwhile.
+    tab: u64 = 0
+    /// What the sidebar called it before.
+    was: str = ""
+    field: ui.TextField = ui.TextField {}
+}
+
+/// Without the spaces around it, and not too long for the file with the pinned tabs.
+fn clean_name(text: str) -> str {
+    let name = text.trim()
+    let at: u64 = 0
+    let letters = 0u64
+    while at < name.len && letters < NAME_LETTERS {
+        at = name.next_grapheme(at)
+        letters += 1
+    }
+    name[0..at].trim().clone()
+}
+
+/// The name that a tab gets when `text` is in the field, or "" for the title that its programs set.
+/// `given` is the name from before. Leaving the title as it is doesn't make a name of it.
+fn name_from(text: str, given: str, was: str) -> str {
+    let name = clean_name(text)
+    if given.is_empty() && name == clean_name(was) { "" } else { move name }
+}
+
+/// The place in the list of the tab that is being named.
+fn App.naming_row(app: App) -> Option<u64> {
+    if app.naming.tab == 0 { return .None }
+    for t in 0..app.tabs.len() { if app.tabs[t].id == app.naming.tab { return .Some(t) } }
+    .None
+}
+
+/// Where the text of the field is in the window.
+fn App.name_area(app: App) -> Option<Area> {
+    let .Some(tab) = app.naming_row() else { return .None }
+    let y = tab.to_f32() * ROW_H - app.scroll
+    if y < 0.0 { return .None }
+    .Some(Area { x: ROW_TEXT_X, y: y + FIELD_TOP, w: app.side() - ROW_TEXT_X - PAD, h: FIELD_H })
+}
+
+/// The box around that text.
+fn name_box(text: Area) -> Area { Area { x: text.x - 4.0, y: text.y - 2.0, w: text.w + 8.0, h: text.h + 4.0 } }
+
+fn start_naming(mut app: App, mut shells: Vec<Shell>, win: ui.Window, now_ns: u64)
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc }
+{
+    if app.none_awake() { return }
+    if !app.sidebar { toggle_sidebar(mut app, mut shells, win, now_ns) }
+    let was = app.tab_name(app.active)
+    app.naming = Naming { tab: app.tabs[app.active].id, was: was.clone() }
+    app.naming.field.set(was)
+    app.naming.field.select_all()
+    app.scroll = scroll_to(app.scroll, app.active, app.side_height())
+    relayout(mut app, mut shells, win, true, now_ns)
+}
+
+/// With `keep` the tab gets the name in the field, otherwise it stays as it was.
+fn finish_naming(mut app: App, mut shells: Vec<Shell>, win: ui.Window, keep: bool, now_ns: u64)
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc }
+{
+    if app.naming.tab == 0 { return }
+    if keep && app.naming_row() is .Some(tab) {
+        let name = name_from(app.naming.field.value, app.tabs[tab].given, app.naming.was)
+        if name != app.tabs[tab].given {
+            app.tabs[tab].given = move name
+            if app.tabs[tab].is_pinned() { app.unsaved = true }
+        }
+    }
+    app.naming = Naming {}
+    relayout(mut app, mut shells, win, true, now_ns)
+}
+
+/// Gives the field a key or typed text.
+fn type_name(mut app: App, win: ui.Window, ev: ui.engine.HostEvent) needs { ui.WindowHost } {
+    // On a Mac, Option types letters such as å.
+    if ev.kind == ui.engine.EV_TEXT && (ev.mods & ALT_HELD) != 0 && !(app.platform is .MacOs) { return }
+    // Ctrl+Shift+V is how one pastes in a terminal.
+    let paste = ev.kind == ui.engine.EV_KEY && (ev.a == 86 || ev.a == 118) && (ev.mods & 15) == CTRL_SHIFT
+    let given = if paste { ui.engine.HostEvent { mods: CTRL, a: 118, ..ev } } else { ev }
+    let _ = app.naming.field.handle(win.core.host_handle(), given)
+    app.redraw = true
+}
+
+/// Measures the text again when it changed. Drawing needs that.
+fn lay_out_name(mut app: App, win: ui.Window) needs { ui.WindowHost } {
+    let .Some(area) = app.name_area() else { return }
+    app.naming.field.layout(win.core.host_handle(), ui.FieldFont { size: FONT_PT, face: app.faces.regular }, area.w)
+}

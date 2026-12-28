@@ -52,6 +52,7 @@ struct App {
     scroll: f32 = 0.0
     /// What the pointer is over in the sidebar.
     side_hover: Option<SideHit> = .None
+    naming: Naming = Naming {}
     /// Set when the file with the pinned tabs is out of date.
     unsaved: bool = false
     /// When to read the folders of the panes that printed something. The largest number for never.
@@ -197,7 +198,7 @@ fn relayout(mut app: App, mut shells: Vec<Shell>, win: ui.Window, settled: bool,
     }
     let focused = app.focused()
     for i in 0..app.panes.len() {
-        let want = app.window_focused && app.panes[i].id == focused
+        let want = app.window_focused && app.naming.tab == 0 && app.panes[i].id == focused
         if app.panes[i].state.focused != want {
             let _ = give_input(mut app, mut shells, win, i, .Focus(want), now_ns)
         }
@@ -295,6 +296,7 @@ priv fn current_folder(app: App, shells: Vec<Shell>) -> str needs { FolderSys } 
 priv fn show_tab(mut app: App, tab: u64, now_ns: u64) {
     if app.active < app.tabs.len() { app.tabs[app.active].left_ns = now_ns }
     app.active = tab
+    if app.naming.tab != app.tabs[tab].id { app.naming = Naming {} }
     app.tabs[tab].unseen = false
     app.scroll = scroll_to(app.scroll, tab, app.side_height())
 }
@@ -565,8 +567,13 @@ fn look_at_folders(mut app: App, shells: Vec<Shell>, now_ns: u64) needs { Folder
     }
 }
 
-/// What the sidebar calls a tab.
+/// What the sidebar and the window call a tab.
 fn App.tab_name(app: App, tab: u64) -> str {
+    if app.tabs[tab].given.is_empty() { app.tab_title(tab) } else { app.tabs[tab].given.clone() }
+}
+
+/// The title that the programs in a tab have set.
+priv fn App.tab_title(app: App, tab: u64) -> str {
     if app.tabs[tab].sleeps() { return app.tabs[tab].name.clone() }
     match app.index_of(app.tabs[tab].focused) {
         .Some(i) => app.panes[i].title.clone(),
@@ -593,7 +600,7 @@ fn App.to_save(app: App) -> Saved {
         if beds.is_empty() {
             for p in app.panes { if app.tabs[t].has(p.id) { beds.push(Bed { pane: p.id, folder: p.folder.clone() }) } }
         }
-        tabs.push(pack(app.tabs[t], app.tab_name(t), beds))
+        tabs.push(pack(app.tabs[t], app.tab_title(t), beds))
     }
     Saved { sidebar: app.sidebar, tabs: move tabs }
 }
@@ -636,6 +643,7 @@ fn run_command(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, command
         }
         .ToggleSidebar => toggle_sidebar(mut app, mut shells, win, now_ns),
         .TogglePin => toggle_pin(mut app, app.active, now_ns),
+        .NameTab => start_naming(mut app, mut shells, win, now_ns),
     }
     true
 }

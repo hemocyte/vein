@@ -262,7 +262,7 @@ Not tried: AMD, Nvidia, two cards, older Intel cards, ARM, GNOME, a real X11 des
 
 ## Sidebar and pinned tabs
 
-`sidebar.blood` works out where the rows are and what they say, `pins.blood` reads and writes the file, `git.blood` finds the branch. What tabs do is in `panes.blood`. Decisions:
+`sidebar.blood` works out where the rows are and what they say, `pins.blood` reads and writes the file, `git.blood` finds the branch, `naming.blood` lets the user name a tab. What tabs do is in `panes.blood`. Decisions:
 
 - A pinned tab without shells sleeps. It has its splits and folders, but no panes. After a start all pinned tabs sleep, so ten of them cost no shells and no memory to speak of. The tab in front is never a sleeping one, and the window closes when no tab is awake.
 - Vein starts with a new tab in the folder it was started from, not in the pinned tab from last time. So `vein` in a folder and `vein -e` do what they always did.
@@ -271,6 +271,8 @@ Not tried: AMD, Nvidia, two cards, older Intel cards, ARM, GNOME, a real X11 des
 - A damaged file is renamed to `tabs.json.damaged`. Vein never writes over a file that it can't read.
 - The splits are saved as a list in which every split comes before its two sides. Such a list can't have a circle in it, whatever the file says.
 - Vein reads the folder and the branch 0.1 seconds after a pane printed something, at most once a second. It doesn't when the sidebar is hidden and the tab isn't pinned. The branch comes from `.git/HEAD`, because starting `git` takes longer. When one changes, Vein reads the branch of every tab again, also of the sleeping ones, and it does so after the first frame and when the window gets the focus. A checkout in another program shows only then. A folder on a network drive that doesn't answer would hold Vein up during such a reading.
+- A name that the user gave is kept apart from the title that programs set, so an empty name brings the title back. Pressing Enter on the title as it is makes no name of it.
+- While a tab is being named, no key reaches its shell, and its panes don't have the focus. The field itself comes from `ui` (`TextField`), but Vein draws it, with a cursor that doesn't blink. A tab is found again by its `id`, because its place in the list can change meanwhile.
 - Output in the first half second after leaving a tab doesn't count as new. Many programs draw once more when they lose the focus.
 
 Medians against the version without a sidebar, measured as under "Fine-tuning":
@@ -284,7 +286,7 @@ Medians against the version without a sidebar, measured as under "Fine-tuning":
 
 An idle window uses no measurable processor time in any of the three.
 
-Not built: giving a tab a name of your own, moving tabs by dragging, and another width.
+Not built: moving tabs by dragging, and another width.
 
 ## Next
 

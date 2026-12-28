@@ -25,6 +25,7 @@ priv const HIDDEN_NS: u64 = 250_000_000
 priv const SAVE_AGAIN_NS: u64 = 10_000_000
 /// How often to try that before closing.
 priv const SAVE_TRIES: u64 = 50
+priv const DOUBLE_CLICK_NS: u64 = 450_000_000
 /// The Super key in an event on Linux.
 priv const MOD_SUPER: u32 = 8
 
@@ -43,6 +44,11 @@ struct Loop {
     ptr_y: f32 = 0.0
     /// The divider being dragged.
     drag: Option<Divider> = .None
+    /// The key that ended the naming of a tab. The shell must not see it repeat or come up.
+    ended_by: Option<i32> = .None
+    /// The tab whose row was clicked last, by its `id`, and when.
+    clicked_tab: u64 = 0
+    clicked_ns: u64 = 0
     /// The pane where a mouse button went down. It gets the pointer until the button is up again.
     held: Option<u64> = .None
     /// The modifier keys that were last reported, as the window system counts them.
@@ -177,7 +183,7 @@ priv fn leave_link(mut app: App) {
 }
 
 /// Handles the pointer over the sidebar.
-priv fn on_sidebar(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev: ui.engine.HostEvent, now_ns: u64)
+priv fn on_sidebar(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, now_ns: u64)
     needs { ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc, std.sys.Fs, std.sys.Clock }
 {
     if ev.kind == ui.engine.EV_SCROLL {
@@ -186,7 +192,17 @@ priv fn on_sidebar(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev:
     }
     if ev.kind != ui.engine.EV_DOWN || !(ui.engine.button_from_mods(ev.mods) is .Left) { return }
     match app.side_hover {
-        .Some(.Row(tab)) => go_to_tab(mut app, mut shells, win, tab, now_ns),
+        .Some(.Row(tab)) => {
+            let id = app.tabs[tab].id
+            let twice = id == st.clicked_tab && elapsed(st.clicked_ns, now_ns) < DOUBLE_CLICK_NS
+            st.clicked_tab = id
+            st.clicked_ns = now_ns
+            if twice && tab == app.active {
+                st.clicked_tab = 0
+                return start_naming(mut app, mut shells, win, now_ns)
+            }
+            go_to_tab(mut app, mut shells, win, tab, now_ns)
+        }
         .Some(.Pin(tab)) => toggle_pin(mut app, tab, now_ns),
         .Some(.Close(tab)) => close_tab(mut app, mut shells, mut win, tab, now_ns),
         .None => {}
@@ -206,6 +222,34 @@ priv fn hover_sidebar(mut app: App, st: Loop) {
     }
 }
 
+priv fn is_typing(ev: ui.engine.HostEvent) -> bool {
+    ev.kind == ui.engine.EV_KEY || ev.kind == ui.engine.EV_TEXT || ev.kind == ui.engine.EV_PREEDIT || ev.kind == ui.engine.EV_COMMIT
+}
+
+/// Handles a key while a tab is being named. A shortcut keeps the name and then does what it does.
+priv fn on_naming_key(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, now_ns: u64)
+    needs { ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc, FolderSys, std.sys.Fs, std.sys.Clock }
+{
+    if ev.kind == ui.engine.EV_KEY {
+        let cancel = ev.a == ui.engine.HOST_KEY_ESCAPE
+        if cancel || ev.a == ui.engine.HOST_KEY_ENTER {
+            st.ended_by = .Some(ev.a)
+            return finish_naming(mut app, mut shells, win, !cancel, now_ns)
+        }
+    }
+    if command_for(ev, app.platform) is .Some(shortcut) {
+        // Ctrl+Shift+Left and Right select a word in the field.
+        if !(shortcut is .Focus(_)) {
+            if (ev.mods & ui.engine.MOD_REPEAT) != 0 && !repeats(shortcut) { return }
+            finish_naming(mut app, mut shells, win, true, now_ns)
+            if shortcut != .NameTab { let _ = run_command(mut app, mut shells, mut win, shortcut, now_ns) }
+            st.drag = .None
+            return
+        }
+    }
+    type_name(mut app, win, ev)
+}
+
 /// Routes the pointer: to the sidebar, to a divider, or to the pane under it.
 /// Returns true when that sent something to a program.
 priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, mut tracker: ui.terminal.InputTracker, now_ns: u64) -> bool
@@ -222,11 +266,21 @@ priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev:
         }
         return false
     }
+    if app.naming.tab != 0 {
+        let area = app.name_area() ?? Area { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+        let inside = name_box(area).contains(st.ptr_x, st.ptr_y)
+        if ev.kind == ui.engine.EV_DOWN && !inside {
+            finish_naming(mut app, mut shells, win, true, now_ns)
+        } else if ev.kind != ui.engine.EV_SCROLL && app.naming.field.pointer_event(ui.Rect.new(area.x, area.y, area.w, area.h), ev) {
+            app.redraw = true
+            return false
+        }
+    }
     hover_sidebar(mut app, st)
     if st.held is .None && st.ptr_x >= 0.0 && st.ptr_x < app.side() {
         leave_link(mut app)
         app.hovered = .None
-        on_sidebar(mut app, mut shells, mut win, ev, now_ns)
+        on_sidebar(mut app, mut shells, mut win, ev, mut st, now_ns)
         hover_sidebar(mut app, st)
         return false
     }
@@ -277,6 +331,7 @@ fn as_link_click(ev: ui.engine.HostEvent, held_mods: u32, platform: ui.terminal.
 priv fn pointer_shape(app: App, st: Loop) -> ui.PointerCursor {
     let line = if st.drag is .None && st.held is .None { app.layout.divider_at(st.ptr_x, st.ptr_y) } else { st.drag }
     if line is .Some(d) { return if d.cut == .Beside { .ResizeEW } else { .ResizeNS } }
+    if app.name_area() is .Some(area) && name_box(area).contains(st.ptr_x, st.ptr_y) { return .Text }
     let .Some(pane) = app.hovered else { return .Default }
     let .Some(i) = app.index_of(pane) else { return .Default }
     if app.panes[i].state.hover is .None { return .Default }
@@ -489,6 +544,18 @@ fn run(command: [str], login_shell: str) -> u8
                 handled = true
                 continue
             }
+            if st.ended_by is .Some(code) {
+                if (ev.kind == ui.engine.EV_KEY || ev.kind == ui.engine.EV_KEY_UP) && ev.a == code {
+                    if ev.kind == ui.engine.EV_KEY_UP { st.ended_by = .None }
+                    if ev.kind == ui.engine.EV_KEY_UP || (ev.mods & ui.engine.MOD_REPEAT) != 0 { continue }
+                }
+                if ev.kind == ui.engine.EV_KEY { st.ended_by = .None }
+            }
+            if app.naming.tab != 0 && is_typing(ev) {
+                on_naming_key(mut app, mut shells, mut win, ev, mut st, now)
+                handled = true
+                continue
+            }
             if command_for(ev, app.platform) is .Some(shortcut) {
                 if (ev.mods & ui.engine.MOD_REPEAT) != 0 && !repeats(shortcut) { continue }
                 if run_command(mut app, mut shells, mut win, shortcut, now) {
@@ -618,9 +685,10 @@ fn run(command: [str], login_shell: str) -> u8
         }
         if needs_frame(app) || st.first_frame || win.has_pending_submit() {
             app.redraw = false
-            if app.index_of(app.focused()) is .Some(i) {
-                if app.panes[i].title != app.window_title {
-                    app.window_title = app.panes[i].title.clone()
+            if !app.none_awake() {
+                let name = app.tab_name(app.active)
+                if name != app.window_title {
+                    app.window_title = move name
                     let _ = win.set_title(app.window_title)
                 }
             }
@@ -630,6 +698,7 @@ fn run(command: [str], login_shell: str) -> u8
                 }
             }
             scene.invalidate()
+            lay_out_name(mut app, win)
             let kind = scene.step_host_with(app, mut win, draw)
             if !present(mut scene, mut win, mut changed, kind, app.width, app.height) { app.redraw = true }
             for i in 0..app.panes.len() {
@@ -645,6 +714,7 @@ fn run(command: [str], login_shell: str) -> u8
     }
 
     let now = std.sys.Clock.now()
+    finish_naming(mut app, mut shells, win, true, now)
     look_everywhere(mut app, now)
     look_at_folders(mut app, shells, now)
     for _ in 0..SAVE_TRIES {

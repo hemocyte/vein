@@ -34,6 +34,25 @@ test "a tab with splits comes back the same" {
     assert pack(back, "work", back.beds) == saved
 }
 
+test "a name comes back, and a file from before names still works" {
+    let tab = Tab.new(1)
+    tab.pin = "a"
+    tab.given = "server"
+    let saved = pack(tab, "zsh", [Bed { pane: 1, folder: "/one" }])
+    let next: u64 = 5
+    let .Some(back) = unpack(saved, mut next) else { assert false; return }
+    assert back.given == "server" && back.name == "zsh" && back.id == 5
+
+    let old = std.json.decode<Saved>("{\"sidebar\":true,\"tabs\":[{\"pin\":\"a\",\"name\":\"zsh\",\"focused\":0,\"nodes\":[{\"split\":\"\",\"share\":0,\"folder\":\"/one\"}]}]}")?
+    assert old.tabs[0].name == "zsh" && old.tabs[0].given == ""
+
+    // A new name in one window, while another one pinned a tab.
+    let before = Saved { tabs: [pinned("a", "zsh")] }
+    let named = Saved { tabs: [SavedTab { given: "server", ..pinned("a", "zsh") }] }
+    let both = merge(Saved { tabs: [pinned("a", "zsh"), pinned("b", "vim")] }, before, named)
+    assert both.tabs.len() == 2 && both.tabs[0].given == "server"
+}
+
 test "a tab that makes no sense is left out" {
     let pane = SavedNode { split: "", share: 0.0, folder: "" }
     let split = SavedNode { split: "right", share: 0.5, folder: "" }

@@ -54,10 +54,12 @@ key ctrl+Tab; clean "the first tab"; key ctrl+shift+w; clean "a closed split"
 # The folders in the sidebar are up to date after a second.
 key ctrl+shift+s; sleep 1.2; clean "the sidebar"; run "printf '\e]2;first\a'"; sleep 1.2; clean "a new name in it"; key l; clean "typing beside it"; key ctrl+u
 d move 90 60; clean "the pointer on a row"; d move 187 20; clean "the pointer on a pin"; key ctrl+shift+p; clean "a pinned tab"
+key ctrl+shift+r; clean "a field for a name"; d type "a name"; clean "a name in it"; key shift+Left; clean "a letter selected"; key Escape; clean "the old name"
+key ctrl+shift+r; for i in $(seq 8); do d type "long name "; done; sleep 0.2; clean "a name that is too long"; key Return; clean "a new name"
 run "sleep 0.8; echo done"; press 90 60; clean "another tab by mouse"; sleep 1.2; clean "a mark for new output"; press 90 20; clean "no mark"
 run "mkdir -p deep/.git; echo 'ref: refs/heads/topic' > deep/.git/HEAD; cd deep"; sleep 1.2; clean "a folder and a branch"
 run exit; sleep 0.3; clean "a tab that sleeps"; press 90 20; sleep 1.2; clean "a tab that woke up"
-for i in $(seq 14); do key ctrl+shift+t; done; sleep 1.2; clean "a list that is too long"; d move 90 300; d scroll -5; sleep 0.2; clean "the list scrolled"
+for i in $(seq 14); do key ctrl+shift+t; done; sleep 1.2; clean "a list that is too long"; key ctrl+shift+r; clean "naming the last tab"; key Escape; d move 90 300; d scroll -5; sleep 0.2; clean "the list scrolled"
 for i in $(seq 14); do key ctrl+shift+w; done; sleep 0.3; clean "a short list"; d move 500 300; key ctrl+shift+s; clean "no sidebar"
 save 'theme = "nord"\ncursor_blink = false\n'; clean "a theme"; key l; clean "typing after it"
 save 'theme = "solarized-light"\nfont_size = 17\ncursor_blink = false\n'; clean "a light theme and another size"; key l; clean "typing after that"

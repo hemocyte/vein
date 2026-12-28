@@ -5,7 +5,8 @@
 #
 # It differs from the official build in these ways. wgpu-native.patch has the first two, and every
 # other wgpu-*.patch has one change of its own, described at its top. They go on in the order of their
-# names, and each can be left out. To change one, commit the source with the others, and diff.
+# names, and each can be left out, unless the top of another says that it needs it. To change one, commit
+# the source with the others, and diff.
 # - `veinSetChangedRows` tells the graphics driver which rows changed, so that the desktop redraws
 #   only those.
 # - It reserves little graphics memory at start instead of 192 MB.

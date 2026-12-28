@@ -46,6 +46,14 @@ save 'nonsense = 1\n'; clean "a message"; sleep 0.5; key l; clean "typing under 
 save ''; clean "no message"
 swaymsg -q "[title=.*] resize set 700 500"; sleep 0.3; clean "a smaller window"; key l; clean "typing in it"
 swaymsg -q "output HEADLESS-1 scale 2"; sleep 0.5; clean "a screen at 200%"; key l; clean "typing at 200%"; key Return; clean "a command at 200%"
+# Large letters need more room than the glyph texture starts with. The first ones must still be there
+# when it has grown.
+save 'font_size = 72\ncursor_blink = false\n'
+python3 -c 'for n, first in enumerate([65, 97, 48, 192, 224, 913, 1040]): open(f"letters{n}", "w").write("".join(chr(first + i) for i in range(20)))'
+run "clear; cat letters0"; clean "large letters"; mv "$work/full.ppm" "$work/first.ppm"
+for i in 1 2 3 4 5 6 0; do run "clear; cat letters$i"; done; clean "the same letters later"
+is "large letters stay the same" "$(cmp -s "$work/first.ppm" "$work/full.ppm" && echo yes)" yes
+save ''
 swaymsg -q "output HEADLESS-1 scale 1.5"; sleep 0.5; clean "a screen at 150%"; key l; clean "typing at 150%"; key Return; clean "a command at 150%"
 swaymsg -q "output HEADLESS-1 scale 1"; sleep 0.5; clean "a screen at 100%"; key l; clean "typing at 100%"
 

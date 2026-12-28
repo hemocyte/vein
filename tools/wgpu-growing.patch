@@ -1,0 +1,595 @@
+`ui` asks for 2.4 MB of buffers and 4 MB for its glyph texture, and mostly uses a few percent. This
+starts them small and replaces them with larger ones when `ui` writes past the end. The shader of `ui`
+gets one line for the smaller texture. When `ui` has another shader, the texture stays whole. Needs
+wgpu-early.patch and wgpu-empty-rows.patch. See src/growing.rs.
+
+diff --git a/src/early.rs b/src/early.rs
+index 5e136d5..441e0c9 100644
+--- a/src/early.rs
++++ b/src/early.rs
+@@ -121,7 +121,8 @@ pub extern "C" fn veinCloseEarly() {
+ 
+ impl Early {
+     fn read(&self) {
+-        let module = naga::front::wgsl::parse_str(self.text).ok();
++        let changed = crate::growing::shader(self.text);
++        let module = naga::front::wgsl::parse_str(changed.as_deref().unwrap_or(self.text)).ok();
+         self.module.put(module);
+     }
+ 
+diff --git a/src/growing.rs b/src/growing.rs
+new file mode 100644
+index 0000000..995268f
+--- /dev/null
++++ b/src/growing.rs
+@@ -0,0 +1,343 @@
++//! Added for Vein. Makes some buffers and the glyph texture of `ui` as small as what is in them.
++//!
++//! `ui` asks for 2.4 MB of buffers and a glyph texture of 4 MB, of which it mostly uses a few percent.
++//! Here they start small. When `ui` writes past the end, a larger one takes their place, and the bind
++//! groups that hold them are made again when a pass needs them. `ui` doesn't notice: the sizes that it
++//! can ask for are the ones it gave.
++//!
++//! `ui` writes a buffer from its start and in one go, before the pass that uses it. So a buffer that
++//! grows doesn't take its contents along. A write past the end that starts later is an error, as it
++//! would be for a small buffer.
++
++use std::borrow::Cow;
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::sync::{Arc, Mutex};
++
++use wgc::binding_model::{BindGroupDescriptor, BindGroupEntry, BindingResource, BufferBinding};
++use wgc::id;
++use wgc::pipeline::ShaderModuleSource;
++
++use crate::{conv, from_u64_bits, handle_error, make_slice, native, Context};
++use crate::{WGPUBindGroupImpl, WGPUBindGroupLayoutImpl, WGPUBufferImpl, WGPUSamplerImpl, WGPUTextureImpl, WGPUTextureViewImpl};
++
++const FIRST_BYTES: u64 = 16 << 10;
++/// The glyph texture of `ui` is a square of this many pixels.
++const GLYPHS: u32 = 2048;
++/// Room for about a thousand glyphs.
++const FIRST_ROWS: u32 = 256;
++
++/// What a buffer, texture or bind group is right now. The `id` in lib.rs stays the first one.
++struct Now<T> {
++    id: T,
++    size: u64,
++    /// How many times it was replaced.
++    times: u32,
++}
++
++pub(crate) struct Growing<T> {
++    device: id::DeviceId,
++    now: Mutex<Now<T>>,
++}
++
++impl<T: Copy> Growing<T> {
++    fn new(device: id::DeviceId, id: T, size: u64) -> Self {
++        Growing { device, now: Mutex::new(Now { id, size, times: 0 }) }
++    }
++}
++
++pub(crate) type Buffer = Growing<id::BufferId>;
++/// Its size is the number of rows.
++pub(crate) type Texture = Growing<(id::TextureId, Option<id::TextureViewId>)>;
++
++/// The size to make a buffer with. Only for buffers that nothing but a write, a copy, a clear and a
++/// bind group can use.
++pub(crate) fn first_size(asked: &native::WGPUBufferDescriptor) -> u64 {
++    let only_these = asked.usage == native::WGPUBufferUsage_Storage | native::WGPUBufferUsage_CopyDst;
++    if only_these && asked.mappedAtCreation == 0 { asked.size.min(FIRST_BYTES) } else { asked.size }
++}
++
++pub(crate) fn buffer(device: id::DeviceId, id: id::BufferId, size: u64, asked: u64) -> Option<Buffer> {
++    (size < asked).then(|| Growing::new(device, id, size))
++}
++
++/// The buffer to write to, made larger when `size` bytes from `offset` don't fit.
++pub(crate) fn buffer_for(buffer: &WGPUBufferImpl, offset: u64, size: u64) -> id::BufferId {
++    let Some(growing) = &buffer.growing else { return buffer.id };
++    let mut now = growing.now.lock().unwrap();
++    if offset == 0 && size > now.size && size <= buffer.data.size {
++        let desc = wgt::BufferDescriptor {
++            label: None,
++            size: size.next_power_of_two().min(buffer.data.size),
++            usage: from_u64_bits(buffer.data.usage).expect("invalid buffer usage"),
++            mapped_at_creation: false,
++        };
++        let (id, error) = buffer.context.device_create_buffer(growing.device, &desc, None);
++        if let Some(cause) = error {
++            buffer.context.buffer_drop(id);
++            handle_error(&buffer.error_sink, cause, None, "wgpuDeviceCreateBuffer");
++        } else {
++            // wgpu keeps it for as long as the graphics card needs it.
++            if now.id != buffer.id {
++                buffer.context.buffer_drop(now.id);
++            }
++            *now = Now { id, size: desc.size, times: now.times + 1 };
++        }
++    }
++    now.id
++}
++
++pub(crate) fn drop_buffer(buffer: &WGPUBufferImpl) {
++    let Some(growing) = &buffer.growing else { return };
++    let now = growing.now.lock().unwrap();
++    if now.id != buffer.id {
++        buffer.context.buffer_drop(now.id);
++    }
++}
++
++/// Whether the shader in use finds a glyph in a texture with fewer rows.
++static ANY_HEIGHT: AtomicBool = AtomicBool::new(false);
++
++/// `ui` counts the place of a glyph in parts of 2048 rows. This changes its shader to look at how many
++/// rows there are. Every number of rows is a power of two, so the result is exactly the same. None when
++/// it is another shader.
++pub(crate) fn shader(text: &str) -> Option<String> {
++    const FIRST: &str = "    var cov = textureSampleLevel(atlas, atlas_samp, in.uv, 0.0).r;\n";
++    const PLACE: &str = "textureSampleLevel(atlas, atlas_samp, in.uv";
++    if text.matches(FIRST).count() != 1 || text.matches(PLACE).count() != 4 || text.matches("(atlas,").count() != 4 {
++        return None;
++    }
++    let place = format!("    let uv = in.uv * vec2<f32>(1.0, {GLYPHS}.0 / f32(textureDimensions(atlas).y));\n{FIRST}");
++    Some(text.replacen(FIRST, &place, 1).replace(PLACE, "textureSampleLevel(atlas, atlas_samp, uv"))
++}
++
++/// The changed shader, when it is the one from `ui`. The glyph texture that comes after it can be small.
++pub(crate) fn use_shader(source: &ShaderModuleSource) -> Option<ShaderModuleSource<'static>> {
++    let ShaderModuleSource::Wgsl(text) = source else { return None };
++    let changed = shader(text);
++    ANY_HEIGHT.store(changed.is_some(), Ordering::Relaxed);
++    changed.map(|text| ShaderModuleSource::Wgsl(Cow::Owned(text)))
++}
++
++fn glyph_texture(rows: u64) -> wgt::TextureDescriptor<wgc::Label<'static>, Vec<wgt::TextureFormat>> {
++    wgt::TextureDescriptor {
++        label: None,
++        size: wgt::Extent3d { width: GLYPHS, height: rows as u32, depth_or_array_layers: 1 },
++        mip_level_count: 1,
++        sample_count: 1,
++        dimension: wgt::TextureDimension::D2,
++        format: wgt::TextureFormat::R8Unorm,
++        // The last one is for when it grows.
++        usage: wgt::TextureUsages::TEXTURE_BINDING | wgt::TextureUsages::COPY_DST | wgt::TextureUsages::COPY_SRC,
++        view_formats: Vec::new(),
++    }
++}
++
++/// Makes the texture smaller than `ui` asks when it is the one for the glyphs.
++pub(crate) fn texture(context: &Context, device: id::DeviceId, asked: &wgt::TextureDescriptor<wgc::Label<'_>, Vec<wgt::TextureFormat>>) -> Option<(id::TextureId, Texture)> {
++    let whole = glyph_texture(GLYPHS as u64);
++    let is_glyphs = asked.size == whole.size
++        && asked.format == whole.format
++        && asked.dimension == whole.dimension
++        && asked.usage == wgt::TextureUsages::TEXTURE_BINDING | wgt::TextureUsages::COPY_DST
++        && (asked.mip_level_count, asked.sample_count) == (1, 1);
++    if !is_glyphs || !ANY_HEIGHT.load(Ordering::Relaxed) {
++        return None;
++    }
++    let (id, error) = context.device_create_texture(device, &glyph_texture(FIRST_ROWS as u64), None);
++    if error.is_some() {
++        context.texture_drop(id);
++        return None;
++    }
++    Some((id, Growing::new(device, (id, None), FIRST_ROWS as u64)))
++}
++
++/// Puts a texture with this many rows in the place of the one there is. `queue` is for copying what is
++/// in it, None leaves it empty. False when that failed.
++fn replace(texture: &WGPUTextureImpl, device: id::DeviceId, now: &mut Now<(id::TextureId, Option<id::TextureViewId>)>, rows: u64, queue: Option<id::QueueId>) -> bool {
++    let context = &texture.context;
++    let (id, error) = context.device_create_texture(device, &glyph_texture(rows), None);
++    if let Some(cause) = error {
++        context.texture_drop(id);
++        handle_error(&texture.error_sink, cause, None, "wgpuDeviceCreateTexture");
++        return false;
++    }
++    if let Some(queue) = queue {
++        let (encoder, _) = context.device_create_command_encoder(device, &Default::default(), None);
++        let part = |texture| wgt::TexelCopyTextureInfo { texture, mip_level: 0, origin: wgt::Origin3d::ZERO, aspect: wgt::TextureAspect::All };
++        let copied = context.command_encoder_copy_texture_to_texture(encoder, &part(now.id.0), &part(id), &glyph_texture(now.size).size);
++        let (commands, error) = context.command_encoder_finish(encoder, &Default::default(), None);
++        let submitted = copied.is_ok() && error.is_none() && context.queue_submit(queue, &[commands]).is_ok();
++        context.command_buffer_drop(commands);
++        context.command_encoder_drop(encoder);
++        if !submitted {
++            context.texture_drop(id);
++            return false;
++        }
++    }
++    drop_texture_now(texture, now);
++    // Frees the first one too, whose id stays in use. wgpu waits until the graphics card is done with it.
++    if now.id.0 == texture.id {
++        context.texture_destroy(texture.id);
++    }
++    *now = Now { id: (id, None), size: rows, times: now.times + 1 };
++    true
++}
++
++fn drop_texture_now(texture: &WGPUTextureImpl, now: &Now<(id::TextureId, Option<id::TextureViewId>)>) {
++    if let Some(view) = now.id.1 {
++        let _ = texture.context.texture_view_drop(view);
++    }
++    if now.id.0 != texture.id {
++        texture.context.texture_drop(now.id.0);
++    }
++}
++
++pub(crate) fn drop_texture(texture: &WGPUTextureImpl) {
++    if let Some(growing) = &texture.growing {
++        drop_texture_now(texture, &growing.now.lock().unwrap());
++    }
++}
++
++/// `ui` writes the whole texture when it starts over with other glyphs. Then this starts over with a
++/// small one that is empty, so empty_rows.rs can leave out the rest.
++pub(crate) fn start_over(to: &native::WGPUTexelCopyTextureInfo, size: &wgt::Extent3d) {
++    let Some(texture) = (unsafe { to.texture.as_ref() }) else { return };
++    let Some(growing) = &texture.growing else { return };
++    if *size != glyph_texture(GLYPHS as u64).size || texture.is_empty.load(Ordering::Relaxed) {
++        return;
++    }
++    let mut now = growing.now.lock().unwrap();
++    if replace(texture, growing.device, &mut now, FIRST_ROWS as u64, None) {
++        texture.is_empty.store(true, Ordering::Relaxed);
++    }
++}
++
++/// The texture to write `rows` rows to from row `first`, made larger when they don't fit.
++pub(crate) fn texture_for(to: &native::WGPUTexelCopyTextureInfo, rows: u32, queue: id::QueueId) -> Option<id::TextureId> {
++    let texture = unsafe { to.texture.as_ref() }?;
++    let growing = texture.growing.as_ref()?;
++    let mut now = growing.now.lock().unwrap();
++    let end = to.origin.y as u64 + rows as u64;
++    if end > now.size && end <= GLYPHS as u64 {
++        replace(texture, growing.device, &mut now, end.next_power_of_two(), Some(queue));
++    }
++    Some(now.id.0)
++}
++
++enum Part {
++    Buffer(Arc<WGPUBufferImpl>, u64, u64),
++    Sampler(Arc<WGPUSamplerImpl>),
++    View(Arc<WGPUTextureViewImpl>),
++}
++
++/// A bind group with something in it that grows, and what it takes to make it again.
++pub(crate) struct Group {
++    layout: Arc<WGPUBindGroupLayoutImpl>,
++    parts: Vec<(u32, Part)>,
++    made: Growing<id::BindGroupId>,
++}
++
++/// One more reference to something that `ui` holds.
++pub(crate) unsafe fn share<T>(it: *const T) -> Option<Arc<T>> {
++    if it.is_null() {
++        return None;
++    }
++    Arc::increment_strong_count(it);
++    Some(Arc::from_raw(it))
++}
++
++impl Group {
++    /// None when nothing in it grows, or when it has something that this doesn't know.
++    pub(crate) unsafe fn new(context: &Arc<Context>, device: id::DeviceId, asked: &native::WGPUBindGroupDescriptor) -> Option<(Group, Option<wgc::binding_model::CreateBindGroupError>)> {
++        let mut parts = Vec::new();
++        for entry in make_slice(asked.entries, asked.entryCount) {
++            let part = if let Some(buffer) = share(entry.buffer) {
++                Part::Buffer(buffer, entry.offset, entry.size)
++            } else if let Some(sampler) = share(entry.sampler) {
++                Part::Sampler(sampler)
++            } else {
++                Part::View(share(entry.textureView)?)
++            };
++            parts.push((entry.binding, part));
++        }
++        let grows = parts.iter().any(|(_, part)| match part {
++            Part::Buffer(buffer, ..) => buffer.growing.is_some(),
++            Part::View(view) => view.growing.is_some(),
++            Part::Sampler(_) => false,
++        });
++        if !grows {
++            return None;
++        }
++        let layout = share(asked.layout)?;
++        let (id, times, error) = make(context, device, &layout, &parts);
++        let made = Growing { device, now: Mutex::new(Now { id, size: 0, times }) };
++        Some((Group { layout, parts, made }, error))
++    }
++
++    pub(crate) fn id(&self) -> id::BindGroupId {
++        self.made.now.lock().unwrap().id
++    }
++}
++
++/// How many times the parts were replaced, all together. It only goes up.
++fn times(parts: &[(u32, Part)]) -> u32 {
++    parts.iter().map(|(_, part)| match part {
++        Part::Buffer(buffer, ..) => buffer.growing.as_ref().map_or(0, |it| it.now.lock().unwrap().times),
++        Part::View(view) => view.growing.as_ref().and_then(|it| it.growing.as_ref()).map_or(0, |it| it.now.lock().unwrap().times),
++        Part::Sampler(_) => 0,
++    }).sum()
++}
++
++fn make(context: &Context, device: id::DeviceId, layout: &WGPUBindGroupLayoutImpl, parts: &[(u32, Part)]) -> (id::BindGroupId, u32, Option<wgc::binding_model::CreateBindGroupError>) {
++    let entries: Vec<_> = parts.iter().map(|(binding, part)| {
++        let resource = match part {
++            Part::Buffer(buffer, offset, size) => {
++                let whole = *size == conv::WGPU_WHOLE_SIZE || (buffer.growing.is_some() && *offset == 0 && *size == buffer.data.size);
++                BindingResource::Buffer(BufferBinding { buffer: buffer_for(buffer, 0, 0), offset: *offset, size: (!whole).then_some(*size) })
++            }
++            Part::Sampler(sampler) => BindingResource::Sampler(sampler.id),
++            Part::View(view) => BindingResource::TextureView(view_of(view)),
++        };
++        BindGroupEntry { binding: *binding, resource }
++    }).collect();
++    let desc = BindGroupDescriptor { label: None, layout: layout.id, entries: Cow::Borrowed(&entries) };
++    let (id, error) = context.device_create_bind_group(device, &desc, None);
++    (id, times(parts), error)
++}
++
++fn view_of(view: &WGPUTextureViewImpl) -> id::TextureViewId {
++    let Some((texture, growing)) = view.growing.as_ref().and_then(|it| Some((it, it.growing.as_ref()?))) else { return view.id };
++    let mut now = growing.now.lock().unwrap();
++    if now.id.0 == texture.id {
++        return view.id;
++    }
++    let id = now.id.0;
++    *now.id.1.get_or_insert_with(|| texture.context.texture_create_view(id, &Default::default(), None).0)
++}
++
++/// The bind group for a pass, made again when something in it was replaced.
++pub(crate) fn group_for(group: &WGPUBindGroupImpl) -> id::BindGroupId {
++    let Some(growing) = &group.growing else { return group.id };
++    let mut now = growing.made.now.lock().unwrap();
++    if now.times != times(&growing.parts) {
++        let (id, times, error) = make(&group.context, growing.made.device, &growing.layout, &growing.parts);
++        if let Some(cause) = error {
++            log::error!("Could not make a bind group again: {cause}");
++            group.context.bind_group_drop(id);
++        } else {
++            if now.id != group.id {
++                group.context.bind_group_drop(now.id);
++            }
++            *now = Now { id, size: 0, times };
++        }
++    }
++    now.id
++}
++
++pub(crate) fn drop_group(group: &WGPUBindGroupImpl) {
++    let Some(growing) = &group.growing else { return };
++    let now = growing.made.now.lock().unwrap();
++    if now.id != group.id {
++        group.context.bind_group_drop(now.id);
++    }
++}
+diff --git a/src/lib.rs b/src/lib.rs
+index 402965f..fadaf23 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -61,11 +61,13 @@ impl Drop for WGPUAdapterImpl {
+ pub struct WGPUBindGroupImpl {
+     context: Arc<Context>,
+     id: id::BindGroupId,
++    growing: Option<growing::Group>,
+ }
+ impl Drop for WGPUBindGroupImpl {
+     fn drop(&mut self) {
+         if !thread::panicking() {
+             let context = &self.context;
++            growing::drop_group(self);
+             context.bind_group_drop(self.id);
+         }
+     }
+@@ -93,11 +95,13 @@ pub struct WGPUBufferImpl {
+     id: id::BufferId,
+     error_sink: ErrorSink,
+     data: BufferData,
++    growing: Option<growing::Buffer>,
+ }
+ impl Drop for WGPUBufferImpl {
+     fn drop(&mut self) {
+         if !thread::panicking() {
+             let context = &self.context;
++            growing::drop_buffer(self);
+             context.buffer_drop(self.id);
+         }
+     }
+@@ -390,8 +394,10 @@ pub struct WGPUTextureImpl {
+     has_surface_presented: Arc<atomic::AtomicBool>,
+     // Nothing was written yet, so all of it reads as zero.
+     is_empty: atomic::AtomicBool,
++    growing: Option<growing::Texture>,
+ }
+ mod empty_rows;
++mod growing;
+ impl Drop for WGPUTextureImpl {
+     fn drop(&mut self) {
+         if thread::panicking() {
+@@ -405,6 +411,7 @@ impl Drop for WGPUTextureImpl {
+                 }
+             }
+         }
++        growing::drop_texture(self);
+         self.context.texture_drop(self.id);
+     }
+ }
+@@ -412,6 +419,8 @@ impl Drop for WGPUTextureImpl {
+ pub struct WGPUTextureViewImpl {
+     context: Arc<Context>,
+     id: id::TextureViewId,
++    // The texture, when it can grow.
++    growing: Option<Arc<WGPUTextureImpl>>,
+ }
+ impl Drop for WGPUTextureViewImpl {
+     fn drop(&mut self) {
+@@ -1338,7 +1347,8 @@ pub unsafe extern "C" fn wgpuCommandEncoderClearBuffer(
+             &command_encoder.error_sink,
+         )
+     };
+-    let buffer_id = buffer.as_ref().expect("invalid buffer").id;
++    let buffer = buffer.as_ref().expect("invalid buffer");
++    let buffer_id = growing::buffer_for(buffer, 0, 0);
+ 
+     if let Err(cause) = context.command_encoder_clear_buffer(
+         command_encoder_id,
+@@ -1414,7 +1424,8 @@ pub unsafe extern "C" fn wgpuCommandEncoderCopyBufferToBuffer(
+         )
+     };
+     let source_buffer_id = source.as_ref().expect("invalid source").id;
+-    let destination_buffer_id = destination.as_ref().expect("invalid destination").id;
++    let destination = destination.as_ref().expect("invalid destination");
++    let destination_buffer_id = growing::buffer_for(destination, destination_offset, size);
+ 
+     if let Err(cause) = context.command_encoder_copy_buffer_to_buffer(
+         command_encoder_id,
+@@ -1831,7 +1842,7 @@ pub unsafe extern "C" fn wgpuComputePassEncoderSetBindGroup(
+     dynamic_offsets: *const u32,
+ ) {
+     let pass = pass.as_ref().expect("invalid compute pass");
+-    let bind_group_id = bind_group.as_ref().map(|bg| bg.id);
++    let bind_group_id = bind_group.as_ref().map(growing::group_for);
+     let encoder = pass.encoder.as_mut().expect("invalid compute pass encoder");
+ 
+     match pass.context.compute_pass_set_bind_group(
+@@ -1949,6 +1960,16 @@ pub unsafe extern "C" fn wgpuDeviceCreateBindGroup(
+         (device.id, &device.context, &device.error_sink)
+     };
+     let descriptor = descriptor.expect("invalid descriptor");
++    if let Some((group, error)) = growing::Group::new(context, device_id, descriptor) {
++        if let Some(cause) = error {
++            handle_error(error_sink, cause, None, "wgpuDeviceCreateBindGroup");
++        }
++        return Arc::into_raw(Arc::new(WGPUBindGroupImpl {
++            context: context.clone(),
++            id: group.id(),
++            growing: Some(group),
++        }));
++    }
+     let bind_group_layout_id = descriptor
+         .layout
+         .as_ref()
+@@ -1977,6 +1998,7 @@ pub unsafe extern "C" fn wgpuDeviceCreateBindGroup(
+     Arc::into_raw(Arc::new(WGPUBindGroupImpl {
+         context: context.clone(),
+         id: bind_group_id,
++        growing: None,
+     }))
+ }
+ 
+@@ -2034,7 +2056,7 @@ pub unsafe extern "C" fn wgpuDeviceCreateBuffer(
+ 
+     let desc = wgt::BufferDescriptor {
+         label: string_view_into_label(descriptor.label),
+-        size: descriptor.size,
++        size: growing::first_size(descriptor),
+         usage: from_u64_bits(descriptor.usage).expect("invalid buffer usage"),
+         mapped_at_creation: descriptor.mappedAtCreation != 0,
+     };
+@@ -2052,6 +2074,7 @@ pub unsafe extern "C" fn wgpuDeviceCreateBuffer(
+             usage: descriptor.usage,
+             size: descriptor.size,
+         },
++        growing: growing::buffer(device_id, buffer_id, desc.size, descriptor.size),
+     }))
+ }
+ 
+@@ -2528,9 +2551,10 @@ unsafe fn create_shader_module_impl(
+         runtime_checks,
+     };
+ 
++    let changed = growing::use_shader(&source);
+     let (shader_module_id, error) = match early::shader(context, device_id, &source, fn_ident) {
+         Some(shader) => (shader, None),
+-        None => context.device_create_shader_module(device_id, &desc, source, None),
++        None => context.device_create_shader_module(device_id, &desc, changed.unwrap_or(source), None),
+     };
+     if let Some(cause) = error {
+         handle_error(error_sink, cause, desc.label, fn_ident);
+@@ -2599,7 +2623,11 @@ pub unsafe extern "C" fn wgpuDeviceCreateTexture(
+             .collect(),
+     };
+ 
+-    let (texture_id, error) = context.device_create_texture(device_id, &desc, None);
++    let (small, growing) = growing::texture(context, device_id, &desc).unzip();
++    let (texture_id, error) = match small {
++        Some(small) => (small, None),
++        None => context.device_create_texture(device_id, &desc, None),
++    };
+     if let Some(cause) = error {
+         handle_error(error_sink, cause, desc.label, "wgpuDeviceCreateTexture");
+     }
+@@ -2619,6 +2647,7 @@ pub unsafe extern "C" fn wgpuDeviceCreateTexture(
+             sample_count: descriptor.sampleCount,
+         },
+         is_empty: atomic::AtomicBool::new(true),
++        growing,
+     }))
+ }
+ 
+@@ -3192,7 +3221,8 @@ pub unsafe extern "C" fn wgpuQueueWriteBuffer(
+         let queue = queue.as_ref().expect("invalid queue");
+         (queue.queue.id, &queue.queue.context, &queue.error_sink)
+     };
+-    let buffer_id = buffer.as_ref().expect("invalid buffer").id;
++    let buffer = buffer.as_ref().expect("invalid buffer");
++    let buffer_id = growing::buffer_for(buffer, buffer_offset, data_size as u64);
+ 
+     if let Err(cause) = context.queue_write_buffer(
+         queue_id,
+@@ -3222,12 +3252,17 @@ pub unsafe extern "C" fn wgpuQueueWriteTexture(
+     let data = make_slice(data.cast(), data_size);
+     let layout = conv::map_texture_data_layout(data_layout.expect("invalid data layout"));
+     let mut size = conv::map_extent3d(write_size.expect("invalid write size"));
++    growing::start_over(destination, &size);
+     if empty_rows::skip(destination, data, &layout, &mut size) {
+         return;
+     }
++    let mut to = conv::map_image_copy_texture(destination);
++    if let Some(texture) = growing::texture_for(destination, size.height, queue_id) {
++        to.texture = texture;
++    }
+     if let Err(cause) = context.queue_write_texture(
+         queue_id,
+-        &conv::map_image_copy_texture(destination),
++        &to,
+         data,
+         &layout,
+         &size,
+@@ -3433,7 +3468,7 @@ pub unsafe extern "C" fn wgpuRenderBundleEncoderSetBindGroup(
+     dynamic_offsets: *const u32,
+ ) {
+     let bundle = bundle.as_ref().expect("invalid render bundle");
+-    let bind_group_id = group.as_ref().map(|bg| bg.id);
++    let bind_group_id = group.as_ref().map(growing::group_for);
+     let encoder = bundle.encoder.as_mut().expect("invalid render bundle");
+     let encoder = encoder.expect("invalid render bundle");
+     let encoder = encoder.as_mut().unwrap();
+@@ -3796,7 +3831,7 @@ pub unsafe extern "C" fn wgpuRenderPassEncoderSetBindGroup(
+     dynamic_offsets: *const u32,
+ ) {
+     let pass = pass.as_ref().expect("invalid render pass");
+-    let bind_group_id = bind_group.as_ref().map(|bg| bg.id);
++    let bind_group_id = bind_group.as_ref().map(growing::group_for);
+     let encoder = pass.encoder.as_mut().expect("invalid compute pass encoder");
+ 
+     match pass.context.render_pass_set_bind_group(
+@@ -4271,6 +4306,7 @@ pub unsafe extern "C" fn wgpuSurfaceGetCurrentTexture(
+                     surface_id: Some(surface.id),
+                     has_surface_presented: surface.has_surface_presented.clone(),
+                     is_empty: atomic::AtomicBool::new(false),
++                    growing: None,
+                 })),
+                 None => std::ptr::null_mut(),
+             };
+@@ -4396,6 +4432,7 @@ pub unsafe extern "C" fn wgpuTextureCreateView(
+     Arc::into_raw(Arc::new(WGPUTextureViewImpl {
+         context: context.clone(),
+         id: texture_view_id,
++        growing: growing::share(texture).filter(|texture| texture.growing.is_some()),
+     }))
+ }
+ 

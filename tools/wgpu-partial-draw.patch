@@ -1,0 +1,231 @@
+Draws only the changed rows of the window, on top of the last picture of the same image. The window
+takes turns with a few images, so each one remembers which rows changed since it was drawn, see
+wgpu-hal/src/vulkan/changed_rows.rs. A new size, a frame without known rows and a frame that got lost
+draw everything. This needs wgpu-native.patch, which passes on the rows. It counts on `ui` clearing the
+window at the start of its only render pass, and never setting a scissor of its own.
+
+diff --git a/wgpu-hal/src/vulkan/adapter.rs b/wgpu-hal/src/vulkan/adapter.rs
+index 83ecf07..4450f77 100644
+--- a/wgpu-hal/src/vulkan/adapter.rs
++++ b/wgpu-hal/src/vulkan/adapter.rs
+@@ -2758,6 +2758,7 @@ impl super::Adapter {
+             texture_identity_factory: super::ResourceIdentityFactory::new(),
+             texture_view_identity_factory: super::ResourceIdentityFactory::new(),
+             empty_descriptor_set_layout,
++            draw_rows: Mutex::new(None),
+         });
+ 
+         let relay_semaphores = super::RelaySemaphores::new(&shared)?;
+diff --git a/wgpu-hal/src/vulkan/changed_rows.rs b/wgpu-hal/src/vulkan/changed_rows.rs
+index 9ac2564..3567f4c 100644
+--- a/wgpu-hal/src/vulkan/changed_rows.rs
++++ b/wgpu-hal/src/vulkan/changed_rows.rs
+@@ -44,3 +44,64 @@ pub(super) fn take(size: wgt::Extent3d) -> Vec<vk::RectLayerKHR> {
+ pub(super) fn mark_used() {
+     USED.set(true);
+ }
++
++/// Rows from a top to a bottom, in pixels.
++pub(super) type Rows = core::ops::Range<i32>;
++
++/// One stretch that holds both.
++fn join(a: &Rows, b: &Rows) -> Rows {
++    if a.is_empty() {
++        b.clone()
++    } else if b.is_empty() {
++        a.clone()
++    } else {
++        a.start.min(b.start)..a.end.max(b.end)
++    }
++}
++
++/// One stretch that holds all rows of the next present. None is the whole window.
++fn next() -> Option<Rows> {
++    ROWS.with_borrow(|rows| {
++        rows.iter()
++            .map(|&(top, height)| top.max(0)..top.saturating_add(height))
++            .reduce(|a, b| join(&a, &b))
++    })
++}
++
++/// `VEIN_DRAW_ALL=1` draws every frame whole. `changed.sh` compares with that.
++fn draw_all() -> bool {
++    static ALL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ALL.get_or_init(|| std::env::var_os("VEIN_DRAW_ALL").is_some())
++}
++
++/// For each image of a swapchain, the rows that changed on the screen since it was drawn. None is
++/// all of them, or an image without a picture that can be kept.
++pub(super) struct Stale(Vec<Option<Rows>>);
++
++impl Stale {
++    pub(super) fn new(images: usize) -> Self {
++        Stale(alloc::vec![None; images])
++    }
++
++    /// The rows to draw in this image for the next present. None is the whole image. Until
++    /// `presented` the image counts as one without a picture, in case the frame gets lost.
++    pub(super) fn begin(&mut self, image: usize, height: u32) -> Option<Rows> {
++        let old = self.0[image].take()?;
++        let rows = join(&old, &next()?);
++        let rows = rows.start..rows.end.min(height as i32);
++        (!rows.is_empty() && !draw_all()).then_some(rows)
++    }
++
++    /// Call it before `take`, which forgets the rows.
++    pub(super) fn presented(&mut self, image: usize) {
++        let new = next();
++        for old in &mut self.0 {
++            *old = old.take().zip(new.as_ref()).map(|(old, new)| join(&old, new));
++        }
++        self.0[image] = Some(0..0);
++    }
++
++    pub(super) fn lost(&mut self) {
++        self.0.fill(None);
++    }
++}
+diff --git a/wgpu-hal/src/vulkan/command.rs b/wgpu-hal/src/vulkan/command.rs
+index 484d299..aae9368 100644
+--- a/wgpu-hal/src/vulkan/command.rs
++++ b/wgpu-hal/src/vulkan/command.rs
+@@ -247,7 +247,13 @@ impl crate::CommandEncoder for super::CommandEncoder {
+                 &self.device.private_caps,
+             );
+             let (src_stage, src_access) = conv::map_texture_usage_to_barrier(bar.usage.from);
+-            let src_layout = conv::derive_image_layout(bar.usage.from, bar.texture.format);
++            let mut src_layout = conv::derive_image_layout(bar.usage.from, bar.texture.format);
++            // Added for Vein: an undefined layout would let the driver drop the last picture.
++            if bar.usage.from == wgt::TextureUses::UNINITIALIZED
++                && self.device.draw_rows(bar.texture.identity).is_some()
++            {
++                src_layout = vk::ImageLayout::PRESENT_SRC_KHR;
++            }
+             src_stages |= src_stage;
+             let (dst_stage, dst_access) = conv::map_texture_usage_to_barrier(bar.usage.to);
+             let dst_layout = conv::derive_image_layout(bar.usage.to, bar.texture.format);
+@@ -848,13 +854,20 @@ impl crate::CommandEncoder for super::CommandEncoder {
+             fb_key.push_view(ds.target.view.identified_raw_view());
+         }
+ 
+-        let render_area = vk::Rect2D {
++        let mut render_area = vk::Rect2D {
+             offset: vk::Offset2D { x: 0, y: 0 },
+             extent: vk::Extent2D {
+                 width: desc.extent.width,
+                 height: desc.extent.height,
+             },
+         };
++        // Added for Vein: this clears and draws only the rows that need it, and the rest stays.
++        if let [Some(ref cat)] = *desc.color_attachments {
++            if let Some(rows) = self.device.draw_rows(cat.target.view.texture_identity) {
++                render_area.offset.y = rows.start;
++                render_area.extent.height = (rows.end - rows.start) as u32;
++            }
++        }
+         let vk_viewports = [vk::Viewport {
+             x: 0.0,
+             y: desc.extent.height as f32,
+diff --git a/wgpu-hal/src/vulkan/device.rs b/wgpu-hal/src/vulkan/device.rs
+index 430d1e4..c54ea03 100644
+--- a/wgpu-hal/src/vulkan/device.rs
++++ b/wgpu-hal/src/vulkan/device.rs
+@@ -73,6 +73,15 @@ impl super::DeviceShared {
+         };
+     }
+ 
++    /// Added for Vein. The rows to draw in this image, when it doesn't need all of them.
++    pub(super) fn draw_rows(
++        &self,
++        image: super::ResourceIdentity<vk::Image>,
++    ) -> Option<super::changed_rows::Rows> {
++        let rows = self.draw_rows.lock();
++        rows.as_ref().filter(|r| r.0 == image).map(|r| r.1.clone())
++    }
++
+     pub fn make_render_pass(
+         &self,
+         key: super::RenderPassKey,
+diff --git a/wgpu-hal/src/vulkan/mod.rs b/wgpu-hal/src/vulkan/mod.rs
+index 98f0df6..57f4368 100644
+--- a/wgpu-hal/src/vulkan/mod.rs
++++ b/wgpu-hal/src/vulkan/mod.rs
+@@ -498,6 +498,9 @@ struct DeviceShared {
+ 
+     empty_descriptor_set_layout: vk::DescriptorSetLayout,
+ 
++    /// Added for Vein. The image of the window that is being drawn, when it only needs these rows.
++    draw_rows: Mutex<Option<(ResourceIdentity<vk::Image>, changed_rows::Rows)>>,
++
+     // The `drop_guard` field must be the last field of this struct so it is dropped last.
+     // Do not add new fields after it.
+     drop_guard: Option<crate::DropGuard>,
+diff --git a/wgpu-hal/src/vulkan/swapchain/native.rs b/wgpu-hal/src/vulkan/swapchain/native.rs
+index d3a2215..e2bd8f0 100644
+--- a/wgpu-hal/src/vulkan/swapchain/native.rs
++++ b/wgpu-hal/src/vulkan/swapchain/native.rs
+@@ -202,7 +202,8 @@ impl Surface for NativeSurface {
+             .pre_transform(vk::SurfaceTransformFlagsKHR::IDENTITY)
+             .composite_alpha(conv::map_composite_alpha_mode(config.composite_alpha_mode))
+             .present_mode(conv::map_present_mode(config.present_mode))
+-            .clipped(true)
++            // Changed for Vein, which draws on top of the last picture of an image.
++            .clipped(false)
+             .old_swapchain(old_swapchain);
+ 
+         let mut format_list_info = vk::ImageFormatListCreateInfo::default();
+@@ -262,6 +263,8 @@ impl Surface for NativeSurface {
+             .map(|i| Arc::new(Mutex::new(SwapchainPresentSemaphores::new(i))))
+             .collect::<Vec<_>>();
+ 
++        let stale = changed_rows::Stale::new(images.len());
++
+         Ok(Box::new(NativeSwapchain {
+             raw,
+             functor,
+@@ -273,6 +276,7 @@ impl Surface for NativeSurface {
+             next_acquire_index: 0,
+             present_semaphores,
+             next_present_time: None,
++            stale,
+         }))
+     }
+ 
+@@ -334,6 +338,9 @@ pub(crate) struct NativeSwapchain {
+     /// This must only be set if [`wgt::Features::VULKAN_GOOGLE_DISPLAY_TIMING`] is enabled, and
+     /// so the VK_GOOGLE_display_timing extension is present.
+     next_present_time: Option<vk::PresentTimeGOOGLE>,
++
++    /// Added for Vein. What is out of date in each image.
++    stale: changed_rows::Stale,
+ }
+ 
+ impl Swapchain for NativeSwapchain {
+@@ -492,6 +499,11 @@ impl Swapchain for NativeSwapchain {
+         }
+ 
+         let identity = self.device.texture_identity_factory.next();
++        let height = self.config.extent.height;
++        *self.device.draw_rows.lock() = self
++            .stale
++            .begin(index as usize, height)
++            .map(|rows| (identity, rows));
+ 
+         let texture = crate::vulkan::SurfaceTexture {
+             index,
+@@ -576,6 +588,7 @@ impl Swapchain for NativeSwapchain {
+             vk_info
+         };
+ 
++        self.stale.presented(texture.index as usize);
+         let changed = changed_rows::take(self.config.extent);
+         let changed = [vk::PresentRegionKHR::default().rectangles(&changed)];
+         let mut regions = vk::PresentRegionsKHR::default().regions(&changed);
+@@ -594,6 +607,7 @@ impl Swapchain for NativeSwapchain {
+         let suboptimal = {
+             profiling::scope!("vkQueuePresentKHR");
+             unsafe { self.functor.queue_present(queue.raw, &vk_info) }.map_err(|error| {
++                self.stale.lost();
+                 match error {
+                     vk::Result::ERROR_OUT_OF_DATE_KHR => crate::SurfaceError::Outdated,
+                     vk::Result::ERROR_SURFACE_LOST_KHR => crate::SurfaceError::Lost,

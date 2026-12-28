@@ -1,10 +1,16 @@
 #!/bin/bash
 # Looks for old pixels that stay on the screen because Vein said that nothing changed there. After
 # each step it takes a picture, makes the compositor redraw everything, and takes another. Both
-# must be the same. Run it like tabs.sh, with a seed as an optional second argument. Needs Python.
+# must be the same. Vein draws only the changed rows too, so its own picture can also have old pixels.
+# That is why a second Vein does the same steps in a display of its own and draws every frame whole,
+# with VEIN_DRAW_ALL=1. Its pictures must be the same as well.
+# Run it like tabs.sh, with a seed as an optional second argument. Needs Python.
 set -u
 root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}"); seed=${2:-1}
-out=$root/build/ui-test/changed-$seed; rm -rf "$out"; mkdir -p "$out"
+out=$root/build/ui-test/changed-$seed${VEIN_DRAW_ALL:+-whole}; rm -rf "$out"; mkdir -p "$out"
+if [ -z "${VEIN_DRAW_ALL:-}" ]; then
+  VEIN_DRAW_ALL=1 "$root/tools/compositor.sh" "$0" "$vein" "$seed" > "$root/build/ui-test/changed-$seed.whole" 2>&1 & second=$!
+fi
 work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); cd "$work" || exit 2
 printf '#!/bin/bash\nPS1="$ " exec bash --norc --noprofile -i\n' > "$work/shell"; chmod +x "$work/shell"
 python3 "$root/tools/ui-test/images.py" "$work" || exit 2
@@ -19,18 +25,22 @@ same() {
   bad=$((bad + 1)); [ $bad -le 5 ] && cp "$work/seen.ppm" "$out/$steps-seen.ppm" && cp "$work/full.ppm" "$out/$steps-full.ppm"
   return 1
 }
-clean() { is "no old pixels: $1" "$(same && echo yes)" yes; }
+clean() { is "no old pixels: $1" "$(same && echo yes)" yes; note "$1"; }
+# The picture of this step, for the comparison with the Vein that draws every frame whole.
+note() { echo "$(md5sum < "$work/full.ppm") $1" >> "$out/pictures"; [ -z "${VEIN_DRAW_ALL:-}" ] || cp "$work/full.ppm" "$out/last.ppm"; }
+# A cursor that blinks would make the pictures of the two differ. It blinks at the end.
+save 'cursor_blink = false\n'
 WAYLAND_DEBUG=1 SHELL=$work/shell "$vein" 2> "$out/calls" & app=$!; sleep 1.2
 
 redraw; clean "at the start"
 key l; clean "typing"; key s; key Return; clean "a command"
 mkfifo "$work/pipe"; d type "python3 $root/tools/ui-test/noise.py $work/pipe $seed"; d key Return
 exec 7> "$work/pipe"; sleep 0.5
-for i in $(seq "${STEPS:-120}"); do echo >&7; sleep 0.05; same; done
+for i in $(seq "${STEPS:-120}"); do echo >&7; sleep 0.05; same; note "random step $i"; done
 is "no old pixels in $steps steps" $bad 0
 exec 7>&-; sleep 0.3
 
-run "clear; ls --color=always -la / /usr"; clean "a list"
+run "clear; ls --color=always -la /usr /usr/share"; clean "a list"
 drag 100 100 400 300; clean "a selection"; press 600 500; clean "a selection that is gone"
 d scroll -5; sleep 0.2; clean "scrolling back"; key x; clean "typing again"; key ctrl+u
 run "clear; cat raw"; clean "a picture"; run "echo below"; clean "text below a picture"
@@ -40,10 +50,10 @@ key ctrl+shift+Left; clean "another focus"; drag 450 300 300 300; clean "a moved
 key ctrl+shift+t; clean "a new tab"; run "echo two"; clean "a command in it"
 key ctrl+Tab; clean "the first tab"; key ctrl+shift+w; clean "a closed split"
 key ctrl+plus; clean "larger letters"; key ctrl+0; clean "normal letters"
-save 'theme = "nord"\n'; clean "a theme"; key l; clean "typing after it"
-save 'theme = "solarized-light"\nfont_size = 17\n'; clean "a light theme and another size"; key l; clean "typing after that"
-save 'nonsense = 1\n'; clean "a message"; sleep 0.5; key l; clean "typing under a message"
-save ''; clean "no message"
+save 'theme = "nord"\ncursor_blink = false\n'; clean "a theme"; key l; clean "typing after it"
+save 'theme = "solarized-light"\nfont_size = 17\ncursor_blink = false\n'; clean "a light theme and another size"; key l; clean "typing after that"
+save 'cursor_blink = false\nnonsense = 1\n'; clean "a message"; sleep 0.5; key l; clean "typing under a message"
+save 'cursor_blink = false\n'; clean "no message"
 swaymsg -q "[title=.*] resize set 700 500"; sleep 0.3; clean "a smaller window"; key l; clean "typing in it"
 swaymsg -q "output HEADLESS-1 scale 2"; sleep 0.5; clean "a screen at 200%"; key l; clean "typing at 200%"; key Return; clean "a command at 200%"
 # Large letters need more room than the glyph texture starts with. The first ones must still be there
@@ -53,13 +63,20 @@ python3 -c 'for n, first in enumerate([65, 97, 48, 192, 224, 913, 1040]): open(f
 run "clear; cat letters0"; clean "large letters"; mv "$work/full.ppm" "$work/first.ppm"
 for i in 1 2 3 4 5 6 0; do run "clear; cat letters$i"; done; clean "the same letters later"
 is "large letters stay the same" "$(cmp -s "$work/first.ppm" "$work/full.ppm" && echo yes)" yes
-save ''
+save 'cursor_blink = false\n'
 swaymsg -q "output HEADLESS-1 scale 1.5"; sleep 0.5; clean "a screen at 150%"; key l; clean "typing at 150%"; key Return; clean "a command at 150%"
 swaymsg -q "output HEADLESS-1 scale 1"; sleep 0.5; clean "a screen at 100%"; key l; clean "typing at 100%"
+save ''; key l; clean "a cursor that blinks"; sleep 0.6; clean "a cursor that blinked"
 
 kill $app; wait $app 2>/dev/null
 total=$(grep -c 'wl_surface.*attach(wl_buffer' "$out/calls"); whole=$(grep -cE 'wl_surface.*damage(_buffer)?\(0, 0, 2147483647, 2147483647\)' "$out/calls")
 echo "      $whole of $total frames redrew the whole window"
 is "most frames redraw only some rows" "$([ "$total" -gt 0 ] && [ $((whole * 2)) -lt "$total" ] && echo yes)" yes
 exec {DRIVE[1]}>&-
+if [ -n "${second:-}" ]; then
+  wait $second; other=$out-whole/pictures
+  # Moving pictures and the cursor are not at the same point in both.
+  is "the same pictures as when every frame is drawn whole" "$(diff <(grep -v -e moving -e blink "$out/pictures") <(grep -v -e moving -e blink "$other") | grep '^[<>]' | cut -d' ' -f4- | sort -u | head -5)" ""
+  is "all steps were compared" "$(wc -l < "$out/pictures")" "$(wc -l < "$other")"
+fi
 exit $failed

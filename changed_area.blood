@@ -1,4 +1,5 @@
-/// Which rows of the window changed since the last frame, so that the compositor redraws only those.
+/// Which rows of the window changed since the last frame, so that Vein and the compositor draw only
+/// those.
 ///
 /// `ui` hands the graphics card lists of rectangles, triangles, lines, pictures and text. The window
 /// is cut into strips, and each strip gets a hash of everything in those lists that touches it. A

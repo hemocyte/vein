@@ -1,5 +1,5 @@
-// Passes the rows that changed to our wgpu-native, which hands them to the graphics driver with the
-// frame. See tools/wgpu-native.patch.
+// Passes the rows that changed to our wgpu-native, which draws only those and hands them to the
+// graphics driver with the frame. See tools/wgpu-native.patch and tools/wgpu-partial-draw.patch.
 #include <stddef.h>
 #include <stdint.h>
 #if defined(__linux__)

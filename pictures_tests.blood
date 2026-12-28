@@ -1,0 +1,29 @@
+namespace vein
+
+priv fn reply(text: str) -> ui.terminal.PaneAction { .SendBytes(std.bytes.Bytes.from_vec(std.bytes.of_str(text))) }
+
+test "programs that ask are told about Sixel" {
+    let actions = announce_sixel([reply("\x1b[?62;22c"), .Bell, reply("\x1b[1;1R\x1b[?62;22c"), reply("\x1b[0n")])
+    let sent: Vec<str> = []
+    for a in actions {
+        if a is .SendBytes(bytes) { sent.push(bytes.to_str() ?? "") }
+    }
+    assert sent == ["\x1b[?62;4;22c", "\x1b[1;1R\x1b[?62;4;22c", "\x1b[0n"]
+    assert actions.len() == 4
+}
+
+test "a pane never counts for more than its part" {
+    let half = Loaded { share: 2 }
+    assert half.with(3, 100) == Loaded { share: 2, count: 3, bytes: 100 }
+    assert half.with(3, 100).with(500, 1 << 40).count == 112
+    assert half.with(1, 1 << 40).bytes == ui.terminal.KM_MAX_RESIDENT_BYTES
+}
+
+test "too many pictures or too many bytes don't fit" {
+    let full = Loaded { share: 1 }.with(1000, 1)
+    let heavy = Loaded { share: 1 }.with(1, 1 << 40)
+    assert fits([full, Loaded { share: 1, count: 32, bytes: 1 }])
+    assert !fits([full, Loaded { share: 1, count: 33, bytes: 1 }])
+    assert fits([heavy, heavy])
+    assert !fits([heavy, heavy, Loaded { share: 1, count: 1, bytes: 1 }])
+}

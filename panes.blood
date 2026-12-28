@@ -15,6 +15,7 @@ struct Pane {
     title: str
     w: f32
     h: f32
+    loaded: Loaded = Loaded {}
 }
 
 struct App {
@@ -234,6 +235,7 @@ priv fn start_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64
     // `draw` fills in the background.
     state.bg_alpha = 0.0
     state.color_emoji_icons = app.color_emoji
+    state.term.sink.kitty.max_bytes = PICTURE_BYTES
     set_up(mut state, app)
     shells.push(move shell)
     // A size of 0 makes the next layout pass the real one on.

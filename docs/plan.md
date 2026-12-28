@@ -137,8 +137,21 @@ Typing delay full screen, medians of 100 key presses: 5.72 ms before, 5.71 ms af
 
 Not tried yet: a Mac, and a real browser on the Ubuntu desktop. Under Wayland the browser may open the page without coming to the front, because Vein does not pass on the permission for that.
 
+## Pictures
+
+`vt` reads the pictures and `ui` decodes and draws them. `pictures.blood` shares the room between panes. Decisions:
+
+- `ui` holds 256 pictures per window and lets every pane take 224 of them. After two panes had shown many, a third or a new tab showed none. Vein divides the room between the panes on screen.
+- Hidden tabs keep their pictures loaded until the room is needed. Dropping them right away made coming back take 26 ms for a full HD picture and 130 ms for 12 megapixels, against 4 ms now.
+- `ui` keeps 64 MB of pictures per pane, and one photo of 12 megapixels takes 48. Vein raises that to 256 MB. Kitty allows 320.
+- `ui` draws Sixel but doesn't say so to programs that ask. Vein adds it to the answer.
+- Vein sets `TERM_PROGRAM` and removes the variables of other terminals, such as `VTE_VERSION`. Otherwise programs believe they run in the terminal that Vein was started from.
+- iTerm2's format is left out: `vt` doesn't read it, and `chafa` and most other programs can use Kitty or Sixel.
+
+Typing delay full screen, medians of 100 key presses: 5.73 ms before, 5.72 ms after, 6.54 ms next to a full HD picture. Start time and memory without pictures did not change. Tried with `chafa`, `img2sixel` and pictures made by the test. Not tried: a Mac.
+
 ## Next
 
 1. Decide how to report the changed area: a changed wgpu-native, or a renderer of our own that uses Vulkan directly.
 2. Run it on the Ubuntu desktop and the Mac. GNOME draws no title bar for `ui` windows under Wayland, so check whether the window can be moved and closed.
-3. Then images and ligatures.
+3. Then ligatures.

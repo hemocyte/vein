@@ -99,7 +99,7 @@ priv fn read_shell(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64,
                 any = true
                 let actions: Vec<ui.terminal.PaneAction> = []
                 app.panes[i].state.feed_local_deferred(rx.view_of(), now, limits, mut actions)
-                run_actions(mut app, mut shells, win, i, move actions, now)
+                run_actions(mut app, mut shells, win, i, announce_sixel(move actions), now)
             }
             .Pending => return any,
             .Eof => { shells[i].alive = false }
@@ -483,10 +483,11 @@ fn run(command: [str], login_shell: str) -> u8
         let local = handled && !sent
         if !st.first_frame && !local && now < frame_at(st.last_present_ns, frame_gap(app), st.echo_by_ns, echoed) { continue }
         st.echo_by_ns = .None
+        share_pictures(mut app, mut win)
         for i in 0..app.panes.len() {
             if !app.shows(app.panes[i].id) { continue }
             tick_pane(mut app, mut shells, win, i, now)
-            if app.panes[i].state.has_pending_media_sync() { app.panes[i].state.sync_gpu_media(mut win) }
+            load_pictures(mut app, mut win, i)
         }
         if needs_frame(app) || st.first_frame || win.has_pending_submit() {
             app.redraw = false

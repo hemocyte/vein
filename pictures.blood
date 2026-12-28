@@ -1,0 +1,104 @@
+/// Shares the room for pictures between the panes. `ui` decodes and draws them, one pane at a time,
+/// and doesn't know about the others.
+namespace vein
+
+/// How much a pane keeps of its pictures, counted unpacked. The oldest go first. `ui` keeps 64 MB, and a
+/// photo of 12 megapixels takes 48.
+const PICTURE_BYTES: u64 = 256 * 1024 * 1024
+/// What the graphics card holds for the whole window. `ui` allows 256 pictures, and nothing limits the
+/// bytes.
+priv const LOADED_MAX: u64 = 256
+priv const LOADED_MAX_BYTES: u64 = 256 * 1024 * 1024
+
+/// What `ui` answers to a program that asks which features the terminal has, and the same with Sixel.
+priv const PLAIN_ANSWER: str = "\x1b[?62;22c"
+priv const SIXEL_ANSWER: str = "\x1b[?62;4;22c"
+
+/// What a pane has on the graphics card. It counts what was loaded and not what `ui` let go of, so it can
+/// be too high but never too low.
+@derive(Copy, Eq, Show)
+struct Loaded {
+    /// Between how many panes the room was divided when this pane got its part.
+    share: u64 = 0
+    count: u64 = 0
+    bytes: u64 = 0
+}
+
+fn Loaded.with(l: Loaded, count: u64, bytes: u64) -> Loaded {
+    let most = (ui.terminal.KM_MAX_KITTY_SLOTS + ui.terminal.KM_MAX_GLYPH_SLOTS) / std.num.max(1, l.share)
+    Loaded { share: l.share, count: std.num.min(most, l.count + count), bytes: std.num.min(ui.terminal.KM_MAX_RESIDENT_BYTES, l.bytes + bytes) }
+}
+
+fn fits(all: [Loaded]) -> bool {
+    let count: u64 = 0
+    let bytes: u64 = 0
+    for l in all {
+        count += l.count
+        bytes += l.bytes
+    }
+    count <= LOADED_MAX && bytes <= LOADED_MAX_BYTES
+}
+
+priv fn unload(mut p: Pane, mut win: ui.Window) needs { ui.WindowHost } {
+    p.state.release_gpu_media(mut win)
+    p.loaded = Loaded { share: p.loaded.share }
+}
+
+/// Divides the room between the panes on screen, so that the first one can't take all of it. A pane that
+/// gets another part loads its pictures again.
+fn share_pictures(mut app: App, mut win: ui.Window) needs { ui.WindowHost } {
+    let shown = app.layout.places.len()
+    for i in 0..app.panes.len() {
+        if !app.shows(app.panes[i].id) || app.panes[i].loaded.share == shown { continue }
+        unload(mut app.panes[i], mut win)
+        app.panes[i].loaded.share = shown
+        app.panes[i].state.media_cache = ui.terminal.MediaCache.with_budget(
+            std.num.max(1, ui.terminal.KM_MAX_KITTY_SLOTS / shown),
+            std.num.max(1, ui.terminal.KM_MAX_GLYPH_SLOTS / shown),
+            ui.terminal.KM_MAX_RESIDENT_BYTES,
+            ui.terminal.KM_MAX_PENDING_BYTES,
+        )
+    }
+}
+
+/// Loads the pictures that pane `i` shows. Hidden panes keep theirs, so that switching tabs is fast, until
+/// the room is needed.
+fn load_pictures(mut app: App, mut win: ui.Window, i: u64) needs { ui.WindowHost } {
+    if !app.panes[i].state.has_pending_media_sync() { return }
+    let ops: Vec<ui.terminal.MediaGpuOp> = []
+    app.panes[i].state.plan_media_sync(mut ops)
+    if ops.is_empty() { return }
+    let count: u64 = 0
+    let bytes: u64 = 0
+    for op in ops {
+        if op is .Upload { rgba, .. } {
+            count += 1
+            bytes += rgba.len()
+        }
+    }
+    app.panes[i].loaded = app.panes[i].loaded.with(count, bytes)
+    let all: Vec<Loaded> = []
+    for p in app.panes { all.push(p.loaded) }
+    if !fits(all.view_of()) {
+        for n in 0..app.panes.len() {
+            if !app.shows(app.panes[n].id) && app.panes[n].loaded.count > 0 { unload(mut app.panes[n], mut win) }
+        }
+    }
+    let results: Vec<ui.terminal.MediaUploadResult> = []
+    ui.terminal.execute_media_ops(move ops, mut win, mut results)
+    app.panes[i].state.commit_media_sync(results.view_of())
+    app.panes[i].state.dirty = true
+}
+
+/// `ui` draws Sixel pictures but leaves them out when a program asks what the terminal can do.
+fn announce_sixel(move actions: Vec<ui.terminal.PaneAction>) -> Vec<ui.terminal.PaneAction> {
+    for i in 0..actions.len() {
+        if actions[i] is .SendBytes(reply) {
+            let text = reply.to_str() ?? ""
+            if text.contains(PLAIN_ANSWER) {
+                actions[i] = .SendBytes(std.bytes.Bytes.from_vec(std.bytes.of_str(text.replace(PLAIN_ANSWER, SIXEL_ANSWER))))
+            }
+        }
+    }
+    move actions
+}

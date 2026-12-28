@@ -51,6 +51,12 @@ In a program that uses the mouse, such as tmux or vim, open a link with Ctrl+Shi
 
 Vein passes a link to `xdg-open`, or `gio` when that is missing, and to `open` on a Mac. A link never runs a program: on Ubuntu a file that can run opens its folder instead, and on a Mac files only open in the text editor or show in the Finder. A place in a file opens the file, but not at that line. When a link can't be opened, a message at the bottom says why for five seconds.
 
+## Pictures
+
+Programs can show pictures with the Kitty protocol or with Sixel, for example `chafa photo.jpg`. Moving pictures work with Kitty. iTerm2's own format does not work, so `imgcat` shows nothing.
+
+Each pane keeps up to 256 MB of pictures, counted unpacked, and drops the oldest first. One pane can show at most 176 different pictures at once, and panes side by side share that number.
+
 ## Settings
 
 Vein reads `~/.config/vein/config.toml`, on a Mac too, or `$XDG_CONFIG_HOME/vein/config.toml` when that is set. The file is optional and Vein never writes to it. [docs/config.toml](docs/config.toml) lists every setting with its default.
@@ -85,7 +91,7 @@ VEIN_SIZE=800x600 tools/bench/bench.sh latency 1
 
 Run `tools/bench/get-sway.sh` once first. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. The benchmark only works on Linux, so there is nothing to measure the Mac with yet. `VEIN_TRACE=1` makes Vein print when its window, fonts and first frame were ready.
 
-`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, and `links.sh` clicks on links with a fake opener. Each takes under a minute:
+`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, and `images.sh` shows pictures. Each takes under a minute:
 
 ```sh
 tools/ui-test/build.sh
@@ -94,4 +100,5 @@ VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/closing.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/config.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/themes.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/links.sh
+VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/images.sh
 ```

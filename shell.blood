@@ -3,6 +3,13 @@ namespace vein
 
 priv const PATH_CAP: u64 = 4096
 
+/// Set by other terminals. Programs that find one think they run in that terminal, which happens when
+/// Vein is started from it, and then draw pictures its way.
+priv const OTHER_TERMINALS: [str; 11] = [
+    "ALACRITTY_WINDOW_ID", "GHOSTTY_RESOURCES_DIR", "ITERM_SESSION_ID", "KITTY_PID", "KITTY_WINDOW_ID", "KONSOLE_VERSION",
+    "LC_TERMINAL", "LC_TERMINAL_VERSION", "VTE_VERSION", "WEZTERM_EXECUTABLE", "WEZTERM_PANE",
+]
+
 extern service FolderSys {
     priv fn folder(fd: i32, mut out: [u8]) -> i32 = "vein_folder"
 }
@@ -19,7 +26,7 @@ fn Shell.start(win: ui.Window, program: str, args: [str], folder: str, size: vt.
     needs { ui.WindowHost, pty.PtySys, std.os.Libc }
 {
     let spawned: Option<ui.terminal.LocalSession> = try {
-        .Some(ui.terminal.LocalSession.spawn(program, args, folder, size)?)
+        .Some(ui.terminal.LocalSession.spawn_with_env(program, args, folder, size, [("TERM_PROGRAM", "vein"), ("TERM_PROGRAM_VERSION", VERSION)], .None, OTHER_TERMINALS.to_vec())?)
     } catch {
         std.sys.IoError { .. } => .None,
     }

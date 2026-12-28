@@ -1,13 +1,13 @@
 `ui` first writes all 4 MB of its glyph texture, of which only the top rows have glyphs. A new texture
-is zero anyway, so this leaves out the empty rows at the bottom of the first write. See
-src/empty_rows.rs.
+is zero anyway, so this leaves out the empty rows at the bottom of the first write. It also gives back
+the memory of those rows in the copy that `ui` keeps. See src/empty_rows.rs.
 
 diff --git a/src/empty_rows.rs b/src/empty_rows.rs
 new file mode 100644
-index 0000000..dae807d
+index 0000000..16f5612
 --- /dev/null
 +++ b/src/empty_rows.rs
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,51 @@
 +//! Added for Vein.
 +
 +use std::sync::atomic::Ordering;
@@ -21,12 +21,43 @@ index 0000000..dae807d
 +    let was_empty = texture.is_empty.swap(false, Ordering::Relaxed);
 +    let row = size.width as usize;
 +    let whole = layout.offset == 0 && layout.bytes_per_row == Some(size.width) && data.len() == row * size.height as usize;
-+    if !was_empty || row == 0 || !whole || size.depth_or_array_layers != 1 || texture.data.format != native::WGPUTextureFormat_R8Unorm {
++    if row == 0 || !whole || size.depth_or_array_layers != 1 || texture.data.format != native::WGPUTextureFormat_R8Unorm {
 +        return false;
 +    }
-+    let used = data.chunks_exact(row).rposition(|row| row.iter().fold(0, |all, byte| all | byte) != 0);
-+    size.height = used.map_or(0, |last| last as u32 + 1);
++    let is_all = size.width == texture.data.size.width && size.height == texture.data.size.height;
++    if !was_empty && !is_all {
++        return false;
++    }
++    let used = data.chunks_exact(row).rposition(|row| row.iter().fold(0, |all, byte| all | byte) != 0).map_or(0, |last| last + 1);
++    if is_all {
++        give_back(&data[used * row..]);
++    }
++    if was_empty {
++        size.height = used as u32;
++    }
 +    size.height == 0
++}
++
++/// `ui` keeps the same 4 MB in its own memory. It clears all of it before it writes the whole texture,
++/// so the empty rows take memory too. The system takes that back here. The rows still read as zero, and
++/// get memory again when a glyph comes. This only works for memory from `calloc`, which `ui` uses.
++fn give_back(zeros: &[u8]) {
++    #[cfg(target_os = "linux")]
++    {
++        extern "C" {
++            fn madvise(start: *mut std::ffi::c_void, len: usize, advice: std::ffi::c_int) -> std::ffi::c_int;
++        }
++        const MADV_DONTNEED: std::ffi::c_int = 4;
++        // The largest page that Linux has. It would round a smaller part up to whole pages.
++        const PAGE: usize = 64 << 10;
++        let start = (zeros.as_ptr() as usize).next_multiple_of(PAGE);
++        let end = (zeros.as_ptr() as usize + zeros.len()) / PAGE * PAGE;
++        if start < end {
++            unsafe { madvise(start as *mut _, end - start, MADV_DONTNEED) };
++        }
++    }
++    #[cfg(not(target_os = "linux"))]
++    let _ = zeros;
 +}
 diff --git a/src/lib.rs b/src/lib.rs
 index 30af0d4..f9012c3 100644

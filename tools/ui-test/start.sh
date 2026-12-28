@@ -20,8 +20,10 @@ is "a driver is loaded" "$([ "$(loaded 'vulkan_(intel|radeon|nouveau)')" -gt 0 ]
 is "OpenGL is not" "$(loaded 'libE?GL')" 0
 is "the graphics library is inside Vein" "$(grep -c libwgpu /proc/$app/maps)" 0
 is "nor drivers for other computers" "$(loaded 'vulkan_(asahi|freedreno|lvp|gfxstream|virtio)')" 0
+old=$(cat /sys/bus/pci/devices/*/uevent | awk '/^PCI_CLASS=/ { card = /=3....$/ } card && /^PCI_ID=8086:(01|04|0A|0C|0D|0F|16|22)/' | wc -l)
+is "Intel's older driver only for an older card" "$(loaded 'vulkan_intel_hasvk')" "$((old > 0))"
 is "the window opened" "$([ -s "$work/env" ] && echo yes)" yes
-is "programs in Vein don't get Vein's choice" "$(grep -c VK_ "$work/env")" 0
+is "programs in Vein don't get Vein's choice" "$(grep -cE 'VK_|NODEVICE_SELECT' "$work/env")" 0
 is "nothing on standard error" "$(cat "$out/errors")" ""
 stop
 start VK_LOADER_DRIVERS_SELECT='*lvp*'

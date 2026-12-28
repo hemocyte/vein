@@ -314,6 +314,8 @@ fn close_pane(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, pane: u6
         .Some(shell) => shell.stop(),
         .None => {}
     }
+    // The pane's text was in many small pieces. The heap keeps those for later, unless it is asked.
+    let _ = std.mem.trim_heap()
     relayout(mut app, mut shells, win, true, now_ns)
 }
 

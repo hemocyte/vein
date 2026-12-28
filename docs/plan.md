@@ -159,7 +159,7 @@ Typing delay full screen, medians of 100 key presses: 5.73 ms before, 5.72 ms af
 
 ## Changed rows
 
-Vein tells the Wayland compositor which rows of the window changed, so that it redraws only those.
+Vein tells the desktop which rows of the window changed, so that it redraws only those.
 
 | Medians | Before | After | Alacritty |
 |---|---|---|---|
@@ -169,13 +169,13 @@ Vein tells the Wayland compositor which rows of the window changed, so that it r
 - `changed_area.blood` cuts the window into strips of 8 points. Each strip gets a hash of everything that `ui` is about to draw in it. Strips with another hash than in the last frame are the changed rows, in at most four bands. Smaller areas than whole rows gained nothing.
 - The difference to Alacritty is smaller than the noise. In a later run of 100 key presses Vein took 4.08 ms and Alacritty 3.41 ms.
 - A strip that is left out by mistake keeps old pixels on the screen. Anything uncertain therefore redraws the whole window: another size, scale, theme or font, shadows, moving text, or a frame that never reached the screen. Pictures always count as changed.
-- wgpu-native has no way to pass the rows on. The Vulkan driver marks the whole window by calling `wl_proxy_marshal_flags` in libwayland-client. `changed_area.c` defines that function in Vein's own program, replaces that one mark and passes everything else on. This depends on how Mesa's driver works. If a driver does it differently, or on X11 and a Mac, the whole window is marked, as before, and Vein stops comparing after the second frame.
+- Vulkan has an official way to pass the rows on, `VK_KHR_incremental_present`, but wgpu-native doesn't use it. `tools/wgpu-native.patch` adds it, with one new function, `veinSetChangedRows`. The first version instead replaced a function of libwayland-client inside Vein's own program. Typing is as fast either way.
+- When the driver doesn't have it, as on a Mac, or when Vein is built with the official wgpu-native, the whole window is marked and Vein stops comparing after the second frame.
+- Under X11 the rows arrive too, tried with Xwayland in the test display. Typing took 5.7 ms there against 5.9 ms before and 7.0 ms for Alacritty, 100 key presses each. So the gain there is small.
 - `changed.sh` looks for old pixels after random output and after many kinds of change, also at 150% and 200%. It fails on a copy of Vein that forgets one strip.
 - The comparison takes 0.07 to 0.2 ms for a full screen of about 2,000 words that each have their own colour.
 
-Not tried: GNOME's compositor, an AMD or Nvidia card, X11, a Mac, an input method. The Mac still redraws the whole window.
-
-The clean way is to pass the changed area through wgpu-native. Then `changed_area.c` can go.
+Not tried: GNOME's compositor, an AMD or Nvidia card, a real X11 desktop, a Mac, an input method. The Mac still redraws the whole window.
 
 ## Start time
 
@@ -190,14 +190,15 @@ The same program varies by 20 ms between runs, so only the order within one run 
 
 **Only the drivers that fit.** The Vulkan loader loaded all nine drivers that Ubuntu installs. `fast_start.c` picks the ones for the graphics cards on the PCI bus, and sets the loader's own variable for that while the window opens. With a card from another maker than Intel, AMD or Nvidia, or no card, Vein loads all drivers as before. When the chosen ones can't open a window, it tries again with all of them. The variables of the Vulkan loader, such as `VK_DRIVER_FILES`, still count. The font settings are read on a second thread meanwhile, which saves up to 5 ms.
 
-**Our own wgpu-native.** `tools/build-wgpu.sh` builds version 29.0.1.1 with two differences:
+**Our own wgpu-native.** `tools/build-wgpu.sh` builds version 29.0.1.1 with three differences:
 
 - One changed line, `MemoryHints::MemoryUsage`. The official library reserves 192 MB of graphics memory at start, and Linux clears all of it during the first frame. It has no setting for this. Ours reserves 12 MB and takes more when needed.
+- It passes the changed rows to the driver, see "Changed rows". That is about 100 lines in `wgpu-hal`, the part of wgpu that talks to the driver.
 - Only Vulkan and WGSL. The official library also loads OpenGL, which `ui` never uses.
 
 The library is part of the `vein` program, which grew from 4 to 8 MB. Nobody has to install it. The two header files still go to `/usr/local/include`, because Blood 0.0.25 doesn't let `ui` read headers from Vein's folder.
 
-A new Blood version can need another wgpu-native. Then change the version, the commit and the header checksums in `tools/build-wgpu.sh` and `tools/install-wgpu-headers.sh`. wgpu-native and the Rust packages in it have MIT, Apache and similar licences, and their texts have to come along when Vein is given to others.
+A new Blood version can need another wgpu-native. Then make the patch fit it, and change the versions, the commit and the checksums in `tools/build-wgpu.sh` and `tools/install-wgpu-headers.sh`. wgpu-native and the Rust packages in it have MIT, Apache and similar licences, and their texts have to come along when Vein is given to others.
 
 `start.sh` checks which drivers and libraries get loaded, and the fallback. Not tried: AMD, Nvidia, a computer with two cards, ARM. Nothing changes on a Mac, where `ui` uses Metal.
 
@@ -206,4 +207,3 @@ What is left of the start: about 12 ms for the shaders and pipelines of `ui`, an
 ## Next
 
 1. Run Vein on the Ubuntu desktop and the Mac. GNOME draws no title bar for `ui` windows under Wayland, so check whether the window can be moved and closed, and whether typing leaves old pixels behind.
-2. Pass the changed rows through our wgpu-native, in place of `changed_area.c`. That would also work under X11.

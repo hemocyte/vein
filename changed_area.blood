@@ -7,13 +7,13 @@
 namespace vein
 
 extern service AreaSys {
-    /// A top and a height in points for each band of rows that the next present changes.
+    /// A top and a height in pixels for each band of rows that the next present changes.
     priv fn changed_rows(rows: [i32]) = "vein_changed_rows"
     priv fn changed_rows_done() -> i32 = "vein_changed_rows_done"
 }
 
 priv const STRIP: f32 = 8.0
-/// `changed_area.c` takes no more than this many.
+/// More bands than this gain nothing.
 const MAX_BANDS: u64 = 4
 /// Edges are smoothed over the pixels next to them.
 priv const SOFT_EDGE: f32 = 1.0
@@ -41,7 +41,7 @@ struct ChangedArea {
     next: Vec<u64> = []
     next_look: Option<Look> = .None
     frames: u64 = 0
-    /// Set when the rows don't reach a compositor, as on a Mac or X11. Comparing is then wasted time.
+    /// Set when the rows don't reach a compositor, as on a Mac. Comparing is then wasted time.
     unused: bool = false
 }
 
@@ -67,6 +67,18 @@ fn ChangedArea.presented(mut c: ChangedArea, on_screen: bool) {
     c.shown = move c.next
     c.next = move before
     c.look = if on_screen { c.next_look } else { .None }
+}
+
+/// Turns points into the pixels of the window, rounded outwards.
+fn to_pixels(rows: [i32], scale: f32) -> Vec<i32> {
+    let out: Vec<i32> = []
+    for i in 0..rows.len / 2 {
+        let top = std.f32.floor(rows[2 * i].to_f32() * scale).to_i32()
+        let bottom = std.f32.ceil((rows[2 * i] + rows[2 * i + 1]).to_f32() * scale).to_i32()
+        out.push(top)
+        out.push(bottom - top)
+    }
+    out
 }
 
 /// Neighbouring changed strips form one band. The closest bands are joined until few are left.

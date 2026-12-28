@@ -68,7 +68,7 @@ priv fn present(mut scene: ui.Scene<u8>, mut win: ui.Window, mut changed: Change
     let look = Look { width, height, scale: window_scale(win), light: win.core.theme is ui.tokens.Theme.Light, fonts: win.fontset_rev }
     // `ui` keeps the text in one of these two places.
     let text = if win.core.fb.text.len() > 0 { win.core.fb.text.view_of() } else { scene.slab.v.decl.bytes.view_of() }
-    let rows = changed.compare(look, win.core.fb, text)
+    let rows = to_pixels(changed.compare(look, win.core.fb, text).view_of(), look.scale)
     // `ui` moves letters by less than a pixel while something is in motion.
     let moving = scene.wants_frame()
     if moving { rows.clear() }

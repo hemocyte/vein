@@ -1,10 +1,12 @@
 #!/bin/bash
 # Builds Vein's own version of wgpu-native, the graphics library that `ui` uses on Linux, into
-# build/wgpu. Needs git, Clang and Rust from rustup.rs. Takes about two minutes. tools/build.sh runs
-# it when needed.
+# build/wgpu. Needs git, curl, Clang and Rust from rustup.rs. Takes about two minutes, and
+# tools/build.sh runs it when needed.
 #
-# It differs from the official build in three ways:
-# - It reserves 12 MB of graphics memory at start instead of 192 (wgpu-native.patch).
+# It differs from the official build in four ways. wgpu-native.patch has the first two:
+# - `veinSetChangedRows` tells the graphics driver which rows changed, so that the desktop redraws
+#   only those.
+# - It reserves 12 MB of graphics memory at start instead of 192.
 # - It has only Vulkan and WGSL, the two things `ui` uses. OpenGL, SPIR-V and GLSL are left out.
 # - It is a static library, so it ends up inside Vein and there is no extra file to install.
 set -euo pipefail
@@ -12,6 +14,9 @@ VERSION=v29.0.1.1
 # The commit of that version. Git checks that the source it gets matches this.
 COMMIT=6aed50955d934ac36049ba8d002034841633ae02
 cd "$(dirname "$0")/.."
+# wgpu-hal is the part of wgpu that talks to the driver. Cargo.lock of that version has this checksum.
+HAL=wgpu-hal-29.0.3
+HAL_SHA256=31f8e1a9e7a8512f276f7c62e018c7fa8d60954303fed2e5750114332049193f
 patch=$PWD/tools/wgpu-native.patch; out=$PWD/build/wgpu; src=$out/src
 command -v cargo > /dev/null || { echo "Rust is missing. Get it from https://rustup.rs" >&2; exit 1; }
 
@@ -21,6 +26,11 @@ git -C "$src" init -q
 git -C "$src" fetch -q --depth 1 https://github.com/gfx-rs/wgpu-native "$COMMIT"
 git -C "$src" checkout -q -f "$COMMIT"
 git -C "$src" submodule -q update --init --depth 1 ffi/webgpu-headers
+curl -sfL -m 60 -o "$out/hal.crate" "https://static.crates.io/crates/wgpu-hal/$HAL.crate"
+echo "$HAL_SHA256  $out/hal.crate" | sha256sum -c --quiet -
+rm -rf "$src/wgpu-hal" "$src/$HAL"
+tar -xzf "$out/hal.crate" -C "$src"
+mv "$src/$HAL" "$src/wgpu-hal"
 git -C "$src" apply "$patch"
 # `ui` is compiled with the installed headers, and they have to fit the library.
 for h in ffi/webgpu-headers/webgpu.h ffi/wgpu.h; do

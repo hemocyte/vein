@@ -1,0 +1,42 @@
+wgpu takes blocks of 8 MB from the graphics card and puts its buffers and textures in them. Vein has
+about ten, so most of a block stays empty. This gives each its own memory. What the processor writes
+still comes from a block, because that comes and goes with every frame.
+
+Only use this together with `no-slab` in fast_start.c. Without that, Mesa takes blocks of 2 MB for them,
+and Vein has more graphics memory than without this patch: 76 MB instead of 61.
+
+diff --git a/wgpu-hal/src/vulkan/device.rs b/wgpu-hal/src/vulkan/device.rs
+index c72a986..430d1e4 100644
+--- a/wgpu-hal/src/vulkan/device.rs
++++ b/wgpu-hal/src/vulkan/device.rs
+@@ -918,6 +918,12 @@ impl crate::Device for super::Device {
+                 .max(self.shared.private_caps.scratch_buffer_alignment as u64);
+         }
+ 
++        // Added for Vein: only what the processor writes shares a block, because those come and go.
++        let allocation_scheme = if needs_host_access {
++            gpu_allocator::vulkan::AllocationScheme::GpuAllocatorManaged
++        } else {
++            gpu_allocator::vulkan::AllocationScheme::DedicatedBuffer(raw)
++        };
+         let allocation = self
+             .mem_allocator
+             .lock()
+@@ -929,7 +935,7 @@ impl crate::Device for super::Device {
+                 },
+                 location,
+                 linear: true, // Buffers are always linear
+-                allocation_scheme: gpu_allocator::vulkan::AllocationScheme::GpuAllocatorManaged,
++                allocation_scheme,
+             })
+             .inspect_err(|_| {
+                 unsafe { self.shared.raw.destroy_buffer(raw, None) };
+@@ -1075,7 +1081,7 @@ impl crate::Device for super::Device {
+                 },
+                 location: gpu_allocator::MemoryLocation::GpuOnly,
+                 linear: false,
+-                allocation_scheme: gpu_allocator::vulkan::AllocationScheme::GpuAllocatorManaged,
++                allocation_scheme: gpu_allocator::vulkan::AllocationScheme::DedicatedImage(image.raw),
+             })
+             .inspect_err(|_| {
+                 unsafe { self.shared.raw.destroy_image(image.raw, None) };

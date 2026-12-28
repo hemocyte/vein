@@ -8,7 +8,7 @@
 # names, and each can be left out. To change one, commit the source with the others, and diff.
 # - `veinSetChangedRows` tells the graphics driver which rows changed, so that the desktop redraws
 #   only those.
-# - It reserves 12 MB of graphics memory at start instead of 192.
+# - It reserves little graphics memory at start instead of 192 MB.
 # - It has only Vulkan and WGSL, the two things `ui` uses. OpenGL, SPIR-V and GLSL are left out.
 # - It is a static library, so it ends up inside Vein and there is no extra file to install.
 set -euo pipefail
@@ -16,9 +16,10 @@ VERSION=v29.0.1.1
 # The commit of that version. Git checks that the source it gets matches this.
 COMMIT=6aed50955d934ac36049ba8d002034841633ae02
 cd "$(dirname "$0")/.."
-# wgpu-hal is the part of wgpu that talks to the driver. Cargo.lock of that version has this checksum.
-HAL=wgpu-hal-29.0.3
-HAL_SHA256=31f8e1a9e7a8512f276f7c62e018c7fa8d60954303fed2e5750114332049193f
+# The parts of wgpu that patches change: wgpu-hal talks to the driver, and gpu-allocator hands out
+# graphics memory. Cargo.lock of that version has these checksums.
+CRATES="wgpu-hal 29.0.3 31f8e1a9e7a8512f276f7c62e018c7fa8d60954303fed2e5750114332049193f
+gpu-allocator 0.28.0 51255ea7cfaadb6c5f1528d43e92a82acb2b96c43365989a28b2d44ee38f8795"
 out=$PWD/build/wgpu; src=$out/src
 command -v cargo > /dev/null || { echo "Rust is missing. Get it from https://rustup.rs" >&2; exit 1; }
 
@@ -30,11 +31,13 @@ git -C "$src" checkout -q -f "$COMMIT"
 # Files that a patch added the last time.
 git -C "$src" clean -qfd src
 git -C "$src" submodule -q update --init --depth 1 ffi/webgpu-headers
-curl -sfL -m 60 -o "$out/hal.crate" "https://static.crates.io/crates/wgpu-hal/$HAL.crate"
-echo "$HAL_SHA256  $out/hal.crate" | sha256sum -c --quiet -
-rm -rf "$src/wgpu-hal" "$src/$HAL"
-tar -xzf "$out/hal.crate" -C "$src"
-mv "$src/$HAL" "$src/wgpu-hal"
+while read -r name version sum; do
+  curl -sfL -m 60 -o "$out/$name.crate" "https://static.crates.io/crates/$name/$name-$version.crate"
+  echo "$sum  $out/$name.crate" | sha256sum -c --quiet -
+  rm -rf "${src:?}/$name" "$src/$name-$version"
+  tar -xzf "$out/$name.crate" -C "$src"
+  mv "$src/$name-$version" "$src/$name"
+done <<< "$CRATES"
 for patch in tools/wgpu-*.patch; do git -C "$src" apply "$PWD/$patch"; done
 # `ui` is compiled with the installed headers, and they have to fit the library.
 for h in ffi/webgpu-headers/webgpu.h ffi/wgpu.h; do

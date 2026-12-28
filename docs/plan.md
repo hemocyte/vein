@@ -122,8 +122,23 @@ With a settings file, start time and typing delay are the same as before: 141 ag
 - The tab bar and messages always keep enough contrast, also when the user's colours don't.
 - Themes don't follow the system's dark mode. `ui` does not report it on Linux.
 
+## Links
+
+`ui` finds the links and reports a click on one. `links.blood` decides what to open, `open.c` starts the opener. Decisions:
+
+- Only `http`, `https`, `mailto` and `file` addresses open. The address goes to the opener as one argument and never through a shell.
+- The text can come from another computer, so a link never runs a program. A `file` address that names another computer is refused, because the same path here is a different file.
+- `ui` opens links in programs with the mouse only on Super+click, which moves the window on Ubuntu. Vein turns Ctrl+Shift+click into that.
+- Vein doesn't wait for the opener. It looks once per loop pass whether it has ended, and shows a message when it failed within ten seconds. The opened program keeps running when Vein closes.
+- The hand pointer shows only while a click would open the link.
+- Jumping to a line needs a setting for the editor, because `xdg-open` and `open` can't pass one on. Not built.
+
+Typing delay full screen, medians of 100 key presses: 5.72 ms before, 5.71 ms after.
+
+Not tried yet: a Mac, and a real browser on the Ubuntu desktop. Under Wayland the browser may open the page without coming to the front, because Vein does not pass on the permission for that.
+
 ## Next
 
 1. Decide how to report the changed area: a changed wgpu-native, or a renderer of our own that uses Vulkan directly.
 2. Run it on the Ubuntu desktop and the Mac. GNOME draws no title bar for `ui` windows under Wayland, so check whether the window can be moved and closed.
-3. Then links, images and ligatures.
+3. Then images and ligatures.

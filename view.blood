@@ -35,12 +35,16 @@ priv fn draw_tabs(app: App, mut v: ui.View<u8>) {
     }
 }
 
-priv fn draw_notice(app: App, mut v: ui.View<u8>) {
+/// A line of text at the bottom of the window.
+priv fn draw_bar(app: App, text: str, mut v: ui.View<u8>) {
     let y = app.height - TAB_BAR_H
     let cell_w = app.cell.cell_w * TAB_FONT_PT / app.config.font_size
     let cells = std.f32.max(0.0, (app.width - TAB_PAD * 2.0) / cell_w).to_u64()
-    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(0.0, y, app.width, TAB_BAR_H), fill: ui.Color.srgb(240, 82, 95, 0.22) })
-    let _ = v.paint_text(ui.tokens.fit(app.notice, cells, .Right), ui.PaintText {
+    let at = ui.Rect.new(0.0, y, app.width, TAB_BAR_H)
+    // A message about a link covers the last line of the panes.
+    let _ = v.paint_rect(ui.PaintRect { at, fill: ui.terminal.srgb_to_ui(app.theme.bg, 1.0) })
+    let _ = v.paint_rect(ui.PaintRect { at, fill: ui.Color.srgb(240, 82, 95, 0.22) })
+    let _ = v.paint_text(ui.tokens.fit(text, cells, .Right), ui.PaintText {
         at: ui.Rect.new(TAB_PAD, y + (TAB_BAR_H - TAB_FONT_PT * 1.4) / 2.0, app.width - TAB_PAD, TAB_FONT_PT * 1.4),
         color: ink(app, 1.0),
         font: ui.Font.sized(TAB_FONT_PT, app.faces.regular),
@@ -61,7 +65,7 @@ fn draw(app: App, mut v: ui.View<u8>) {
         }
         v.stack("bars", ui.Box.fill()) { mut v =>
             if app.tabs.len() > 1 { draw_tabs(app, mut v) }
-            if !app.notice.is_empty() { draw_notice(app, mut v) }
+            if !app.notice.is_empty() { draw_bar(app, app.notice, mut v) }
             for d in app.layout.dividers {
                 let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(d.area.x, d.area.y, d.area.w, d.area.h), fill: ink(app, 0.18) })
             }
@@ -80,6 +84,9 @@ fn draw(app: App, mut v: ui.View<u8>) {
                     }
                 }
             }
+        }
+        if !app.message.is_empty() {
+            v.stack("message", ui.Box.fill()) { mut v => draw_bar(app, app.message, mut v) }
         }
     }
 }

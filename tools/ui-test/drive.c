@@ -1,6 +1,7 @@
 // One lasting virtual keyboard and mouse, driven by lines on standard input:
 //   type TEXT    press the keys of TEXT        key ctrl+shift+d    press a chord
 //   hold ctrl+shift+w    press a chord and keep it down for a second, so that it repeats
+//   press-mods ctrl+shift | release-mods ctrl+shift    hold them while clicking, not while typing
 //   move X Y     move the pointer              down | up           left mouse button
 //   scroll N     N wheel steps, down is > 0    sleep MS            wait
 // Prints "ok" after each line, so a script can wait for it.
@@ -51,6 +52,13 @@ static uint32_t mod_bit(const char *name) {
 }
 
 // Presses the key that gives `sym`, with Shift when the layout needs it.
+// The Shift and Ctrl keys themselves, as a real keyboard sends them.
+static void hold_mods(uint32_t mods, int down) {
+    static const struct { const char *name; uint32_t code; } keys[] = { { "ctrl", 29 }, { "shift", 42 }, { "alt", 56 }, { "super", 125 } };
+    for (int i = 0; i < 4; i++) if (mods & mod_bit(keys[i].name)) zwp_virtual_keyboard_v1_key(kb, now(), keys[i].code, down);
+    zwp_virtual_keyboard_v1_modifiers(kb, down ? mods : 0, 0, 0, 0);
+}
+
 static void press(xkb_keysym_t sym, uint32_t mods, useconds_t held_us) {
     uint32_t shift = mod_bit("shift");
     for (int level = 0; level < 2; level++) {
@@ -58,16 +66,12 @@ static void press(xkb_keysym_t sym, uint32_t mods, useconds_t held_us) {
             const xkb_keysym_t *syms;
             if (xkb_keymap_key_get_syms_by_level(keymap, k, 0, level, &syms) != 1 || syms[0] != sym) continue;
             if (level) mods |= shift;
-            // The Shift and Ctrl keys themselves, as a real keyboard sends them.
-            static const struct { const char *name; uint32_t code; } keys[] = { { "ctrl", 29 }, { "shift", 42 }, { "alt", 56 }, { "super", 125 } };
-            for (int i = 0; i < 4; i++) if (mods & mod_bit(keys[i].name)) zwp_virtual_keyboard_v1_key(kb, now(), keys[i].code, 1);
-            zwp_virtual_keyboard_v1_modifiers(kb, mods, 0, 0, 0);
+            hold_mods(mods, 1);
             zwp_virtual_keyboard_v1_key(kb, now(), k - 8, 1);
             wl_display_roundtrip(dpy);
             usleep(held_us);
             zwp_virtual_keyboard_v1_key(kb, now(), k - 8, 0);
-            for (int i = 0; i < 4; i++) if (mods & mod_bit(keys[i].name)) zwp_virtual_keyboard_v1_key(kb, now(), keys[i].code, 0);
-            zwp_virtual_keyboard_v1_modifiers(kb, 0, 0, 0, 0);
+            hold_mods(mods, 0);
             wl_display_roundtrip(dpy);
             usleep(KEY_GAP_US);
             return;
@@ -75,6 +79,12 @@ static void press(xkb_keysym_t sym, uint32_t mods, useconds_t held_us) {
     }
     fprintf(stderr, "drive: no key for symbol %u\n", sym);
     exit(1);
+}
+
+static uint32_t mods_of(char *text) {
+    uint32_t mods = 0;
+    for (char *save, *part = strtok_r(text, "+", &save); part; part = strtok_r(NULL, "+", &save)) mods |= mod_bit(part);
+    return mods;
 }
 
 static void chord(char *text, useconds_t held_us) {
@@ -116,6 +126,8 @@ int main(void) {
             chord(rest, KEY_GAP_US);
         } else if (!strcmp(line, "hold")) {
             chord(rest, 1000000);
+        } else if (!strcmp(line, "press-mods") || !strcmp(line, "release-mods")) {
+            hold_mods(mods_of(rest), line[0] == 'p');
         } else if (!strcmp(line, "move") && sscanf(rest, "%u %u", &x, &y) == 2) {
             zwlr_virtual_pointer_v1_motion_absolute(ptr, now(), x, y, WIDTH, HEIGHT);
             zwlr_virtual_pointer_v1_frame(ptr);

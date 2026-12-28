@@ -1,0 +1,86 @@
+namespace vein
+
+priv fn at(path: str) -> ui.terminal.LinkTarget { .File { path: path.clone(), line: .Some(3), col: .None } }
+priv fn plain(what: str) -> Opening { .Open { how: .Plain, what: what.clone() } }
+
+test "web and mail addresses open as they are" {
+    provide { std.sys.MemFs, OpenSys } {
+        for address in ["https://example.com/?a=1&b=$(x);'y'", "HTTP://example.com", "mailto:me@example.com"] {
+            assert opening_for(.Url(address.clone()), "/home/me", "/work", .Other) == plain(address)
+            assert opening_for(.Url(address.clone()), "/home/me", "/work", .MacOs) == plain(address)
+        }
+    }
+}
+
+test "other kinds of address do not open" {
+    provide { std.sys.MemFs, OpenSys } {
+        for address in ["javascript:alert(1)", "ssh://host", "-https://example.com", "https://a\nb", "file:/etc", "/etc/passwd", ""] {
+            assert opening_for(.Url(address.clone()), "/home/me", "/work", .Other) is .Refuse(_)
+        }
+    }
+}
+
+test "a file address opens only for this computer" {
+    provide { std.sys.MemFs, OpenSys } {
+        try {
+            std.sys.Fs.make_dir_all("/work")?
+            std.sys.write_text("/work/a b.txt", "x")?
+            for address in ["file:///work/a%20b.txt", "file://localhost/work/a%20b.txt", "FILE:///work/a%20b.txt#L3"] {
+                assert opening_for(.Url(address.clone()), "", "", .Other) == plain("/work/a b.txt")
+            }
+            assert opening_for(.Url("file:///work/a%20b.txt"), "", "", .MacOs) == Opening.Open { how: .Reveal, what: "/work/a b.txt" }
+            assert opening_for(.Url("file://no.such.host/work/a%20b.txt"), "", "", .Other) == Opening.Refuse("this file is on another computer: no.such.host")
+        } catch {
+            std.sys.IoError { .. } => assert false,
+        }
+    }
+}
+
+test "a file is found from the pane's folder or the home folder" {
+    provide { std.sys.MemFs, OpenSys } {
+        try {
+            std.sys.Fs.make_dir_all("/work/src")?
+            std.sys.write_text("/work/src/a.rs", "x")?
+            assert opening_for(at("src/a.rs"), "/home/me", "/work", .Other) == plain("/work/src/a.rs")
+            assert opening_for(at("~/src/a.rs"), "/work", "/", .Other) == plain("/work/src/a.rs")
+            assert opening_for(at("src/a.rs"), "/home/me", "/work", .MacOs) == Opening.Open { how: .Text, what: "/work/src/a.rs" }
+            assert opening_for(at("/work/src"), "", "", .MacOs) == Opening.Open { how: .Reveal, what: "/work/src" }
+            assert opening_for(at("src/b.rs"), "/home/me", "/work", .Other) == Opening.Refuse("cannot find src/b.rs")
+            assert opening_for(at("src/a.rs"), "/home/me", "", .Other) == Opening.Refuse("cannot find src/a.rs")
+        } catch {
+            std.sys.IoError { .. } => assert false,
+        }
+    }
+}
+
+test "a starter file opens its folder" {
+    provide { std.sys.MemFs, OpenSys } {
+        try {
+            std.sys.Fs.make_dir_all("/work")?
+            std.sys.write_text("/work/x.Desktop", "x")?
+            std.sys.Fs.symlink("/work/x.Desktop", "/work/notes.txt")?
+            assert opening_for(at("/work/x.Desktop"), "", "", .Other) == plain("/work")
+            assert opening_for(at("/work/notes.txt"), "", "", .Other) == plain("/work")
+        } catch {
+            std.sys.IoError { .. } => assert false,
+        }
+    }
+}
+
+test "Ctrl opens links, and Ctrl+Shift where the program uses the mouse" {
+    let ctrl = ui.terminal.mods_from_host_for(1, .Other)
+    let both = ui.terminal.mods_from_host_for(3, .Other)
+    assert opens_links(ctrl, false) && !opens_links(ctrl, true)
+    assert opens_links(both, false) && opens_links(both, true)
+    assert !opens_links(ui.terminal.mods_from_host_for(2, .Other), false)
+}
+
+test "only a left Ctrl+Shift+click on Linux counts as Super+click" {
+    let down = ui.engine.HostEvent { kind: ui.engine.EV_DOWN, mods: 0, a: 0, b: 0, t_ns: 0 }
+    assert as_link_click(down, 3, .Other).mods == 8
+    assert as_link_click(ui.engine.HostEvent { mods: 3, ..down }, 0, .Other).mods == 11
+    assert as_link_click(down, 1, .Other).mods == 0
+    assert as_link_click(down, 3, .MacOs).mods == 0
+    assert as_link_click(ui.engine.HostEvent { kind: ui.engine.EV_UP, ..down }, 3, .Other).mods == 0
+    assert as_link_click(ui.engine.HostEvent { mods: 1 << 16, ..down }, 3, .Other).mods == 1 << 16
+}

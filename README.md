@@ -37,10 +37,19 @@ blood build --release vein.main -o build/vein
 | Next tab, previous tab | Ctrl+Tab, Ctrl+Shift+Tab | the same |
 | Go to tab 1 to 9 | Alt+1 to Alt+9 | Cmd+1 to Cmd+9 |
 | Close the window | Ctrl+Shift+Q | Cmd+Q |
+| Open a link | Ctrl+click | Cmd+click |
 
 Closing a pane or the window ends its programs without asking. A click focuses a pane or a tab, and dragging the line between two panes resizes them. New tabs and splits start in the folder of the pane you were in. The tab bar shows from the second tab on.
 
 A shortcut with nothing to do goes to the program: Alt+3 with two tabs, or Ctrl+Shift+Left in the leftmost pane.
+
+## Links
+
+A link gets an underline when the pointer is over it, and its address shows in the bottom left corner. Vein finds web addresses, file addresses, links that a program marks itself, and places in a file such as `src/main.rs:12:3`. An address may run over several lines.
+
+In a program that uses the mouse, such as tmux or vim, open a link with Ctrl+Shift+click on Ubuntu. On a Mac Cmd+click works there too.
+
+Vein passes a link to `xdg-open`, or `gio` when that is missing, and to `open` on a Mac. A link never runs a program: on Ubuntu a file that can run opens its folder instead, and on a Mac files only open in the text editor or show in the Finder. A place in a file opens the file, but not at that line. When a link can't be opened, a message at the bottom says why for five seconds.
 
 ## Settings
 
@@ -76,7 +85,7 @@ VEIN_SIZE=800x600 tools/bench/bench.sh latency 1
 
 Run `tools/bench/get-sway.sh` once first. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. The benchmark only works on Linux, so there is nothing to measure the Mac with yet. `VEIN_TRACE=1` makes Vein print when its window, fonts and first frame were ready.
 
-`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen. Each takes under a minute:
+`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, and `links.sh` clicks on links with a fake opener. Each takes under a minute:
 
 ```sh
 tools/ui-test/build.sh
@@ -84,4 +93,5 @@ VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/tabs.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/closing.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/config.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/themes.sh
+VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/links.sh
 ```

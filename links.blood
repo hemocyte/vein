@@ -1,0 +1,134 @@
+/// Decides what a click on a link opens, and hands that to the system's opener.
+///
+/// The text comes from any program, also one on another computer, so a link never runs a program.
+namespace vein
+
+/// How long a message about a link stays.
+const MESSAGE_NS: u64 = 5_000_000_000
+/// An opener that fails later than this was the opened program itself, closing.
+priv const FAILED_WITHIN_NS: u64 = 10_000_000_000
+
+extern service OpenSys {
+    priv fn open(how: i32, text: [u8]) -> i32 = "vein_open"
+    priv fn opened(pid: i32) -> i32 = "vein_opened"
+    priv fn is_this_host(name: [u8]) -> i32 = "vein_is_this_host"
+}
+
+/// A link that was clicked, and the pane it is in.
+struct Clicked {
+    pane: u64
+    target: ui.terminal.LinkTarget
+}
+
+/// The values are the ones `open.c` takes.
+@derive(Copy, Eq, Show)
+enum How { Plain, Text, Reveal }
+
+@derive(Eq, Show)
+enum Opening {
+    Open { how: How, what: str },
+    Refuse(str),
+}
+
+/// An opener that was started and has not ended yet.
+struct Opener {
+    pid: i32
+    what: str
+    since_ns: u64
+}
+
+/// The `host` of `file://host/path`.
+priv fn host_of(address: str) -> str {
+    let rest = address[7..address.len()]
+    let end = std.text.find_byte_in(rest, 0, rest.len(), '/')
+    rest[0..end].clone()
+}
+
+/// Puts the home folder in place of `~`, and the folder of the pane before a relative path.
+fn full_path(path: str, home: str, folder: str) -> str {
+    if path.starts_with("/") { return path.clone() }
+    if path.starts_with("~/") { return if home.is_empty() { "" } else { "${home}${path[1..path.len()]}" } }
+    if folder.is_empty() { "" } else { "${folder}/${path}" }
+}
+
+priv fn parent_of(path: str) -> str {
+    let end = path.len()
+    while end > 1 && path.byte(end - 1) != '/' { end -= 1 }
+    if end > 1 { path[0..end - 1].clone() } else { "/" }
+}
+
+/// A Mac runs programs and scripts that are opened, so there a file only ever goes to the text
+/// editor or the Finder. On Linux the folder opens instead of a file that can run.
+priv fn open_file(path: str, shown: str, in_editor: bool, platform: ui.terminal.HostPlatform) -> Opening needs { std.sys.Fs } {
+    if path.is_empty() { return .Refuse("cannot find ${shown}") }
+    try {
+        let real = std.sys.Fs.resolve(path)?
+        let st = std.sys.Fs.stat(real)?
+        if st.kind != .File && st.kind != .Dir { return .Refuse("${shown} is not a file") }
+        if platform is .MacOs {
+            return .Open { how: if in_editor && st.kind == .File { .Text } else { .Reveal }, what: real }
+        }
+        let runs = st.kind == .File && ((st.mode & 0o111) != 0 || std.text.ascii_lower_str(real).ends_with(".desktop"))
+        .Open { how: .Plain, what: if runs { parent_of(real) } else { real } }
+    } catch {
+        std.sys.IoError { .. } => .Refuse("cannot find ${shown}"),
+    }
+}
+
+/// `folder` is the folder of the pane's program.
+fn opening_for(target: ui.terminal.LinkTarget, home: str, folder: str, platform: ui.terminal.HostPlatform) -> Opening
+    needs { std.sys.Fs, OpenSys }
+{
+    match target {
+        .File { path, .. } => open_file(full_path(path, home, folder), path, true, platform),
+        .Url(address) => {
+            if !ui.terminal.is_safe_uri_scheme(address) { return .Refuse("Vein does not open this kind of link") }
+            let lower = std.text.ascii_lower_str(address)
+            if !lower.starts_with("file:") { return .Open { how: .Plain, what: address.clone() } }
+            if !lower.starts_with("file://") { return .Refuse("cannot find ${address}") }
+            let host = host_of(address)
+            let here = host.is_empty() || std.text.eq_ignore_ascii_case(host, "localhost") || OpenSys.is_this_host(std.bytes.of_str(host).view_of()) != 0
+            if !here { return .Refuse("this file is on another computer: ${host}") }
+            // What follows a # is a place in the file. A # in the name itself is written as %23.
+            let end = std.text.find_byte_in(address, 0, address.len(), '#')
+            let path = ui.terminal.strip_file_uri_cwd(address[0..end].clone())
+            open_file(path, if path.is_empty() { address } else { path }, false, platform)
+        }
+    }
+}
+
+/// Opens a clicked link. Returns what went wrong, or "".
+fn open_link(mut openers: Vec<Opener>, target: ui.terminal.LinkTarget, home: str, folder: str, platform: ui.terminal.HostPlatform, now_ns: u64) -> str
+    needs { std.sys.Fs, OpenSys }
+{
+    match opening_for(target, home, folder, platform) {
+        .Refuse(why) => why,
+        .Open { how, what } => {
+            let how_number: i32 = match how { .Plain => 0, .Text => 1, .Reveal => 2 }
+            let pid = OpenSys.open(how_number, std.bytes.of_str(what).view_of())
+            if pid <= 0 { return "cannot open links: this system has no xdg-open or gio" }
+            openers.push(Opener { pid, what, since_ns: now_ns })
+            ""
+        }
+    }
+}
+
+/// Forgets the openers that have ended. Returns what went wrong, or "".
+fn check_openers(mut openers: Vec<Opener>, now_ns: u64) -> str needs { OpenSys } {
+    let wrong = ""
+    let i = openers.len()
+    while i > 0 {
+        i -= 1
+        let code = OpenSys.opened(openers[i].pid)
+        if code < 0 { continue }
+        if code != 0 && elapsed(openers[i].since_ns, now_ns) < FAILED_WITHIN_NS { wrong = "could not open ${openers[i].what}" }
+        let _ = take_at(mut openers, i)
+    }
+    wrong
+}
+
+/// Whether a click opens a link, with these modifier keys. Programs that use the mouse keep
+/// Ctrl+click for themselves, so there it takes Shift too on Linux.
+fn opens_links(mods: vt.KeyMods, program_has_mouse: bool) -> bool {
+    mods.super_key || (mods.ctrl && (!program_has_mouse || mods.shift))
+}

@@ -20,8 +20,8 @@ Package {
         Grant { via: ["ui.terminal", "http", "tls.io"], caps: [.Fs, .Net] }
     ]
     ffi: Ffi {
-        symbols: ["vein_folder"]
-        linux: Link { c_sources: ["folder.c"], c_flags: ["-std=c11", "-Wall", "-Wextra"] }
-        macos: Link { c_sources: ["folder.c"], c_flags: ["-std=c11", "-Wall", "-Wextra"] }
+        symbols: ["vein_folder", "vein_open", "vein_opened", "vein_is_this_host"]
+        linux: Link { c_sources: ["folder.c", "open.c"], c_flags: ["-std=c11", "-Wall", "-Wextra"] }
+        macos: Link { c_sources: ["folder.c", "open.c"], c_flags: ["-std=c11", "-Wall", "-Wextra"] }
     }
 }

@@ -37,6 +37,11 @@ struct App {
     layout: Layout = Layout {}
     window_focused: bool = true
     window_title: str = "Vein"
+    /// The link that was just clicked.
+    clicked: Option<Clicked> = .None
+    /// What went wrong with a link, or "". It covers the bottom line until `message_until_ns`.
+    message: str = ""
+    message_until_ns: u64 = 0
     /// The pane that the pointer is over.
     hovered: Option<u64> = .None
     /// Set when something outside the panes changed, such as the tab bar.
@@ -44,7 +49,7 @@ struct App {
     priv next_id: u64 = 1
 }
 
-priv fn take_at<T: ?Discard>(mut from: Vec<T>, i: u64) -> Option<T> {
+fn take_at<T: ?Discard>(mut from: Vec<T>, i: u64) -> Option<T> {
     try {
         .Some(from.remove(i)?)
     } catch {
@@ -105,7 +110,8 @@ fn run_actions(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, mov
                     app.redraw = true
                 }
             }
-            .Bell | .OpenLink(_) | .CwdChanged(_) | .OscExt(_) | .TmuxControl(_) => {}
+            .OpenLink(target) => { app.clicked = .Some(Clicked { pane: app.panes[i].id, target }) }
+            .Bell | .CwdChanged(_) | .OscExt(_) | .TmuxControl(_) => {}
         }
     }
 }

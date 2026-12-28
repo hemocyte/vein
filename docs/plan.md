@@ -24,8 +24,8 @@ Medians on an Intel i5-9500T with UHD 630 graphics, Ubuntu 26.04, a 1920x1080 di
 |---|---|---|---|
 | Typing delay, full screen, ms | 5.8, now 4.5 | 4.7 | 3.3 |
 | Typing delay, 800x600, ms | 4.2 | 3.4 | 3.3 |
-| Start, ms | 147 | 84 | 20 |
-| Memory, MB | 80 | 68 | 10 |
+| Start, ms, before "Start time" below | 147 | 84 | 20 |
+| Memory, MB | 80, now 32 | 68 | 10 |
 | Memory after 60 MB of text, MB | 94 | 127 | 20 |
 | Graphics memory, MB | 253 | 28 | 0 |
 | Plain text, MB/s | 162 | 58 | 88 |
@@ -39,7 +39,7 @@ Start times vary: Vein's median was between 119 and 147 ms over three runs, and 
 What takes the time:
 
 - Vein hands over a finished frame about 1.7 ms after a key arrives. The rest of the typing delay comes after that and grows with the window. See "Cause of the typing delay".
-- About 80 of the first 110 ms go to `ui` opening the window. Loading only the Intel driver saves about 11 ms.
+- About 80 of the first 110 ms go to `ui` opening the window. Fixed in part, see "Start time".
 - wgpu-native reserves graphics memory in large blocks. `ui`'s README says that only a changed wgpu-native build avoids it.
 
 ### Cause of the typing delay
@@ -167,6 +167,7 @@ Vein tells the Wayland compositor which rows of the window changed, so that it r
 | 800x600, 100 key presses, ms | 3.75 | 2.35 | 2.11 |
 
 - `changed_area.blood` cuts the window into strips of 8 points. Each strip gets a hash of everything that `ui` is about to draw in it. Strips with another hash than in the last frame are the changed rows, in at most four bands. Smaller areas than whole rows gained nothing.
+- The difference to Alacritty is smaller than the noise. In a later run of 100 key presses Vein took 4.08 ms and Alacritty 3.41 ms.
 - A strip that is left out by mistake keeps old pixels on the screen. Anything uncertain therefore redraws the whole window: another size, scale, theme or font, shadows, moving text, or a frame that never reached the screen. Pictures always count as changed.
 - wgpu-native has no way to pass the rows on. The Vulkan driver marks the whole window by calling `wl_proxy_marshal_flags` in libwayland-client. `changed_area.c` defines that function in Vein's own program, replaces that one mark and passes everything else on. This depends on how Mesa's driver works. If a driver does it differently, or on X11 and a Mac, the whole window is marked, as before, and Vein stops comparing after the second frame.
 - `changed.sh` looks for old pixels after random output and after many kinds of change, also at 150% and 200%. It fails on a copy of Vein that forgets one strip.
@@ -176,7 +177,26 @@ Not tried: GNOME's compositor, an AMD or Nvidia card, X11, a Mac, an input metho
 
 The clean way is an option in `ui` and wgpu-native to pass the changed area. Then `changed_area.c` can go.
 
+## Start time
+
+| Medians of 35 starts | Before | After | After, with smaller memory blocks | Alacritty |
+|---|---|---|---|---|
+| Start, ms | 148 | 95 | 85 | 92 |
+| Memory, MB | 73 | 32 | 30 | 62 |
+| Graphics memory, MB | 253 | 250 | 65 | 28 |
+
+The same program varies by 20 ms between runs, so only the order within one run can be compared.
+
+- `ui` asks wgpu-native for every graphics system. That loaded OpenGL, which `ui` never uses, and all nine Vulkan drivers that Ubuntu installs. `fast_start.c` asks for Vulkan only, and picks the drivers that fit the graphics cards on the PCI bus. It defines `wgpuCreateInstance` in Vein's own program, because `ui` has no setting for it.
+- With a card from another maker than Intel, AMD or Nvidia, or no card, Vein loads all drivers as before. When the chosen drivers can't open a window, it tries again with all of them. The variables of the Vulkan loader, such as `VK_DRIVER_FILES`, still count.
+- The font settings are read on a second thread meanwhile. That saves up to 5 ms.
+- `start.sh` checks which drivers get loaded, and the fallback.
+
+Not tried: AMD, Nvidia, a computer with two cards. Nothing changes on a Mac.
+
+What is left: wgpu-native reserves 192 MB of graphics memory in two blocks, and Linux clears them during the first frame. The third column is wgpu-native 29.0.1.1 built with `MemoryHints::MemoryUsage` in `src/conv.rs` and only Vulkan and WGSL. The C interface has no setting for it. Vein would have to come with its own build of the library, which takes one changed line and about a minute to build. Typing was as fast with it, 4.02 against 4.08 ms, and `images.sh`, `changed.sh` and `start.sh` passed. Another 12 ms go to the shaders and pipelines of `ui`.
+
 ## Next
 
-1. Run it on the Ubuntu desktop and the Mac. GNOME draws no title bar for `ui` windows under Wayland, so check whether the window can be moved and closed, and whether typing leaves old pixels behind.
-2. Start time. Vein took 147 ms and Alacritty 84 ms in the table above, and most of its start is `ui` opening the window.
+1. Decide whether Vein comes with its own build of wgpu-native. Ubuntu has no package for it, so every user has to get it from somewhere anyway.
+2. Run Vein on the Ubuntu desktop and the Mac. GNOME draws no title bar for `ui` windows under Wayland, so check whether the window can be moved and closed, and whether typing leaves old pixels behind.

@@ -278,9 +278,21 @@ priv fn tick_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, 
     run_actions(mut app, mut shells, win, i, move actions, now_ns)
 }
 
+/// See `fast_start.c`, which chooses the graphics drivers.
+extern service StartSys {
+    priv fn use_every_driver() = "vein_use_every_driver"
+}
+
+priv fn open_window(width: f32, height: f32) -> ui.Window needs { ui.WindowHost } {
+    ui.Window.open(
+        width, height, "Vein", ui.tokens.Theme.Dark,
+        ui.SurfaceMode.Standard { start_hidden: true, min_w_pt: 240.0, min_h_pt: 140.0, tabbed: true },
+    )
+}
+
 /// `command` runs in the first tab, if there is one. Every other tab and split runs the shell.
 fn run(command: [str], login_shell: str) -> u8
-    needs { ui.WindowHost, pty.PtySys, std.sys.Fs, ui.terminal.KittyTransferSys, FolderSys, OpenSys, AreaSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
+    needs { ui.WindowHost, pty.PtySys, std.sys.Fs, ui.terminal.KittyTransferSys, FolderSys, OpenSys, AreaSys, StartSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
 {
     let tracing = std.sys.Env.var("VEIN_TRACE") is .Some(_)
     trace(tracing, "start")
@@ -289,12 +301,11 @@ fn run(command: [str], login_shell: str) -> u8
     let (file, found) = ConfigFile.open(path, std.sys.Clock.now())
     let (cols, rows) = (found.config.columns.to_f32(), found.config.rows.to_f32())
     let base = ui.terminal.CellMetrics.default_mono()
-    let win = ui.Window.open(
-        cols * base.cell_w + base.pad_x * 2.0,
-        rows * base.cell_h + base.pad_y * 2.0,
-        "Vein", ui.tokens.Theme.Dark,
-        ui.SurfaceMode.Standard { start_hidden: true, min_w_pt: 240.0, min_h_pt: 140.0, tabbed: true },
-    )
+    let win = open_window(cols * base.cell_w + base.pad_x * 2.0, rows * base.cell_h + base.pad_y * 2.0)
+    if !win.is_open() {
+        StartSys.use_every_driver()
+        win = open_window(cols * base.cell_w + base.pad_x * 2.0, rows * base.cell_h + base.pad_y * 2.0)
+    }
     if !win.is_open() {
         warn("could not open a window")
         return 1

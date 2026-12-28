@@ -2,6 +2,6 @@ This is a Blood package (`package.blood` and `.blood` files). Read [docs/plan.md
 
 - Run `blood guide` for syntax and `blood guide std` for signatures of the standard library.
 - Run `blood check`, `blood lint` and `blood test` after edits.
-- Run `tools/ui-test/tabs.sh` and `closing.sh` after a change to tabs, splits, shortcuts or the mouse, `config.sh` after a change to settings or fonts, `themes.sh` after a change to colours or drawing, `links.sh` after a change to links or the mouse, `images.sh` after a change to pictures, tabs or drawing, `ligatures.sh` after a change to fonts or a new Blood version, and `changed.sh` after a change to drawing or a new Blood version. The README has the commands.
+- Run `tools/ui-test/tabs.sh` and `closing.sh` after a change to tabs, splits, shortcuts or the mouse, `config.sh` after a change to settings or fonts, `themes.sh` after a change to colours or drawing, `links.sh` after a change to links or the mouse, `images.sh` after a change to pictures, tabs or drawing, `ligatures.sh` after a change to fonts or a new Blood version, `changed.sh` after a change to drawing or a new Blood version, and `start.sh` after a change to how the window opens or a new Blood version. The README has the commands.
 - Measure with `tools/bench/bench.sh` before and after a change to the window loop or to drawing.
 - `changed_area.blood` has to count everything that can change a pixel. When Vein starts to draw something new, add it to `changed.sh`.

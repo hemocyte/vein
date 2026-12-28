@@ -93,7 +93,7 @@ VEIN_SIZE=800x600 tools/bench/bench.sh latency 1
 
 Run `tools/bench/get-sway.sh` once first. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. The benchmark only works on Linux, so there is nothing to measure the Mac with yet. `VEIN_TRACE=1` makes Vein print when its window, fonts and first frame were ready.
 
-`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, `images.sh` shows pictures, `ligatures.sh` compares a font with its twin without ligatures, and `changed.sh` looks for old pixels that stay on the screen. Each takes about a minute or less:
+`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, `images.sh` shows pictures, `ligatures.sh` compares a font with its twin without ligatures, `changed.sh` looks for old pixels that stay on the screen, and `start.sh` checks which graphics drivers get loaded. Each takes about a minute or less:
 
 ```sh
 tools/ui-test/build.sh
@@ -105,4 +105,5 @@ VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/links.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/images.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/ligatures.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/changed.sh
+VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/start.sh
 ```

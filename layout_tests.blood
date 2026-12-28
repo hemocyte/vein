@@ -77,8 +77,9 @@ test "a divider can be grabbed a little beside its line and follows the pointer"
 }
 
 test "the tab bar shows from two tabs on" {
-    assert panes_area(800.0, 600.0, 1) == Area { x: 0.0, y: 0.0, w: 800.0, h: 600.0 }
-    assert panes_area(800.0, 600.0, 2) == Area { x: 0.0, y: 28.0, w: 800.0, h: 572.0 }
+    assert panes_area(800.0, 600.0, 1, false) == Area { x: 0.0, y: 0.0, w: 800.0, h: 600.0 }
+    assert panes_area(800.0, 600.0, 2, false) == Area { x: 0.0, y: 28.0, w: 800.0, h: 572.0 }
+    assert panes_area(800.0, 600.0, 2, true) == Area { x: 0.0, y: 28.0, w: 800.0, h: 544.0 }
     assert tab_at(800.0, 1, 10.0, 10.0) is .None
     assert tab_at(800.0, 2, 230.0, 10.0) == .Some(1)
     assert tab_at(800.0, 2, 500.0, 10.0) is .None

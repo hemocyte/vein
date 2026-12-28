@@ -1,29 +1,55 @@
 /// Font faces and cell size.
 namespace vein
 
-const FONT_SIZE_PT: f32 = 13.0
-
-/// Binds the first installed face of `names` to `slot`, or falls back to the regular face.
-priv fn bind_face(mut win: ui.Window, slot: u8, names: [str], weight: u8) -> u8 needs { ui.WindowHost } {
+/// Binds the first installed face of `names` to `slot`, or returns `fallback`.
+priv fn bind_face(mut win: ui.Window, slot: u8, names: [str], weight: u8, fallback: u8) -> u8 needs { ui.WindowHost } {
     for name in names {
         if win.font(slot, name, weight) { return slot }
     }
-    ui.FACE_MONO
+    fallback
 }
 
 @derive(Copy)
 struct Faces {
+    regular: u8
     bold: u8
     italic: u8
     bold_italic: u8
 }
 
-fn bind_faces(mut win: ui.Window) -> Faces needs { ui.WindowHost } {
+/// The faces of the system's own monospaced font. `ui` can't name its bold and italic, so these are
+/// the usual fonts of each system.
+priv fn system_faces(mut win: ui.Window) -> Faces needs { ui.WindowHost } {
+    let regular = ui.FACE_MONO
     Faces {
-        bold: bind_face(mut win, ui.FACE_USER, ["SF Mono", "Menlo", "DejaVu Sans Mono"], 3),
-        italic: bind_face(mut win, ui.FACE_USER + 1, ["SFMono-RegularItalic", "Menlo-Italic", "DejaVuSansMono-Oblique"], 0),
-        bold_italic: bind_face(mut win, ui.FACE_USER + 2, ["SFMono-BoldItalic", "Menlo-BoldItalic", "DejaVuSansMono-BoldOblique"], 0),
+        regular,
+        bold: bind_face(mut win, ui.FACE_USER, ["SF Mono", "Menlo", "DejaVu Sans Mono"], 3, regular),
+        italic: bind_face(mut win, ui.FACE_USER + 1, ["SFMono-RegularItalic", "Menlo-Italic", "DejaVuSansMono-Oblique"], 0, regular),
+        bold_italic: bind_face(mut win, ui.FACE_USER + 2, ["SFMono-BoldItalic", "Menlo-BoldItalic", "DejaVuSansMono-BoldOblique"], 0, regular),
     }
+}
+
+/// Binds the faces of `family`, or of the system's font for "". `.None` when it isn't installed.
+fn bind_faces(mut win: ui.Window, family: str) -> Option<Faces> needs { ui.WindowHost } {
+    if family.is_empty() { return .Some(system_faces(mut win)) }
+    let regular: u8 = ui.FACE_USER + 3
+    if !win.font(regular, family, 0) { return .None }
+    // `ui` finds italics only by the name in the font file, which is built like this in most fonts.
+    let base = family.replace(" ", "")
+    let bold = bind_face(mut win, ui.FACE_USER, [family.clone()], 3, regular)
+    .Some(Faces {
+        regular,
+        bold,
+        italic: bind_face(mut win, ui.FACE_USER + 1, ["${base}-Italic", "${base}-Oblique", "${base}-RegularItalic"], 0, regular),
+        bold_italic: bind_face(mut win, ui.FACE_USER + 2, ["${base}-BoldItalic", "${base}-BoldOblique"], 3, bold),
+    })
+}
+
+/// Whether every character is equally wide. Text in any other font would not line up.
+fn is_monospaced(win: ui.Window, face: u8) -> bool needs { ui.WindowHost } {
+    let wide = win.measure_text("MMMMMMMMMM", 16.0, face, "")
+    let narrow = win.measure_text("iiiiiiiiii", 16.0, face, "")
+    std.f32.abs(wide - narrow) < 1.0
 }
 
 fn window_scale(win: ui.Window) -> f32 needs { ui.WindowHost } {
@@ -35,13 +61,13 @@ fn window_scale(win: ui.Window) -> f32 needs { ui.WindowHost } {
     if std.f32.is_finite(total) && total > 0.0 { total } else { 1.0 }
 }
 
-fn measure_cell(win: ui.Window) -> ui.terminal.CellMetrics needs { ui.WindowHost } {
+fn measure_cell(win: ui.Window, face: u8, size_pt: f32) -> ui.terminal.CellMetrics needs { ui.WindowHost } {
     let base = ui.terminal.CellMetrics.default_mono()
-    let sample: f32 = win.measure_text("MMMMMMMMMM", FONT_SIZE_PT, ui.FACE_MONO, "")
-    let cell_w: f32 = if std.f32.is_finite(sample) && sample >= 20.0 { sample / 10.0 } else { base.cell_w }
+    let sample: f32 = win.measure_text("MMMMMMMMMM", size_pt, face, "")
+    let cell_w: f32 = if std.f32.is_finite(sample) && sample > 0.0 { sample / 10.0 } else { base.cell_w * size_pt / 13.0 }
     let scale_factor = window_scale(win)
-    if win.font_metrics(FONT_SIZE_PT, ui.FACE_MONO) is .Some(fm) {
-        if fm.valid() && fm.line_h() >= 8.0 {
+    if win.font_metrics(size_pt, face) is .Some(fm) {
+        if fm.valid() && fm.line_h() > 0.0 {
             return ui.terminal.CellMetrics {
                 cell_w,
                 cell_h: fm.line_h() * 1.12,
@@ -52,5 +78,6 @@ fn measure_cell(win: ui.Window) -> ui.terminal.CellMetrics needs { ui.WindowHost
             }
         }
     }
-    ui.terminal.CellMetrics { cell_w, scale_factor, ..base }
+    let grown = size_pt / 13.0
+    ui.terminal.CellMetrics { cell_w, cell_h: base.cell_h * grown, ascent: base.ascent * grown, descent: base.descent * grown, scale_factor, ..base }
 }

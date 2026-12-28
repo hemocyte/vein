@@ -2,7 +2,7 @@
 
 A small, fast terminal for Ubuntu and macOS, written in [Blood](https://blood-lang.org).
 
-This is a prototype: one window with tabs and splits. Settings aren't there yet. [docs/plan.md](docs/plan.md) has the decisions and the next steps.
+This is a prototype: one window with tabs, splits and a settings file. [docs/plan.md](docs/plan.md) has the decisions and the next steps.
 
 ## Build on Ubuntu
 
@@ -42,6 +42,19 @@ Closing a pane or the window ends its programs without asking. A click focuses a
 
 A shortcut with nothing to do goes to the program: Alt+3 with two tabs, or Ctrl+Shift+Left in the leftmost pane.
 
+## Settings
+
+Vein reads `~/.config/vein/config.toml`, on a Mac too, or `$XDG_CONFIG_HOME/vein/config.toml` when that is set. The file is optional and Vein never writes to it. [docs/config.toml](docs/config.toml) lists every setting with its default.
+
+```toml
+font = "JetBrains Mono"
+font_size = 14
+```
+
+A saved change shows within about a second. The font, `cursor_blink`, `copy_on_select` and `option_as_alt` change in every open pane. `shell` and `scrollback` count for new tabs and splits, `columns` and `rows` for new windows.
+
+When something in the file is wrong, a bar at the bottom of the window says what, and Vein keeps the settings it had. At start it uses the settings that are fine.
+
 ## Work on it
 
 `blood test` runs the tests. `package.blood` pins Blood 0.0.25; `blood toolchain install 0.0.25` gets it.
@@ -57,10 +70,11 @@ VEIN_SIZE=800x600 tools/bench/bench.sh latency 1
 
 Run `tools/bench/get-sway.sh` once first. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. The benchmark only works on Linux, so there is nothing to measure the Mac with yet. `VEIN_TRACE=1` makes Vein print when its window, fonts and first frame were ready.
 
-`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window. They take about 25 and 15 seconds:
+`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, and `config.sh` edits the settings file while Vein runs. Each takes under a minute:
 
 ```sh
 tools/ui-test/build.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/tabs.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/closing.sh
+VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/config.sh
 ```

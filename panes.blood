@@ -19,8 +19,11 @@ struct Pane {
 
 struct App {
     platform: ui.terminal.HostPlatform
-    /// What new tabs and splits run.
-    program: str
+    config: Config
+    /// The user's login shell. New tabs and splits run it unless the settings name another one.
+    login_shell: str
+    /// What is wrong with the settings, or "".
+    notice: str
     cell: ui.terminal.CellMetrics
     faces: Faces
     color_emoji: bool
@@ -124,7 +127,7 @@ fn relayout(mut app: App, mut shells: Vec<Shell>, win: ui.Window, settled: bool,
 {
     app.redraw = true
     app.layout = if app.active < app.tabs.len() {
-        app.tabs[app.active].layout(panes_area(app.width, app.height, app.tabs.len()))
+        app.tabs[app.active].layout(panes_area(app.width, app.height, app.tabs.len(), !app.notice.is_empty()))
     } else {
         Layout {}
     }
@@ -157,6 +160,54 @@ priv fn short_name(program: str) -> str {
     if parts.is_empty() { program.clone() } else { parts[parts.len() - 1].clone() }
 }
 
+/// Gives a pane the font and the behaviour from the settings.
+priv fn set_up(mut state: ui.terminal.PaneState, app: App) {
+    state.set_metrics(app.cell, app.config.font_size)
+    state.mono_face = app.faces.regular
+    state.bold_face = app.faces.bold
+    state.italic_face = app.faces.italic
+    state.bold_italic_face = app.faces.bold_italic
+    state.cursor_blink_enabled = app.config.cursor_blink
+    state.copy_on_select = app.config.copy_on_select
+    // Elsewhere there is no Option key, and Alt always works as Alt.
+    if app.platform is .MacOs { state.set_option_as_alt(if app.config.option_as_alt { .Both } else { .None }) }
+}
+
+/// Takes over `next`, in every pane that is open too. A font that can't be used is reported, and
+/// the one before it stays.
+fn apply_config(mut app: App, mut win: ui.Window, move next: Config, move problems: Vec<str>) needs { ui.WindowHost } {
+    if next.font != app.config.font {
+        let faces = bind_faces(mut win, next.font)
+        let wrong = match faces {
+            .Some(f) => if next.font.is_empty() || is_monospaced(win, f.regular) { "" } else { "font ${next.font} is not monospaced" },
+            .None => "font ${next.font} is not installed",
+        }
+        if wrong.is_empty() {
+            app.faces = faces ?? app.faces
+        } else {
+            problems.push(wrong)
+            next.font = app.config.font.clone()
+            app.faces = bind_faces(mut win, next.font) ?? app.faces
+        }
+    }
+    app.config = move next
+    app.notice = notice_for(problems)
+    refresh_cell(mut app, win)
+}
+
+/// Measures the font again. The next layout pass gives every pane its new number of rows and columns.
+fn refresh_cell(mut app: App, win: ui.Window) needs { ui.WindowHost } {
+    app.cell = measure_cell(win, app.faces.regular, app.config.font_size)
+    for i in 0..app.panes.len() {
+        set_up(mut app.panes[i].state, app)
+        app.panes[i].w = 0.0
+    }
+}
+
+fn App.program(app: App) -> str {
+    if app.config.shell.is_empty() { app.login_shell.clone() } else { app.config.shell.clone() }
+}
+
 /// Starts a program for a pane that the layout already has room for.
 priv fn start_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64, program: str, args: [str], folder: str) -> bool
     needs { ui.WindowHost, pty.PtySys, std.os.Libc }
@@ -164,13 +215,10 @@ priv fn start_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64
     let .Some(area) = app.layout.place_of(id) else { return false }
     let size = app.cell.grid_for(area.w, area.h)
     let .Some(shell) = Shell.start(win, program, args, folder, size) else { return false }
-    let state = ui.terminal.PaneState.new(size.rows, size.cols, .Dark)
+    let state = ui.terminal.PaneState.with_scrollback(size.rows, size.cols, .Dark, app.config.scrollback, app.platform)
     state.set_custom_theme(dark_theme(), .Dark)
-    state.set_metrics(app.cell, FONT_SIZE_PT)
-    state.bold_face = app.faces.bold
-    state.italic_face = app.faces.italic
-    state.bold_italic_face = app.faces.bold_italic
     state.color_emoji_icons = app.color_emoji
+    set_up(mut state, app)
     shells.push(move shell)
     // A size of 0 makes the next layout pass the real one on.
     app.panes.push(Pane { id, state: move state, title: short_name(program), w: 0.0, h: 0.0 })
@@ -215,7 +263,7 @@ priv fn split_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, cut: Cu
 {
     if !has_room(app, cut) { return }
     let folder = current_folder(app, shells)
-    let program = app.program.clone()
+    let program = app.program()
     let before = app.focused()
     let id = app.take_id()
     app.tabs[app.active].split(cut, id)
@@ -274,7 +322,7 @@ fn run_command(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, command
     let tabs = app.tabs.len()
     match command {
         .NewTab => {
-            let program = app.program.clone()
+            let program = app.program()
             let _ = open_tab(mut app, mut shells, win, program, [], now_ns)
         }
         .Split(cut) => split_pane(mut app, mut shells, win, cut, now_ns),

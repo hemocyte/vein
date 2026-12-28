@@ -15,7 +15,7 @@ priv fn ink(alpha: f32) -> ui.Color { ui.Color.srgb(224, 228, 235, alpha) }
 
 priv fn draw_tabs(app: App, mut v: ui.View<u8>) {
     let width = tab_width(app.width, app.tabs.len())
-    let cell_w = app.cell.cell_w * TAB_FONT_PT / FONT_SIZE_PT
+    let cell_w = app.cell.cell_w * TAB_FONT_PT / app.config.font_size
     for i in 0..app.tabs.len() {
         let active = i == app.active
         let at = ui.Rect.new(width * i.to_f32(), 0.0, width, TAB_BAR_H)
@@ -27,9 +27,21 @@ priv fn draw_tabs(app: App, mut v: ui.View<u8>) {
         let _ = v.paint_text(tab_label(title, i, width, cell_w), ui.PaintText {
             at: ui.Rect.new(at.x + TAB_PAD, (TAB_BAR_H - TAB_FONT_PT * 1.4) / 2.0, width - TAB_PAD, TAB_FONT_PT * 1.4),
             color: ink(if active { 1.0 } else { 0.55 }),
-            font: ui.Font.sized(TAB_FONT_PT, ui.FACE_MONO),
+            font: ui.Font.sized(TAB_FONT_PT, app.faces.regular),
         })
     }
+}
+
+priv fn draw_notice(app: App, mut v: ui.View<u8>) {
+    let y = app.height - TAB_BAR_H
+    let cell_w = app.cell.cell_w * TAB_FONT_PT / app.config.font_size
+    let cells = std.f32.max(0.0, (app.width - TAB_PAD * 2.0) / cell_w).to_u64()
+    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(0.0, y, app.width, TAB_BAR_H), fill: ui.Color.srgb(240, 82, 95, 0.22) })
+    let _ = v.paint_text(ui.tokens.fit(app.notice, cells, .Right), ui.PaintText {
+        at: ui.Rect.new(TAB_PAD, y + (TAB_BAR_H - TAB_FONT_PT * 1.4) / 2.0, app.width - TAB_PAD, TAB_FONT_PT * 1.4),
+        color: ink(1.0),
+        font: ui.Font.sized(TAB_FONT_PT, app.faces.regular),
+    })
 }
 
 fn draw(app: App, mut v: ui.View<u8>) {
@@ -41,6 +53,7 @@ fn draw(app: App, mut v: ui.View<u8>) {
     } })
     v.stack("vein", ui.Box.fill().with_style(ground)) { mut v =>
         if app.tabs.len() > 1 { draw_tabs(app, mut v) }
+        if !app.notice.is_empty() { draw_notice(app, mut v) }
         for d in app.layout.dividers {
             let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(d.area.x, d.area.y, d.area.w, d.area.h), fill: ink(0.18) })
         }

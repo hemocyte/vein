@@ -1,0 +1,89 @@
+namespace vein
+
+test "an empty file gives the defaults" {
+    let parsed = parse_config("")
+    assert parsed.config == Config {}
+    assert parsed.problems.is_empty()
+}
+
+test "every setting is read" {
+    let parsed = parse_config("font = \"Fira Code\"\nfont_size = 14.5\nshell = \"/bin/sh\"\ncolumns = 120\nrows = 40\nscrollback = 0\ncursor_blink = false\ncopy_on_select = true\noption_as_alt = true\n")
+    assert parsed.problems.is_empty()
+    assert parsed.config == Config {
+        font: "Fira Code", font_size: 14.5, shell: "/bin/sh", columns: 120, rows: 40, scrollback: 0,
+        cursor_blink: false, copy_on_select: true, option_as_alt: true,
+    }
+}
+
+test "a wrong value is named and the other settings still count" {
+    let parsed = parse_config("font_size = \"big\"\nrows = 40\nfnt = 1\n")
+    assert parsed.config.rows == 40
+    assert parsed.config.font_size == 13.0
+    assert parsed.problems.len() == 2
+    assert parsed.problems[0] == "font_size must be a number from 6 to 72"
+    assert parsed.problems[1] == "there is no setting called fnt"
+}
+
+test "values outside their range are refused" {
+    assert parse_config("font_size = 5").problems.len() == 1
+    assert parse_config("font_size = nan").problems.len() == 1
+    assert parse_config("columns = 19").problems.len() == 1
+    assert parse_config("scrollback = -1").problems.len() == 1
+    assert parse_config("shell = \"fish\"").problems.len() == 1
+}
+
+test "broken TOML names the line" {
+    let parsed = parse_config("rows = 40\nfont = \n")
+    assert parsed.config == Config {}
+    assert parsed.problems[0].starts_with("line 2: ")
+}
+
+test "the bar shows the first problem and counts the rest" {
+    assert notice_for([]) == ""
+    assert notice_for(["a"]) == "config.toml: a"
+    assert notice_for(["a", "b", "c"]) == "config.toml: a (and 2 more)"
+}
+
+test "the settings file is under the config folder" {
+    assert config_path("/x", "/home/me") == "/x/vein/config.toml"
+    assert config_path("", "/home/me") == "/home/me/.config/vein/config.toml"
+    assert config_path("relative", "/home/me") == "/home/me/.config/vein/config.toml"
+    assert config_path("", "") == ""
+}
+
+priv const S: u64 = 1_000_000_000
+
+test "a change counts once the file stays the same" {
+    provide { std.sys.MemFs } {
+        try {
+            let (file, first) = ConfigFile.open("/c.toml", 0)
+            assert first.config == Config {}
+            assert file.check(S) is .None
+            std.sys.write_text("/c.toml", "rows = 4")?
+            assert file.check(2 * S) is .None
+            std.sys.write_text("/c.toml", "rows = 40")?
+            assert file.check(2 * S + 100_000_000) is .None
+            let rows: u64 = match file.check(2 * S + 200_000_000) {
+                .Some(read) => read.config.rows,
+                .None => 0,
+            }
+            assert rows == 40
+            assert file.check(4 * S) is .None
+        } catch {
+            std.sys.IoError { .. } => assert false,
+        }
+    }
+}
+
+test "a missing shell is reported and not used" {
+    provide { std.sys.MemFs } {
+        try {
+            std.sys.write_text("/c.toml", "shell = \"/no/such\"")?
+            let (_, parsed) = ConfigFile.open("/c.toml", 0)
+            assert parsed.config.shell == ""
+            assert parsed.problems[0] == "shell /no/such is not a program"
+        } catch {
+            std.sys.IoError { .. } => assert false,
+        }
+    }
+}

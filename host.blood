@@ -1,8 +1,6 @@
 /// The window loop: one thread that sleeps until the window or a shell has something to say.
 namespace vein
 
-priv const COLS: u64 = 100
-priv const ROWS: u64 = 30
 priv const EVENT_CAP: u64 = 64
 priv const IME_CAP: u64 = 1024
 /// Reading stops after this long so that typing stays responsive while a program floods output.
@@ -229,16 +227,19 @@ priv fn tick_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, 
     run_actions(mut app, mut shells, win, i, move actions, now_ns)
 }
 
-/// `program` runs in the first tab, `shell` in every later tab and split.
-fn run(program: str, args: [str], shell: str) -> u8
-    needs { ui.WindowHost, pty.PtySys, ui.terminal.KittyTransferSys, FolderSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
+/// `command` runs in the first tab, if there is one. Every other tab and split runs the shell.
+fn run(command: [str], login_shell: str) -> u8
+    needs { ui.WindowHost, pty.PtySys, std.sys.Fs, ui.terminal.KittyTransferSys, FolderSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
 {
     let tracing = std.sys.Env.var("VEIN_TRACE") is .Some(_)
     trace(tracing, "start")
+    let path = config_path(std.sys.Env.var("XDG_CONFIG_HOME") ?? "", std.sys.Env.var("HOME") ?? "")
+    let (file, found) = ConfigFile.open(path, std.sys.Clock.now())
+    let (cols, rows) = (found.config.columns.to_f32(), found.config.rows.to_f32())
     let base = ui.terminal.CellMetrics.default_mono()
     let win = ui.Window.open(
-        COLS.to_f32() * base.cell_w + base.pad_x * 2.0,
-        ROWS.to_f32() * base.cell_h + base.pad_y * 2.0,
+        cols * base.cell_w + base.pad_x * 2.0,
+        rows * base.cell_h + base.pad_y * 2.0,
         "Vein", ui.tokens.Theme.Dark,
         ui.SurfaceMode.Standard { start_hidden: true, min_w_pt: 240.0, min_h_pt: 140.0, tabbed: true },
     )
@@ -248,21 +249,32 @@ fn run(program: str, args: [str], shell: str) -> u8
     }
     trace(tracing, "window")
 
-    let cell = measure_cell(win)
-    let width: f32 = std.f32.ceil(COLS.to_f32() * cell.cell_w + cell.pad_x * 2.0)
-    let height: f32 = std.f32.ceil(ROWS.to_f32() * cell.cell_h + cell.pad_y * 2.0)
-    win.set_logical_size(width.to_u32(), height.to_u32())
+    // The settings are applied below, on top of the defaults.
+    let config = Config {}
+    let faces = bind_faces(mut win, "") ?? system_faces(mut win)
     let app = App {
         platform: ui.terminal.HostPlatform.current(),
-        program: shell.clone(),
-        cell,
-        faces: bind_faces(mut win),
+        cell: measure_cell(win, faces.regular, config.font_size),
+        config: move config,
+        login_shell: login_shell.clone(),
+        notice: "",
+        faces,
         color_emoji: win.has_cap(ui.CAP_ICONS),
-        width,
-        height,
+        width: 0.0,
+        height: 0.0,
     }
+    let Parsed { config: chosen, problems } = move found
+    apply_config(mut app, mut win, move chosen, move problems)
+    let cell = app.cell
+    let width: f32 = std.f32.ceil(cols * cell.cell_w + cell.pad_x * 2.0)
+    let height: f32 = std.f32.ceil(rows * cell.cell_h + cell.pad_y * 2.0)
+    win.set_logical_size(width.to_u32(), height.to_u32())
+    app.width = width
+    app.height = height
     let shells: Vec<Shell> = []
     trace(tracing, "fonts")
+    let program = if command.len > 0 { command[0].clone() } else { app.program() }
+    let args: [str] = if command.len > 1 { command[1..command.len] } else { [] }
     if !open_tab(mut app, mut shells, win, program, args, std.sys.Clock.now()) {
         warn("could not start ${program}")
         stop_all(move shells)
@@ -290,6 +302,7 @@ fn run(program: str, args: [str], shell: str) -> u8
         } else {
             next_due(app, st.last_hidden_ns, before)
         }
+        until = std.num.min(until, file.next_check_ns)
         let sending = false
         for s in shells { if s.session.has_pending_tx() { sending = true } }
         let wake = if st.others_wait { std.num.min(until, st.echo_by_ns ?? 0) } else { until }
@@ -310,14 +323,7 @@ fn run(program: str, args: [str], shell: str) -> u8
             if ev.kind == ui.engine.EV_RESIZE {
                 app.width = ev.a.to_f32() / 16.0
                 app.height = ev.b.to_f32() / 16.0
-                let scale = window_scale(win)
-                if scale != app.cell.scale_factor {
-                    app.cell = ui.terminal.CellMetrics { scale_factor: scale, ..app.cell }
-                    for i in 0..app.panes.len() {
-                        app.panes[i].state.set_metrics(app.cell, FONT_SIZE_PT)
-                        app.panes[i].w = 0.0
-                    }
-                }
+                if window_scale(win) != app.cell.scale_factor { refresh_cell(mut app, win) }
                 if app.width > 0.0 && app.height > 0.0 {
                     scene.input_with(mut app, ui.Input.Resize { width: app.width, height: app.height }, draw, on)
                 }
@@ -334,9 +340,9 @@ fn run(program: str, args: [str], shell: str) -> u8
                 handled = true
                 continue
             }
-            if command_for(ev, app.platform) is .Some(command) {
-                if (ev.mods & ui.engine.MOD_REPEAT) != 0 && !repeats(command) { continue }
-                if run_command(mut app, mut shells, mut win, command, now) {
+            if command_for(ev, app.platform) is .Some(shortcut) {
+                if (ev.mods & ui.engine.MOD_REPEAT) != 0 && !repeats(shortcut) { continue }
+                if run_command(mut app, mut shells, mut win, shortcut, now) {
                     // The divider may be gone now, or belong to a tab that is no longer in front.
                     st.drag = .None
                     handled = true
@@ -354,6 +360,17 @@ fn run(program: str, args: [str], shell: str) -> u8
             handled = true
         }
         if sent { st.echo_by_ns = .Some(std.sys.Clock.now().saturating_add(ECHO_NS)) }
+
+        if file.check(std.sys.Clock.now()) is .Some(changed_file) {
+            let Parsed { config: next, problems } = move changed_file
+            if problems.is_empty() {
+                apply_config(mut app, mut win, move next, move problems)
+            } else {
+                // Half a file is worse than the settings from before.
+                app.notice = notice_for(problems)
+            }
+            relayout(mut app, mut shells, win, true, std.sys.Clock.now())
+        }
 
         // The focused pane is read first and longest, and the others wait while a key is being
         // answered, so that a flood in another pane can't slow typing.

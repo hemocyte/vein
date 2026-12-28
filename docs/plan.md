@@ -67,7 +67,7 @@ The test forced the smaller area from outside with a shim. wgpu-native has no ca
 Known gaps:
 
 - Emoji show as boxes on Linux. `ui` has no colour emoji there, in 0.0.25 either. The Mac side of `ui` does, and Vein turns it on.
-- Bold and italic look like normal text unless DejaVu Sans Mono is installed, because Vein asks for that font by name. With Liberation Mono put in its place in a test copy, both drew correctly.
+- Bold and italic look like normal text unless DejaVu Sans Mono is installed, because Vein asks for that font by name. Naming a font in the settings avoids it. With Liberation Mono put in its place in a test copy, both drew correctly.
 - The first key of a brand new simulated keyboard can get lost, in Vein (1 of 20) and in foot (3 of 20). With one lasting keyboard no key was lost. Check it with a real keyboard.
 
 ## Tabs and splits
@@ -92,8 +92,20 @@ The first row comes from an earlier run than the others. `ui` builds a frame and
 
 Not tried yet: a Mac, a real Ubuntu desktop, a real keyboard and mouse. On a Mac, `folder.c` has its own code to find the folder of a program.
 
+## Settings file
+
+`config.blood` knows the settings and checks them, `config_file.blood` finds and reads the file. Decisions:
+
+- Vein looks at the file's time, size and number once a second instead of using a file watcher of the system. That works through links and for editors that replace the file, and needs no code of its own for a Mac.
+- A file counts only after it stayed the same for 0.1 seconds, so a half written one is never read.
+- A file with a mistake changes nothing in a running Vein. The message is in the window, because nobody sees the error output of a program started from the desktop.
+- A shell that doesn't exist is ignored. Otherwise the window would close at once and the setting could not be fixed from Vein.
+- Shortcuts can't be changed yet.
+
+With a settings file, start time and typing delay are the same as before: 141 against 144 ms, and 5.7 ms for both.
+
 ## Next
 
 1. Decide how to report the changed area: a changed wgpu-native, or a renderer of our own that uses Vulkan directly.
 2. Run it on the Ubuntu desktop and the Mac. GNOME draws no title bar for `ui` windows under Wayland, so check whether the window can be moved and closed.
-3. Then config, themes, links, images and ligatures.
+3. Then themes, links, images and ligatures.

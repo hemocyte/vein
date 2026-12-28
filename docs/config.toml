@@ -1,0 +1,25 @@
+# Every setting of Vein with its default. Copy what you want to change to
+# ~/.config/vein/config.toml.
+
+# A font family. "" is the system's own monospaced font.
+font = ""
+# In points, from 6 to 72.
+font_size = 13
+
+# The full path of the program in new tabs and splits. "" is your login shell.
+shell = ""
+
+# Size of a new window, in characters.
+columns = 100
+rows = 30
+
+# Lines to keep above the screen, up to 1000000. New tabs and splits use it.
+scrollback = 10000
+
+cursor_blink = true
+
+# Copy text as soon as you select it.
+copy_on_select = false
+
+# Mac only: use Option as Alt. Characters that you type with Option stop working then.
+option_as_alt = false

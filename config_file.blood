@@ -1,0 +1,89 @@
+/// Finds the settings file, reads it, and notices when it changes.
+///
+/// Vein looks at the file once a second. That also works for a link to a file somewhere else and
+/// for editors that replace the file, and it is the same on every system.
+namespace vein
+
+priv const CHECK_NS: u64 = 1_000_000_000
+/// A file has to stay the same for this long, so that a half written one is never read.
+priv const STEADY_NS: u64 = 100_000_000
+priv const MAX_BYTES: u64 = 262_144
+
+/// Tells two versions of the file apart without reading them. All zero when there is no file.
+@derive(Copy, Eq)
+struct Stamp {
+    modified_ns: i64 = 0
+    len: u64 = 0
+    inode: u64 = 0
+}
+
+struct ConfigFile {
+    path: str
+    priv read: Stamp
+    priv last_seen: Stamp
+    next_check_ns: u64
+}
+
+/// `$XDG_CONFIG_HOME/vein/config.toml`, or the same under `~/.config`. "" without a home folder.
+fn config_path(xdg: str, home: str) -> str {
+    if xdg.starts_with("/") { return "${xdg}/vein/config.toml" }
+    if home.starts_with("/") { return "${home}/.config/vein/config.toml" }
+    ""
+}
+
+priv fn stamp_of(path: str) -> Stamp needs { std.sys.Fs } {
+    if path.is_empty() { return Stamp {} }
+    try {
+        let st = std.sys.Fs.stat(path)?
+        Stamp { modified_ns: st.modified.ns, len: st.len, inode: st.inode }
+    } catch {
+        std.sys.IoError { .. } => Stamp {},
+    }
+}
+
+/// Whether `path` is a file that can be started.
+priv fn is_program(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        let st = std.sys.Fs.stat(path)?
+        st.kind == .File && (st.mode & 0o111) != 0
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+priv fn read_config(path: str, stamp: Stamp) -> Parsed needs { std.sys.Fs } {
+    if stamp == (Stamp {}) { return parse_config("") }
+    let text: Option<str> = try {
+        .Some(std.sys.Fs.read_regular_bounded(path, MAX_BYTES)?.to_str()?)
+    } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => .None,
+    }
+    let .Some(found) = text else {
+        return Parsed { config: Config {}, problems: ["Vein can't read this file"] }
+    }
+    let parsed = parse_config(found)
+    // A window whose shell can't start closes at once, and then nobody can fix the setting in it.
+    if !parsed.config.shell.is_empty() && !is_program(parsed.config.shell) {
+        parsed.problems.push("shell ${parsed.config.shell} is not a program")
+        parsed.config.shell = ""
+    }
+    parsed
+}
+
+fn ConfigFile.open(path: str, now_ns: u64) -> (ConfigFile, Parsed) needs { std.sys.Fs } {
+    let stamp = stamp_of(path)
+    let parsed = read_config(path, stamp)
+    (ConfigFile { path: path.clone(), read: stamp, last_seen: stamp, next_check_ns: now_ns.saturating_add(CHECK_NS) }, move parsed)
+}
+
+/// Returns the file's content when it changed and has stopped changing.
+fn ConfigFile.check(mut file: ConfigFile, now_ns: u64) -> Option<Parsed> needs { std.sys.Fs } {
+    if now_ns < file.next_check_ns { return .None }
+    let stamp = stamp_of(file.path)
+    let steady = stamp == file.last_seen
+    file.last_seen = stamp
+    file.next_check_ns = now_ns.saturating_add(if steady { CHECK_NS } else { STEADY_NS })
+    if !steady || stamp == file.read { return .None }
+    file.read = stamp
+    .Some(read_config(file.path, stamp))
+}

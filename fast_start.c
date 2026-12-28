@@ -19,6 +19,7 @@
 
 #define SELECT "VK_LOADER_DRIVERS_SELECT"
 #define NO_LAYER "NODEVICE_SELECT"
+#define DRIVER_SETTINGS "ANV_DEBUG"
 #define HIDDEN __attribute__((visibility("hidden")))
 
 static unsigned long number_in(const char *device, const char *file) {
@@ -179,7 +180,7 @@ static const char shader[] = {
 };
 
 static pthread_t fonts;
-static bool reading, selected, no_layer;
+static bool reading, selected, no_layer, no_slab;
 
 // Call this as early as possible, and before the window opens. `every_driver` is for when the chosen
 // ones didn't work.
@@ -191,6 +192,10 @@ void vein_start_begin(int32_t every_driver) {
     selected = files && setenv(SELECT, files, 1) == 0;
     // Mesa has a layer that picks one of several cards. It connects to the desktop four times for that.
     no_layer = files && cards == 1 && !getenv(NO_LAYER) && setenv(NO_LAYER, "1", 1) == 0;
+    // Mesa's driver for Intel cards takes 2 MB blocks of graphics memory and hands out small parts of
+    // them. Vein needs so little that the five blocks stay almost empty. This saves 10 MB. Only that
+    // driver reads the variable.
+    no_slab = !getenv(DRIVER_SETTINGS) && setenv(DRIVER_SETTINGS, "no-slab", 1) == 0;
     // This takes 5 ms, and the text needs it as soon as the graphics card is ready.
     reading = pthread_create(&fonts, NULL, read_font_settings, NULL) == 0;
     if (veinOpenEarly) veinOpenEarly(shader, sizeof shader);
@@ -204,7 +209,8 @@ void vein_start_end(void) {
     // reads, so at worst it misses one for a moment, and those are only for debugging.
     if (selected) unsetenv(SELECT);
     if (no_layer) unsetenv(NO_LAYER);
-    reading = selected = no_layer = false;
+    if (no_slab) unsetenv(DRIVER_SETTINGS);
+    reading = selected = no_layer = no_slab = false;
 }
 #else
 void vein_start_begin(int32_t every_driver) { (void)every_driver; }

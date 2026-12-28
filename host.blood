@@ -42,6 +42,10 @@ enum Drag {
     Tab { id: u64, y: f32, moving: bool }
 }
 
+priv const INSERT_SIGN: i32 = 0xE227
+/// Ctrl on Linux and Cmd on a Mac.
+priv const PRIMARY_HELD: u32 = 1
+
 struct Loop {
     open: bool = true
     first_frame: bool = true
@@ -65,7 +69,7 @@ struct Loop {
     held: Option<u64> = .None
     /// The modifier keys that were last reported, as the window system counts them.
     mods: u32 = 0
-    /// How many keys had gone down at the last Ctrl+Shift+Q.
+    /// How many keys had gone down at the last Ctrl+Q, with or without Shift.
     quit_press: u32 = 0
 }
 
@@ -124,6 +128,14 @@ priv fn present(mut scene: ui.Scene<u8>, mut win: ui.Window, mut changed: Change
     needs { ui.WindowHost, AreaSys, EmojiSys }
 {
     let scale = window_scale(win)
+    if !(app.platform is .MacOs) {
+        let written = if win.core.fb.text.len() > 0 { win.core.fb.text.view_of() } else { scene.slab.v.decl.bytes.view_of() }
+        for (run, icon) in emoji_among(win.core.fb.runs.view_of(), written, app.cell.cell_w, app.cell.cell_h) {
+            // `ui` skips text without a size.
+            win.core.fb.runs[run].size_milli = 0
+            win.core.fb.icons.push(icon)
+        }
+    }
     if win.core.fb.icons.len() > 0 && !(app.platform is .MacOs) {
         let words = if win.core.fb.text.len() > 0 { win.core.fb.text.view_of() } else { scene.slab.v.decl.bytes.view_of() }
         emoji.prepare(win.core.fb.icons.view_of(), words, std.f32.round(std.f32.min(app.cell.cell_w * 2.0, app.cell.cell_h) * scale).to_u64())
@@ -303,7 +315,11 @@ priv fn on_naming_key(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, 
             return finish_naming(mut app, mut shells, win, !cancel, now_ns)
         }
     }
-    if command_for(ev, app.platform) is .Some(shortcut) {
+    if command_for(ev, app.platform, app.config.keys) is .Some(shortcut) {
+        if shortcut is .Copy || shortcut is .Paste {
+            let letter = if shortcut is .Copy { 99 } else { 118 }
+            return type_name(mut app, win, ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods: PRIMARY_HELD, a: letter, b: 0, t_ns: ev.t_ns })
+        }
         // Ctrl+Shift+Left and Right select a word in the field.
         if !(shortcut is .Focus(_)) {
             if (ev.mods & ui.engine.MOD_REPEAT) != 0 && !repeats(shortcut) { return }
@@ -478,20 +494,23 @@ fn show_message(mut app: App, move text: str, now_ns: u64) {
     app.redraw = true
 }
 
-/// `ui` turns Ctrl+Q into "close the window" on Linux. That would end every tab, and programs use
-/// the key, so only Ctrl+Shift+Q closes and Ctrl+Q becomes a key press again.
+/// `ui` turns Ctrl+Q into "close the window" on Linux, with and without Shift. That would end every tab,
+/// and programs use the key, so it becomes a key press again. Closing with the mouse comes without Ctrl.
 fn quit_as_key(ev: ui.engine.HostEvent, held_mods: u32, platform: ui.terminal.HostPlatform) -> Option<ui.engine.HostEvent> {
     if ev.kind != ui.engine.EV_QUIT || platform is ui.terminal.HostPlatform.MacOs { return .None }
-    let m = ui.terminal.mods_from_host_for(held_mods, platform)
-    if !m.ctrl || m.shift { return .None }
+    if !ui.terminal.mods_from_host_for(held_mods, platform).ctrl { return .None }
     .Some(ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods: held_mods, a: 113, b: 0, t_ns: ev.t_ns })
 }
 
-/// Whether this "close the window" comes from Ctrl+Shift+Q that is still down. `ui` doesn't mark it as a
-/// repeat, and holding the key would answer the question whether to close.
-priv fn quit_is_held(mut st: Loop, held_mods: u32, platform: ui.terminal.HostPlatform) -> bool needs { FrameSys } {
-    // The close button of the window comes without the key.
-    if !ui.terminal.mods_from_host_for(held_mods, platform).ctrl { return false }
+/// The Insert key, which comes from `dead_keys.c` as a sign without a meaning.
+fn insert_key(ev: ui.engine.HostEvent) -> Option<ui.engine.HostEvent> {
+    if !((ev.kind == ui.engine.EV_KEY && ev.a == INSERT_SIGN) || (ev.kind == ui.engine.EV_TEXT && ev.b == INSERT_SIGN)) { return .None }
+    .Some(ui.engine.HostEvent { kind: ui.engine.EV_KEY, a: ui.engine.HOST_KEY_INSERT, b: 0, ..ev })
+}
+
+/// Whether this Ctrl+Q comes from keys that are still down. `ui` doesn't mark it as a repeat, and holding
+/// the shortcut would answer the question whether to close.
+priv fn quit_is_held(mut st: Loop) -> bool needs { FrameSys } {
     let presses = FrameSys.key_presses()
     if presses != 0 && presses == st.quit_press { return true }
     st.quit_press = presses
@@ -670,11 +689,10 @@ fn run(command: [str], login_shell: str) -> u8
         for n in 0..count {
             let raw = events.get(n)
             let now = std.sys.Clock.now()
-            let ev = quit_as_key(raw, tracker.tracked_mods, app.platform) ?? raw
-            if ev.kind == ui.engine.EV_QUIT {
-                let held = quit_is_held(mut st, tracker.tracked_mods, app.platform)
-                if !held && may_close(mut app, shells, .Window, now) { st.open = false }
-            }
+            let ev = quit_as_key(raw, tracker.tracked_mods, app.platform) ?? insert_key(raw) ?? raw
+            if raw.kind == ui.engine.EV_QUIT && ev.kind == ui.engine.EV_KEY && quit_is_held(mut st) { ev.mods = ev.mods | ui.engine.MOD_REPEAT }
+            // When the desktop is gone, nobody can see a question any more. Then a title can't be set either.
+            if ev.kind == ui.engine.EV_QUIT && (!win.set_title(app.window_title) || may_close(mut app, shells, .Window, now)) { st.open = false }
             if app.none_awake() { break }
             if ev.kind == ui.engine.EV_RESIZE {
                 app.width = ev.a.to_f32() / 16.0
@@ -711,7 +729,7 @@ fn run(command: [str], login_shell: str) -> u8
                 handled = true
                 continue
             }
-            if command_for(ev, app.platform) is .Some(shortcut) {
+            if command_for(ev, app.platform, app.config.keys) is .Some(shortcut) {
                 if (ev.mods & ui.engine.MOD_REPEAT) != 0 && !repeats(shortcut) { continue }
                 if run_command(mut app, mut shells, mut win, shortcut, now) {
                     // The divider may be gone now, or belong to a tab that is no longer in front.
@@ -720,6 +738,7 @@ fn run(command: [str], login_shell: str) -> u8
                     continue
                 }
             }
+            if is_left_behind(app.config.keys, ev, app.platform) { continue }
             let text = read_ime(win, ev.kind, mut ime)
             let .Some(i) = app.index_of(app.focused()) else { continue }
             if ev.kind == ui.engine.EV_FOCUS || ev.kind == ui.engine.EV_BLUR {
@@ -731,6 +750,7 @@ fn run(command: [str], login_shell: str) -> u8
             if forward(mut app, mut shells, win, i, ev, 0.0, 0.0, st, text, mut tracker, now) { sent = true }
             handled = true
         }
+        if app.leaving { st.open = false }
         if sent { st.echo_by_ns = .Some(std.sys.Clock.now().saturating_add(ECHO_NS)) }
         if count > 0 {
             // `ui` sends a shape only when it changes, so it has to have its usual one while another shows.

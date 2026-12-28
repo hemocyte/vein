@@ -6,6 +6,7 @@
 #if defined(__linux__)
 #define _GNU_SOURCE
 #endif
+#include <stddef.h>
 #include <stdint.h>
 #if defined(__linux__)
 #include <dirent.h>

@@ -1,5 +1,6 @@
 // Types both signs when a dead key is followed by a key that it can't be combined with, so that a dead
-// ~ and then / give ~/ as on a Mac. `ui` would type nothing at all.
+// ~ and then / give ~/ as on a Mac. `ui` would type nothing at all. And lets the Insert key through, which
+// `ui` leaves out on Linux.
 #if defined(__linux__)
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -14,13 +15,18 @@ enum xkb_compose_feed_result feed(struct xkb_compose_state *, xkb_keysym_t) INST
 enum xkb_compose_status status_of(struct xkb_compose_state *) INSTEAD_OF("xkb_compose_state_get_status");
 int text_of(struct xkb_compose_state *, char *, size_t) INSTEAD_OF("xkb_compose_state_get_utf8");
 void reset(struct xkb_compose_state *) INSTEAD_OF("xkb_compose_state_reset");
+uint32_t sign_of_key(xkb_keysym_t) INSTEAD_OF("xkb_keysym_to_utf32");
+uint32_t sign_of_press(struct xkb_state *, xkb_keycode_t) INSTEAD_OF("xkb_state_key_get_utf32");
 
 static struct {
     enum xkb_compose_feed_result (*feed)(struct xkb_compose_state *, xkb_keysym_t);
     enum xkb_compose_status (*status)(struct xkb_compose_state *);
     int (*text)(struct xkb_compose_state *, char *, size_t);
     void (*reset)(struct xkb_compose_state *);
+    uint32_t (*sign_of_key)(xkb_keysym_t);
+    uint32_t (*sign_of_press)(struct xkb_state *, xkb_keycode_t);
 } real;
+static pthread_once_t once = PTHREAD_ONCE_INIT;
 
 // The keys of the sequence so far, and what a broken one types. There is one keyboard.
 static xkb_keysym_t first;
@@ -32,6 +38,19 @@ static void find_real(void) {
     *(void **)&real.status = dlsym(RTLD_NEXT, "xkb_compose_state_get_status");
     *(void **)&real.text = dlsym(RTLD_NEXT, "xkb_compose_state_get_utf8");
     *(void **)&real.reset = dlsym(RTLD_NEXT, "xkb_compose_state_reset");
+    *(void **)&real.sign_of_key = dlsym(RTLD_NEXT, "xkb_keysym_to_utf32");
+    *(void **)&real.sign_of_press = dlsym(RTLD_NEXT, "xkb_state_key_get_utf32");
+}
+
+// The Insert key arrives as this sign without a meaning, INSERT_SIGN in host.blood.
+static bool is_insert(xkb_keysym_t key) { return key == XKB_KEY_Insert || key == XKB_KEY_KP_Insert; }
+uint32_t sign_of_key(xkb_keysym_t key) {
+    pthread_once(&once, find_real);
+    return is_insert(key) ? 0xE227 : real.sign_of_key(key);
+}
+uint32_t sign_of_press(struct xkb_state *state, xkb_keycode_t key) {
+    pthread_once(&once, find_real);
+    return is_insert(xkb_state_key_get_one_sym(state, key)) ? 0xE227 : real.sign_of_press(state, key);
 }
 
 // The sign on the dead key, which is what it gives with the space bar.
@@ -46,7 +65,6 @@ static size_t sign_of(struct xkb_compose_state *state, xkb_keysym_t dead, char *
 }
 
 enum xkb_compose_feed_result feed(struct xkb_compose_state *state, xkb_keysym_t key) {
-    static pthread_once_t once = PTHREAD_ONCE_INIT;
     pthread_once(&once, find_real);
     enum xkb_compose_feed_result result = real.feed(state, key);
     if (result != XKB_COMPOSE_FEED_ACCEPTED) return result;
@@ -59,7 +77,7 @@ enum xkb_compose_feed_result feed(struct xkb_compose_state *state, xkb_keysym_t 
     // Every dead key has its keysym in this range. Enter and the arrows type nothing, so they get no sign.
     const bool dead = count == 1 && first >= XKB_KEY_dead_grave && first <= 0xfe9f;
     count = 0;
-    if (status != XKB_COMPOSE_CANCELLED || !dead || xkb_keysym_to_utf32(key) <= ' ') return result;
+    if (status != XKB_COMPOSE_CANCELLED || !dead || is_insert(key) || xkb_keysym_to_utf32(key) <= ' ') return result;
     size_t n = sign_of(state, first, both, sizeof both / 2);
     if (n) xkb_keysym_to_utf8(key, both + n, sizeof both - n);
     return result;
@@ -81,7 +99,7 @@ int text_of(struct xkb_compose_state *state, char *out, size_t room) {
 }
 
 void reset(struct xkb_compose_state *state) {
-    if (!real.reset) find_real();
+    pthread_once(&once, find_real);
     both[0] = '\0';
     count = 0;
     real.reset(state);

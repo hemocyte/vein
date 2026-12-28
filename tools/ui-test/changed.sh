@@ -46,7 +46,7 @@ run "clear; ls --color=always -la /usr /usr/share"; clean "a list"
 drag 100 100 400 300; clean "a selection"; press 600 500; clean "a selection that is gone"
 d scroll -5; sleep 0.2; clean "scrolling back"; key x; clean "typing again"; key ctrl+u
 run "clear; cat raw"; clean "a picture"; run "echo below"; clean "text below a picture"
-printf '🙂 one\n🇩🇰 two\n' > smile; run "clear; cat smile"; clean "emoji"; key l; clean "typing below emoji"; key ctrl+u
+printf '🙂 one\n🇩🇰 two\n🐿 three ✔ 中\n' > smile; run "clear; cat smile"; clean "emoji"; key l; clean "typing below emoji"; key ctrl+u
 run "seq 60; cat smile"; clean "emoji that scrolled"; drag 100 500 300 560; clean "emoji selected"; press 600 300
 run "cat moving"; clean_moving "a moving picture"; run clear; clean "no pictures"
 key ctrl+shift+d; clean "a split"; key l; clean "typing in one pane"; key ctrl+u

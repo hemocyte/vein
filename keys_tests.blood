@@ -7,7 +7,7 @@ priv const ALT: u32 = 4
 priv const SECONDARY: u32 = 8
 
 priv fn press(code: i32, mods: u32, platform: ui.terminal.HostPlatform) -> Option<Command> {
-    command_for(ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods, a: code, b: 0, t_ns: 0 }, platform)
+    command_for(ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods, a: code, b: 0, t_ns: 0 }, platform, [])
 }
 
 test "Linux uses Ctrl+Shift" {
@@ -48,9 +48,9 @@ test "Ctrl+Tab steps through the tabs on both" {
 
 test "Alt with a digit picks a tab on Linux" {
     let typed = ui.engine.HostEvent { kind: ui.engine.EV_TEXT, mods: ALT, a: 0, b: 50, t_ns: 0 }
-    assert command_for(typed, .Other) == .Some(.GoToTab(1))
-    assert command_for(ui.engine.HostEvent { mods: 0, ..typed }, .Other) is .None
-    assert command_for(ui.engine.HostEvent { b: 48, ..typed }, .Other) is .None
+    assert command_for(typed, .Other, []) == .Some(.GoToTab(1))
+    assert command_for(ui.engine.HostEvent { mods: 0, ..typed }, .Other, []) is .None
+    assert command_for(ui.engine.HostEvent { b: 48, ..typed }, .Other, []) is .None
 }
 
 test "holding a shortcut down opens and closes only once" {

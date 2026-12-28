@@ -36,4 +36,8 @@ try "another tab counts for the window" open "${busy[@]}" "key ctrl+shift+t" "sl
 try "but not for a pane without a program" closed "${busy[@]}" "key ctrl+shift+t" "sleep 300" "key ctrl+shift+w" "key ctrl+c" "sleep 200" "key ctrl+shift+q"
 try "a program that ended is no reason" closed "type sleep 0.1" "key Return" "sleep 500" "key ctrl+shift+q"
 try "a program in the background neither" closed "type sleep 100 &" "key Return" "sleep 300" "key ctrl+shift+q"
+# The desktop can go away without asking, and nobody can answer a question then. Only the last try can do this.
+"$vein" & app=$!; sleep 0.8; { for c in "${busy[@]}"; do echo "$c"; done; sleep 0.3; } | "$root/build/ui-test/drive" > /dev/null
+kill "$(pgrep -x -P "$PPID" sway)"; for _ in $(seq 30); do kill -0 $app 2>/dev/null || break; sleep 0.1; done
+if kill -0 $app 2>/dev/null; then echo "FAIL  the desktop goes away: still there"; kill $app; failed=1; else echo "ok    the desktop goes away"; fi
 exit $failed

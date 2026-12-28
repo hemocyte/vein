@@ -6,6 +6,8 @@ namespace vein
 extern service EmojiSys {
     /// See `emoji.c`. `pixels` has rows of `across` pixels.
     priv fn draw_emoji(text: [u8], mut pixels: [u8], across: i32, x: i32, y: i32, side: i32) -> i32 = "vein_draw_emoji"
+    /// See `signs.c`. 1 when no font has this sign except the one with the emoji.
+    priv fn sign_is_emoji(sign: u32) -> i32 = "vein_sign_is_emoji"
 }
 
 priv const SHEET_W: u64 = 512
@@ -51,6 +53,48 @@ fn is_emoji(letter: str) -> bool {
     let bytes: [u8] = letter
     // From U+1F000 on, and the older ones between arrows and symbols. Chinese signs are wide too.
     (bytes[0] == 0xF0 && bytes[1] == 0x9F) || (bytes[0] == 0xE2 && bytes[1] < 0xBA)
+}
+
+/// Whether run `i` is followed by a cell without text, so that an emoji after it has two cells of room.
+priv fn has_two_cells(runs: [ui.engine.TextRun], i: u64, text: [u8], cell_w: f32) -> bool {
+    if i + 1 >= runs.len { return true }
+    let (here, next) = (std.simd.f32x4.to_array(runs[i].rect), std.simd.f32x4.to_array(runs[i + 1].rect))
+    let gap = next[0] - here[0]
+    if next[1] != here[1] || gap <= 0.0 || gap > cell_w * 1.5 { return true }
+    let from = runs[i + 1].byte_off.to_u64()
+    from < text.len && text[from] == ' '
+}
+
+/// The emoji that `ui` takes for text, such as 🐿, when only the emoji font has them. They are one cell
+/// wide, and get two when the next one is empty. Each comes with the number of its run.
+fn emoji_among(runs: [ui.engine.TextRun], text: [u8], cell_w: f32, cell_h: f32) -> Vec<(u64, ui.engine.IconRun)> needs { EmojiSys } {
+    let found: Vec<(u64, ui.engine.IconRun)> = []
+    for i in 0..runs.len {
+        let run = runs[i]
+        // Every sign of a pane that isn't ASCII is a run of its own.
+        if run.byte_len < 3 || run.byte_len > 4 || run.size_milli == 0 { continue }
+        let (from, len) = (run.byte_off.to_u64(), run.byte_len.to_u64())
+        if from + len > text.len || text[from] < 0xE2 { continue }
+        let sign = std.text.decode_char(std.text.from_utf8_lossy(text[from..from + len]), 0)
+        if sign.len != len || EmojiSys.sign_is_emoji(sign.c) == 0 { continue }
+        let rect = std.simd.f32x4.to_array(run.rect)
+        let room = if has_two_cells(runs, i, text, cell_w) { cell_w * 2.0 } else { cell_w }
+        let side = std.f32.min(room, cell_h)
+        let indexed = (run.align & ui.engine.RUN_CLIP_INDEX) != 0
+        let banded = indexed && (run.align & ui.engine.RUN_BANDED) != 0
+        let icon = ui.engine.IconRun {
+            rect: std.simd.f32x4.from_array([rect[0] + (room - side) / 2.0, rect[1] + (rect[3] - side) / 2.0, side, side]),
+            clip: run.clip,
+            byte_off: run.byte_off,
+            byte_len: run.byte_len,
+            size_milli: 0,
+            kind: ui.engine.ICON_EMOJI | (if indexed { ui.engine.ICON_CLIP_INDEX } else { 0 }) | (if (run.align & 128) != 0 { ui.engine.ICON_OVERLAY } else { 0 }),
+            weight: 0,
+            rgba: [0, 0, 0, run.rgba[3]],
+        }
+        found.push((i, icon.with_band(if banded { std.simd.f32x4.to_array(run.clip)[1].to_bits() & 0xFF } else { 0 })))
+    }
+    found
 }
 
 priv fn EmojiSheet.start_over(mut s: EmojiSheet, side: u64) {

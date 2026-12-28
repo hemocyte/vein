@@ -61,6 +61,8 @@ struct App {
     naming: Naming = Naming {}
     /// Set when the file with the pinned tabs is out of date.
     unsaved: bool = false
+    /// Set when the window should close.
+    leaving: bool = false
     /// When to read the folders of the panes that printed something. The largest number for never.
     look_at_ns: u64 = std.u64.MAX
     priv looked_ns: u64 = 0
@@ -182,12 +184,36 @@ fn run_actions(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, mov
     }
 }
 
+/// What the open search looks for, and whether capitals matter.
+priv fn searched(state: ui.terminal.PaneState) -> Option<(str, bool)> {
+    match state.overlay {
+        .Find(bar) => .Some((bar.query.clone(), bar.case_sensitive)),
+        _ => .None,
+    }
+}
+
+/// Gives a pane its input. `ui` starts a search at the oldest match and Enter goes to newer ones. In a
+/// terminal the last thing printed is the likely one, so here it is the other way around.
+fn search_backwards(mut state: ui.terminal.PaneState, input: ui.terminal.PaneInput, now_ns: u64, mut actions: Vec<ui.terminal.PaneAction>) {
+    let before = searched(state)
+    if before is .Some(_) && input is .Key(key) && key.key is .Enter && !(key.action is .Release) {
+        state.handle_input(.Key(vt.KeyEvent { mods: vt.KeyMods { shift: !key.mods.shift, ..key.mods }, ..key.clone() }), now_ns, mut actions)
+        return
+    }
+    state.handle_input(input, now_ns, mut actions)
+    // With a selected word the search starts at that word.
+    if input is .OpenFind { return }
+    let after = searched(state)
+    // The step before the first match is the last one.
+    if after is .Some(_) && after != before { state.find_next(-1) }
+}
+
 /// Passes one input to pane `i`. Returns true when that sent something to its program.
 fn give_input(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, input: ui.terminal.PaneInput, now_ns: u64) -> bool
     needs { ui.WindowHost, pty.PtySys, std.os.Libc }
 {
     let actions: Vec<ui.terminal.PaneAction> = []
-    app.panes[i].state.handle_input(input, now_ns, mut actions)
+    if app.panes[i].state.overlay is .None { app.panes[i].state.handle_input(input, now_ns, mut actions) } else { search_backwards(mut app.panes[i].state, input, now_ns, mut actions) }
     let sent = sends_bytes(actions)
     run_actions(mut app, mut shells, win, i, move actions, now_ns)
     sent
@@ -692,6 +718,12 @@ fn run_command(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, command
             refresh_cell(mut app, win)
             relayout(mut app, mut shells, win, false, now_ns)
         }
+        .Copy | .Paste | .Search => {
+            let .Some(i) = app.index_of(app.focused()) else { return false }
+            let input: ui.terminal.PaneInput = if command is .Copy { .Copy } else if command is .Paste { .Paste("") } else { .OpenFind }
+            let _ = give_input(mut app, mut shells, win, i, input, now_ns)
+        }
+        .CloseWindow => if may_close(mut app, shells, .Window, now_ns) { app.leaving = true }
     }
     true
 }

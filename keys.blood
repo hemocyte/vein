@@ -17,6 +17,11 @@ enum Command {
     /// Of the tab in front.
     NameTab
     TextSize(SizeChange)
+    /// `ui` has the usual keys of these three. They only come from here with keys of the user's own.
+    Copy
+    Paste
+    Search
+    CloseWindow
 }
 
 @derive(Copy, Eq, Show)
@@ -46,12 +51,19 @@ priv fn arrow(code: i32) -> Option<Side> {
 /// Holding a shortcut down must not close or open one pane after the other, or flicker.
 fn repeats(command: Command) -> bool {
     match command {
-        .NewTab | .Split(_) | .ClosePane | .ToggleSidebar | .TogglePin | .NameTab => false,
-        .Focus(_) | .NextTab | .PreviousTab | .GoToTab(_) | .TextSize(_) => true,
+        .NewTab | .Split(_) | .ClosePane | .ToggleSidebar | .TogglePin | .NameTab | .Copy | .Search | .CloseWindow => false,
+        .Focus(_) | .NextTab | .PreviousTab | .GoToTab(_) | .TextSize(_) | .Paste => true,
     }
 }
 
-fn command_for(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform) -> Option<Command> {
+/// What a key press does, with the shortcuts of the user's own first.
+fn command_for(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform, own: Vec<OwnKey>) -> Option<Command> {
+    if own_command(own, ev, platform) is .Some(command) { return .Some(command) }
+    let .Some(usual) = usual_command(ev, platform) else { return .None }
+    if is_moved(own, usual) { .None } else { .Some(usual) }
+}
+
+priv fn usual_command(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform) -> Option<Command> {
     let m = ui.terminal.mods_from_host_for(ev.mods, platform)
     let mac = platform is ui.terminal.HostPlatform.MacOs
     // Linux reports Alt+1 as typed text, a Mac reports Cmd+1 as a key.
@@ -95,5 +107,6 @@ fn command_for(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform) -> O
     if is_letter(ev.a, 115) { return .Some(.ToggleSidebar) }
     if is_letter(ev.a, 112) { return .Some(.TogglePin) }
     if is_letter(ev.a, 114) { return .Some(.NameTab) }
+    if is_letter(ev.a, 113) { return .Some(.CloseWindow) }
     .None
 }

@@ -12,6 +12,7 @@ struct Config {
     theme: str = "moss"
     /// The user's own colours, on top of the theme.
     colors: Vec<OwnColor> = []
+    keys: Vec<OwnKey> = []
     /// The program in new tabs and splits, or "" for the user's login shell.
     shell: str = ""
     columns: u64 = 100
@@ -117,6 +118,18 @@ priv fn set_colors(mut c: Config, value: toml.Value, mut problems: Vec<str>) {
     }
 }
 
+/// Reads the `[keys]` table.
+priv fn set_keys(mut c: Config, value: toml.Value, mut problems: Vec<str>) {
+    let .Table { entries } = value else {
+        problems.push("keys must be a table, written as [keys]")
+        return
+    }
+    for e in entries {
+        let wrong = set_key(mut c.keys, e.key, e.value)
+        if !wrong.is_empty() { problems.push(wrong) }
+    }
+}
+
 fn parse_config(text: str) -> Parsed {
     let config = Config {}
     let problems: Vec<str> = []
@@ -132,6 +145,10 @@ fn parse_config(text: str) -> Parsed {
         for e in entries {
             if e.key == "colors" {
                 set_colors(mut config, e.value, mut problems)
+                continue
+            }
+            if e.key == "keys" {
+                set_keys(mut config, e.value, mut problems)
                 continue
             }
             let wrong = set(mut config, e.key, e.value)

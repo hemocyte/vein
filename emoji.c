@@ -44,6 +44,20 @@ static bool open_font(void) {
     return shaper != NULL;
 }
 
+// For signs.c, which draws one of them among letters. The glyph of a sign, or 0.
+__attribute__((visibility("hidden"))) FT_UInt vein_emoji_glyph(FT_ULong sign) {
+    hb_codepoint_t glyph;
+    return open_font() && hb_font_get_nominal_glyph(shaper, (hb_codepoint_t)sign, &glyph) ? glyph : 0;
+}
+
+// The picture of a glyph, or NULL.
+__attribute__((visibility("hidden"))) const FT_Bitmap *vein_emoji_picture(FT_UInt glyph) {
+    if (!glyph || FT_Load_Glyph(face, glyph, FT_LOAD_COLOR) != 0) return NULL;
+    if (face->glyph->format != FT_GLYPH_FORMAT_BITMAP && FT_Render_Glyph(face->glyph, FT_RENDER_MODE_NORMAL) != 0) return NULL;
+    const FT_Bitmap *b = &face->glyph->bitmap;
+    return b->pixel_mode == FT_PIXEL_MODE_BGRA && b->width && b->rows && b->pitch > 0 ? b : NULL;
+}
+
 // The picture of an emoji, which can be several characters that the font joins into one, or NULL.
 static const FT_Bitmap *picture_of(const uint8_t *text, size_t len) {
     hb_buffer_t *buffer = hb_buffer_create();
@@ -56,10 +70,7 @@ static const FT_Bitmap *picture_of(const uint8_t *text, size_t len) {
     // When the font doesn't know how to join them, the first one has to do.
     const unsigned glyph = count ? glyphs[0].codepoint : 0;
     hb_buffer_destroy(buffer);
-    if (!glyph || FT_Load_Glyph(face, glyph, FT_LOAD_COLOR) != 0) return NULL;
-    if (face->glyph->format != FT_GLYPH_FORMAT_BITMAP && FT_Render_Glyph(face->glyph, FT_RENDER_MODE_NORMAL) != 0) return NULL;
-    const FT_Bitmap *b = &face->glyph->bitmap;
-    return b->pixel_mode == FT_PIXEL_MODE_BGRA && b->width && b->rows && b->pitch > 0 ? b : NULL;
+    return vein_emoji_picture(glyph);
 }
 
 // Makes the picture `w` by `h` pixels large at `out`, in rows of `across`. Each new pixel is the

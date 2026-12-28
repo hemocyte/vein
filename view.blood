@@ -26,8 +26,18 @@ priv fn write(app: App, text: str, x: f32, y: f32, width: f32, pt: f32, alpha: f
     })
 }
 
-/// The same for the name of a tab, where an emoji is a picture with letters on both sides of it.
-priv fn write_name(app: App, tab: u64, name: str, y: f32, width: f32, alpha: f32, mut v: ui.View<u8>) {
+/// An emoji in the name of a tab.
+struct NameEmoji {
+    letter: str
+    x: f32
+    y: f32
+    side: f32
+    alpha: f32
+}
+
+/// The same for the name of a tab, where an emoji is a picture with letters on both sides of it. The
+/// pictures only go into `emoji`, because `ui` leaves out text that comes after a picture.
+priv fn write_name(app: App, name: str, y: f32, width: f32, alpha: f32, mut emoji: Vec<NameEmoji>, mut v: ui.View<u8>) {
     let cell = app.cell.cell_w * FONT_PT / app.font_size()
     let from: u64 = 0
     let at: u64 = 0
@@ -39,9 +49,7 @@ priv fn write_name(app: App, tab: u64, name: str, y: f32, width: f32, alpha: f32
         if is_emoji(letter) {
             if from < at { write(app, name[from..at], start, y, width, FONT_PT, alpha, mut v) }
             let side = std.f32.min(wide, FONT_PT * LINE)
-            v.stack("emoji-${tab}-${at}", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: x, top: y + (FONT_PT * LINE - side) / 2.0 } }) { mut v =>
-                v.icon("picture", letter, ui.Size { w: side, h: side }, ui.IconSpec { kind: .Emoji, tint: .Native { alpha } })
-            }
+            emoji.push(NameEmoji { letter: letter.clone(), x, y: y + (FONT_PT * LINE - side) / 2.0, side, alpha })
             from = next
             start = x + wide
         }
@@ -82,7 +90,7 @@ priv fn draw_field(app: App, area: Area, mut v: ui.View<u8>) {
 }
 
 /// `top` is where the row starts in the visible part of the list.
-priv fn draw_row(app: App, tab: u64, top: f32, width: f32, mut v: ui.View<u8>) {
+priv fn draw_row(app: App, tab: u64, top: f32, width: f32, mut emoji: Vec<NameEmoji>, mut v: ui.View<u8>) {
     let active = tab == app.active
     let asleep = app.tabs[tab].sleeps()
     let hit: Option<SideHit> = match app.side_hover {
@@ -98,7 +106,7 @@ priv fn draw_row(app: App, tab: u64, top: f32, width: f32, mut v: ui.View<u8>) {
     let room = width - ROW_TEXT_X - ICON_W
     let (folder, branch) = app.tab_place(tab)
     let naming = app.tabs[tab].id == app.naming.tab
-    if !naming { write_name(app, tab, ui.tokens.fit(app.tab_name(tab), cells_in(app, room, FONT_PT), .Middle), top + 5.0, room, strong, mut v) }
+    if !naming { write_name(app, ui.tokens.fit(app.tab_name(tab), cells_in(app, room, FONT_PT), .Middle), top + 5.0, room, strong, mut emoji, mut v) }
     write(app, row_place(folder, branch, app.home, cells_in(app, room, SMALL_PT)), ROW_TEXT_X, top + 25.0, room, SMALL_PT, weak, mut v)
 
     let pinned = app.tabs[tab].is_pinned()
@@ -145,11 +153,17 @@ priv fn draw_sidebar(app: App, mut v: ui.View<u8>) {
     let rows = app.rows()
     v.stack("sidebar", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 0.0, top } }) { mut v =>
         v.stack("rows", ui.Box { style: clip, ..ui.Box.fixed(width, rows.height) }) { mut v =>
+            let emoji: Vec<NameEmoji> = []
             for tab in 0..rows.tabs {
                 let y = rows.top(tab) - app.scroll
                 if y + ROW_H <= 0.0 { continue }
                 if y >= rows.height { break }
-                draw_row(app, tab, y, width, mut v)
+                draw_row(app, tab, y, width, mut emoji, mut v)
+            }
+            for i in 0..emoji.len() {
+                v.stack_ix(i, ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: emoji[i].x, top: emoji[i].y } }) { mut v =>
+                    v.icon("picture", emoji[i].letter, ui.Size { w: emoji[i].side, h: emoji[i].side }, ui.IconSpec { kind: .Emoji, tint: .Native { alpha: emoji[i].alpha } })
+                }
             }
         }
     }

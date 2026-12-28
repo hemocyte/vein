@@ -26,10 +26,12 @@ Run `tools/install.sh` again to update. A window that is open keeps running the 
 Needs Apple Silicon, macOS 15 or newer and Xcode Command Line Tools 16.3 or newer. Nobody has tried it yet.
 
 ```sh
-blood build --release vein.main -o build/vein
+tools/build.sh   # puts the program at build/vein
 ```
 
 ## Shortcuts
+
+These are the usual ones. You can [choose your own](#settings).
 
 | | Ubuntu | Mac |
 |---|---|---|
@@ -52,7 +54,7 @@ blood build --release vein.main -o build/vein
 
 Closing a pane, a tab or the window with a program still running asks first, with a line at the bottom. Close it again within five seconds to end the program. An idle shell closes at once, and so does one with jobs in the background. A pane opened with `-e` closes without a question.
 
-The search looks through everything the pane has kept, and starts at the oldest match. Enter goes to the next one, Shift+Enter to the one before, and Escape ends the search.
+The search looks through everything the pane has kept, and starts at the newest match. Enter goes to an older one, Shift+Enter to a newer one, and Escape ends the search.
 
 A new text size counts for every tab until Vein closes. For good, set `font_size` in the settings.
 
@@ -103,25 +105,31 @@ font = "JetBrains Mono"
 font_size = 14
 theme = "nord"
 
+[keys]
+new_tab = "ctrl+t"
+pin_tab = ""
+
 [colors]
 background = "#1e1e2e"
 ```
 
+A shortcut under `[keys]` replaces the usual one, and `""` turns it off. The old keys then go to the program, except those of copy, paste and search, which do nothing. When you give a shortcut the usual keys of another one, the other one stops working until it gets keys of its own. A shortcut needs Ctrl, Alt or Cmd, except for the F keys and Insert. F11 is always full screen.
+
 Without a `font`, Vein takes the monospaced font of the system. When that one has no bold, it takes the first of these that is installed: DejaVu Sans Mono, Ubuntu Sans Mono, Ubuntu Mono, JetBrains Mono, Liberation Mono or FreeMono. A font without a bold or italic of its own shows normal letters instead.
 
-Emoji are in colour with Ubuntu's `fonts-noto-color-emoji`. Other signs that your font lacks come from DejaVu Sans, `fonts-dejavu-core`, and show as boxes without it.
+Emoji are in colour with Ubuntu's `fonts-noto-color-emoji`. Other signs that your font lacks come from whichever installed font has them. A sign that none has shows as a box.
 
 There are twelve themes: `moss`, which is the default, `dark`, `light`, `catppuccin-latte`, `catppuccin-mocha`, `dracula`, `gruvbox-dark`, `gruvbox-light`, `nord`, `solarized-dark`, `solarized-light` and `tokyo-night`. Colors under `[colors]` replace single colors of the theme.
 
 Signs such as `->` and `!=` join into one when the font has ligatures, as Fira Code, JetBrains Mono and Cascadia Code do. Ubuntu has them as `fonts-firacode`, `fonts-jetbrains-mono` and `fonts-cascadia-code`. There is no setting to turn ligatures off. Pick a font without them instead, such as JetBrains Mono NL or Cascadia Mono.
 
-A saved change shows within about a second. The font, the theme, `cursor_blink`, `copy_on_select` and `option_as_alt` change in every open pane. `shell` and `scrollback` count for new tabs and splits, `columns` and `rows` for new windows.
+A saved change shows within about a second. The font, the theme, the shortcuts, `cursor_blink`, `copy_on_select` and `option_as_alt` change in every open pane. `shell` and `scrollback` count for new tabs and splits, `columns` and `rows` for new windows.
 
 When something in the file is wrong, a bar at the bottom of the window says what, and Vein keeps the settings it had. At start it uses the settings that are fine.
 
 ## Work on it
 
-`tools/test.sh` runs the unit tests, after `tools/build.sh`. `package.blood` pins Blood 0.0.25; `blood toolchain install 0.0.25` gets it.
+`tools/test.sh` runs the unit tests, after `tools/build.sh`. GitHub does both after every push on Ubuntu, and on a Mac only for `main`, because minutes on a Mac cost ten times as much. It can't run the window tests below. `package.blood` pins Blood 0.0.25; `blood toolchain install 0.0.25` gets it.
 
 `tools/bench/bench.sh` compares Vein with Alacritty and foot in a display without a screen:
 
@@ -134,14 +142,14 @@ VEIN_SIZE=800x600 tools/bench/bench.sh latency 1
 
 Run `tools/bench/get-sway.sh` once first. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. The benchmark only works on Linux, so there is nothing to measure the Mac with yet. `VEIN_TRACE=1` makes Vein print when its window, fonts and first frame were ready.
 
-`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, `sidebar.sh` pins tabs and starts Vein again, `names.sh` names tabs, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, `images.sh` shows pictures, `ligatures.sh` compares a font with its twin without ligatures, `fonts.sh` looks at bold and italic in several fonts, `emoji.sh` reads the colours of emoji off the screen, `keyboard.sh` types on a Danish keyboard, `search.sh` searches, `dragging.sh` drags tabs and the edge of the sidebar, `install.sh` installs Vein in an empty home folder and starts it from there, `changed.sh` looks for old pixels that stay on the screen, also against a Vein that draws every frame whole (`VEIN_DRAW_ALL=1`), `start.sh` checks which graphics drivers get loaded, and `buttons.sh` presses the window buttons and drags the edges. With `VEIN_OWN_BUTTONS=1`, `sidebar.sh`, `dragging.sh`, `names.sh` and `changed.sh` test the sidebar with the window buttons. Each takes about a minute or less:
+`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, `sidebar.sh` pins tabs and starts Vein again, `names.sh` names tabs, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, `images.sh` shows pictures, `ligatures.sh` compares a font with its twin without ligatures, `fonts.sh` looks at bold and italic in several fonts, `emoji.sh` reads the colours of emoji off the screen, `signs.sh` looks for signs that the font lacks, `keyboard.sh` types on a Danish keyboard, `keys.sh` presses shortcuts from the settings, `search.sh` searches, `dragging.sh` drags tabs and the edge of the sidebar, `install.sh` installs Vein in an empty home folder and starts it from there, `changed.sh` looks for old pixels that stay on the screen, also against a Vein that draws every frame whole (`VEIN_DRAW_ALL=1`), `start.sh` checks which graphics drivers get loaded, and `buttons.sh` presses the window buttons and drags the edges. With `VEIN_OWN_BUTTONS=1`, `sidebar.sh`, `dragging.sh`, `names.sh` and `changed.sh` test the sidebar with the window buttons. Each takes about a minute or less:
 
 ```sh
 tools/ui-test/build.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/tabs.sh
 ```
 
-The others start the same way: `sidebar.sh`, `dragging.sh`, `names.sh`, `closing.sh`, `keyboard.sh`, `search.sh`, `config.sh`, `themes.sh`, `fonts.sh`, `ligatures.sh`, `emoji.sh`, `links.sh`, `images.sh`, `changed.sh`, `start.sh`, `buttons.sh` and `install.sh`.
+The others start the same way: `sidebar.sh`, `dragging.sh`, `names.sh`, `closing.sh`, `keyboard.sh`, `search.sh`, `config.sh`, `themes.sh`, `fonts.sh`, `ligatures.sh`, `emoji.sh`, `signs.sh`, `keys.sh`, `links.sh`, `images.sh`, `changed.sh`, `start.sh`, `buttons.sh` and `install.sh`.
 
 `gnome.py` moves, resizes and enlarges Vein in GNOME's own window manager. `get-mutter.sh` unpacks that in `~/.cache/vein-tools` without installing it:
 

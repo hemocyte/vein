@@ -29,10 +29,10 @@ priv fn closing(mods: u32, platform: ui.terminal.HostPlatform) -> bool {
     quit_as_key(quit, mods, platform) is .None
 }
 
-test "Ctrl+Q goes to the program, and only other ways to quit close the window" {
+test "Ctrl+Q becomes a key, and other ways to quit do not" {
     let linux = ui.terminal.HostPlatform.Other
     assert !closing(1, linux)
-    assert closing(3, linux)
+    assert !closing(3, linux)
     assert closing(0, linux)
     assert closing(1, .MacOs)
 }

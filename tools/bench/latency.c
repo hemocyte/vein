@@ -67,7 +67,7 @@ static struct zwlr_screencopy_frame_v1 *ask(struct wl_display *dpy, bool on_chan
     // The top strip holds every character this test types.
     struct zwlr_screencopy_frame_v1 *f = zwlr_screencopy_manager_v1_capture_output_region(copier, 0, output, 0, 0, 1920, 60);
     zwlr_screencopy_frame_v1_add_listener(f, &frame_events, NULL);
-    while (!offered && !failed) wl_display_roundtrip(dpy);
+    while (!offered && !failed) if (wl_display_roundtrip(dpy) < 0) exit(1);   // the display is gone
     if (on_change) zwlr_screencopy_frame_v1_copy_with_damage(f, buffer);
     else zwlr_screencopy_frame_v1_copy(f, buffer);
     wl_display_flush(dpy);
@@ -77,7 +77,8 @@ static struct zwlr_screencopy_frame_v1 *ask(struct wl_display *dpy, bool on_chan
 // Waits for the picture; false when nothing came before the deadline.
 static bool wait_ready(struct wl_display *dpy, double deadline) {
     while (!ready && !failed) {
-        while (wl_display_prepare_read(dpy)) wl_display_dispatch_pending(dpy);
+        if (wl_display_get_error(dpy)) exit(1);   // the display is gone
+        while (wl_display_prepare_read(dpy)) if (wl_display_dispatch_pending(dpy) < 0) exit(1);
         wl_display_flush(dpy);
         struct pollfd p = { wl_display_get_fd(dpy), POLLIN, 0 };
         int left = (int)(deadline - now_ms());

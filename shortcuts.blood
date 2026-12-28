@@ -1,0 +1,185 @@
+/// The user's own shortcuts, from the `[keys]` table of the settings file.
+namespace vein
+
+/// Keys that go down together, such as Ctrl+Shift+T.
+@derive(Copy, Eq, Show)
+struct Chord {
+    /// The key as `ui` reports it, small letters included, or 0 for modifiers alone.
+    code: i32
+    ctrl: bool = false
+    shift: bool = false
+    alt: bool = false
+    super_key: bool = false
+}
+
+@derive(Copy, Eq, Show)
+struct OwnKey {
+    command: Command
+    /// `.None` turns the shortcut off.
+    chord: Option<Chord>
+}
+
+priv const KEY_NAMES: [(str, i32); 27] = [
+    ("plus", 43), ("minus", 45), ("space", 32),
+    ("tab", ui.engine.HOST_KEY_TAB), ("enter", ui.engine.HOST_KEY_ENTER), ("backspace", ui.engine.HOST_KEY_BACKSPACE),
+    ("left", ui.engine.HOST_KEY_LEFT), ("right", ui.engine.HOST_KEY_RIGHT), ("up", ui.engine.HOST_KEY_UP), ("down", ui.engine.HOST_KEY_DOWN),
+    ("insert", ui.engine.HOST_KEY_INSERT), ("delete", ui.engine.HOST_KEY_DELETE), ("home", ui.engine.HOST_KEY_HOME), ("end", ui.engine.HOST_KEY_END),
+    ("page_up", ui.engine.HOST_KEY_PAGE_UP), ("page_down", ui.engine.HOST_KEY_PAGE_DOWN),
+    ("f1", ui.engine.HOST_KEY_F1), ("f2", ui.engine.HOST_KEY_F2), ("f3", ui.engine.HOST_KEY_F3), ("f4", ui.engine.HOST_KEY_F4),
+    ("f5", ui.engine.HOST_KEY_F5), ("f6", ui.engine.HOST_KEY_F6), ("f7", ui.engine.HOST_KEY_F7), ("f8", ui.engine.HOST_KEY_F8),
+    ("f9", ui.engine.HOST_KEY_F9), ("f10", ui.engine.HOST_KEY_F10), ("f12", ui.engine.HOST_KEY_F12),
+]
+
+/// The names in the settings file.
+fn command_named(name: str) -> Option<Command> {
+    .Some(match name {
+        "new_tab" => .NewTab,
+        "next_tab" => .NextTab,
+        "previous_tab" => .PreviousTab,
+        "go_to_tab" => .GoToTab(0),
+        "name_tab" => .NameTab,
+        "pin_tab" => .TogglePin,
+        "sidebar" => .ToggleSidebar,
+        "split_beside" => .Split(.Beside),
+        "split_below" => .Split(.Below),
+        "focus_left" => .Focus(.Left),
+        "focus_right" => .Focus(.Right),
+        "focus_up" => .Focus(.Up),
+        "focus_down" => .Focus(.Down),
+        "close_pane" => .ClosePane,
+        "close_window" => .CloseWindow,
+        "copy" => .Copy,
+        "paste" => .Paste,
+        "search" => .Search,
+        "larger_text" => .TextSize(.Larger),
+        "smaller_text" => .TextSize(.Smaller),
+        "usual_text" => .TextSize(.Usual),
+        _ => return .None,
+    })
+}
+
+/// Whether the setting for `a` is also the one for `b`. All tabs share one.
+priv fn same_setting(a: Command, b: Command) -> bool { a == b || (a is .GoToTab(_) && b is .GoToTab(_)) }
+
+/// The small letter of a capital one, also for letters such as Æ.
+priv fn small(code: i32) -> i32 {
+    if (code >= 65 && code <= 90) || (code >= 0xC0 && code <= 0xDE && code != 0xD7) { code + 32 } else { code }
+}
+
+priv fn is_letter_key(code: i32) -> bool { small(code - 32) == code }
+
+priv fn is_digit(code: i32) -> bool { code >= 49 && code <= 57 }
+
+priv fn key_named(name: str) -> Option<i32> {
+    for i in 0..KEY_NAMES.len {
+        if KEY_NAMES[i].0 == name { return .Some(KEY_NAMES[i].1) }
+    }
+    if name.is_empty() { return .None }
+    let first = std.text.decode_char(name, 0)
+    if first.len != name.len() || first.c <= 32 { return .None }
+    .Some(small(first.c.to_i32()))
+}
+
+/// Reads a shortcut such as "ctrl+shift+t", or for `modifiers` alone, "alt". The answer on the other
+/// side of the pair says what is wrong, or is "".
+fn parse_chord(text: str, modifiers: bool) -> (Option<Chord>, str) {
+    let chord = Chord { code: 0 }
+    let whole = text.trim()
+    // The last + of "ctrl++" is the key.
+    let words = if whole.ends_with("++") { "${whole[0..whole.len - 1]}plus" } else { whole.clone() }
+    for part in words.split("+") {
+        let word = part.trim()
+        if chord.code != 0 { return (.None, "the key has to be the last word, as in \"ctrl+shift+t\"") }
+        match word {
+            "ctrl" => { chord.ctrl = true }
+            "shift" => { chord.shift = true }
+            "alt" | "option" => { chord.alt = true }
+            "cmd" | "super" => { chord.super_key = true }
+            name => {
+                let .Some(code) = key_named(name) else { return (.None, "there is no key called \"${name}\"") }
+                chord.code = code
+            }
+        }
+    }
+    let held = chord.ctrl || chord.alt || chord.super_key
+    if modifiers {
+        if chord.code != 0 || !held { return (.None, "it takes ctrl, alt or cmd without a key, because the key is the number of the tab") }
+        return (.Some(chord), "")
+    }
+    if chord.code == 0 { return (.None, "there is no key in it") }
+    let alone = chord.code == ui.engine.HOST_KEY_INSERT || (chord.code >= ui.engine.HOST_KEY_F1 && chord.code <= ui.engine.HOST_KEY_F12)
+    if !held && !alone { return (.None, "it needs ctrl, alt or cmd, or you could no longer type that key") }
+    (.Some(chord), "")
+}
+
+/// The keys of an event, or `.None` when it is something else. Linux reports Alt with a letter as text.
+priv fn chord_of(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform) -> Option<Chord> {
+    let m = ui.terminal.mods_from_host_for(ev.mods, platform)
+    let code: i32 = if ev.kind == ui.engine.EV_KEY {
+        small(ev.a)
+    } else if ev.kind == ui.engine.EV_TEXT && m.alt && !(platform is .MacOs) {
+        small(ev.b)
+    } else {
+        return .None
+    }
+    .Some(Chord { code, ctrl: m.ctrl, shift: m.shift, alt: m.alt, super_key: m.super_key })
+}
+
+/// Whether the keys `down` are the shortcut `chord`. Where a sign needs Shift depends on the keyboard, so
+/// that only counts for letters and keys with a name, or when the shortcut says so.
+priv fn Chord.fits(chord: Chord, down: Chord) -> bool {
+    if chord.ctrl != down.ctrl || chord.alt != down.alt || chord.super_key != down.super_key { return false }
+    if chord.code == 0 { return is_digit(down.code) && chord.shift == down.shift }
+    if chord.code != down.code { return false }
+    if chord.shift == down.shift { return true }
+    let named = chord.code <= 32 || (chord.code >= 0xF700 && chord.code <= 0xF8FF) || chord.code == ui.engine.HOST_KEY_BACKSPACE
+    !chord.shift && !named && !is_letter_key(chord.code)
+}
+
+/// The command that the user gave these keys.
+fn own_command(own: Vec<OwnKey>, ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform) -> Option<Command> {
+    if own.is_empty() { return .None }
+    let .Some(down) = chord_of(ev, platform) else { return .None }
+    for key in own {
+        if key.chord is .Some(chord) && chord.fits(down) {
+            if key.command is .GoToTab(_) { return .Some(.GoToTab((down.code - 49).to_u64())) }
+            return .Some(key.command)
+        }
+    }
+    .None
+}
+
+/// Whether the user gave this command other keys, or none.
+fn is_moved(own: Vec<OwnKey>, command: Command) -> bool {
+    for key in own { if same_setting(key.command, command) { return true } }
+    false
+}
+
+/// Whether these are the usual keys of something that `ui` does by itself, and the user moved it.
+fn is_left_behind(own: Vec<OwnKey>, ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform) -> bool {
+    if own.is_empty() || ev.kind != ui.engine.EV_KEY { return false }
+    let context = ui.terminal.InputContext { overlay_open: false, has_selection: true, platform }
+    match ui.terminal.shortcut_from_host(ev.a, ui.terminal.mods_from_host_for(ev.mods, platform), context) {
+        .Some(.Copy) => is_moved(own, .Copy),
+        .Some(.Paste(_)) => is_moved(own, .Paste),
+        .Some(.OpenFind) => is_moved(own, .Search),
+        _ => false,
+    }
+}
+
+/// Reads one line of the `[keys]` table. Returns what is wrong with it, or "".
+fn set_key(mut own: Vec<OwnKey>, name: str, value: toml.Value) -> str {
+    let .Some(command) = command_named(name) else { return "there is no shortcut called ${name}" }
+    let .Str { v } = value else { return "the shortcut ${name} must be in quotes, such as \"ctrl+shift+t\"" }
+    if v.trim().is_empty() {
+        own.push(OwnKey { command, chord: .None })
+        return ""
+    }
+    let (chord, wrong) = parse_chord(v, command is .GoToTab(_))
+    if !wrong.is_empty() { return "the shortcut ${name}: ${wrong}" }
+    for other in own {
+        if other.chord == chord { return "the shortcut ${name} has the same keys as another one" }
+    }
+    own.push(OwnKey { command, chord })
+    ""
+}

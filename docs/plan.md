@@ -68,7 +68,6 @@ The test forced the smaller area from outside with a shim. wgpu-native has no ca
 
 Known gaps:
 
-- `ui` looks for signs that a font lacks in one other font only, DejaVu Sans or else Noto Sans. Signs that neither has show as boxes, also when another font on the computer has them. The first two gaps in this list, emoji and bold text, are closed. See "Daily use".
 - The first key of a brand new simulated keyboard can get lost, in Vein (1 of 20) and in foot (3 of 20). With one lasting keyboard no key was lost. Check it with a real keyboard.
 
 ## Tabs and splits
@@ -101,7 +100,7 @@ Not tried yet: a Mac, a real Ubuntu desktop, a real keyboard and mouse. On a Mac
 - A file counts only after it stayed the same for 0.1 seconds, so a half written one is never read.
 - A file with a mistake changes nothing in a running Vein. The message is in the window, because nobody sees the error output of a program started from the desktop.
 - A shell that doesn't exist is ignored. Otherwise the window would close at once and the setting could not be fixed from Vein.
-- Shortcuts can't be changed yet.
+- Shortcuts are in the table `[keys]`, see "Own shortcuts".
 
 With a settings file, start time and typing delay are the same as before: 141 against 144 ms, and 5.7 ms for both.
 
@@ -331,10 +330,13 @@ Not built: round corners of the window itself. Tested in GNOME's window manager 
 What it took to use Vein every day on Ubuntu:
 
 - **Installing.** `tools/install.sh` copies the program to `~/.local/bin` and adds a menu entry and an icon. It puts each file there in one step, so an open window goes on and never sees half a file. `ui` names the window `vein`, and the menu entry has to have the same name for the dock to put the two together.
-- **Emoji.** `ui` marks emoji for its Mac side to draw, and on Linux it only has room for letters of one colour. So `emoji.c` draws each emoji once from the system's emoji font into a sheet, and `emoji.blood` swaps the marks in a finished frame for parts of that sheet. The sheet counts as one of the 256 pictures that `ui` allows. The font is opened with the first emoji and not at start. Emoji in the names of tabs go the same way, but the field for a new name still shows boxes.
+- **Emoji.** `ui` marks emoji for its Mac side to draw, and on Linux it only has room for letters of one colour. So `emoji.c` draws each emoji once from the system's emoji font into a sheet, and `emoji.blood` swaps the marks in a finished frame for parts of that sheet. The sheet counts as one of the 256 pictures that `ui` allows. The font is opened with the first emoji and not at start. Emoji in the names of tabs go the same way, except single ones such as 🐿 that are text by default. Those, and all emoji in the field for a new name and in the search, have one colour.
 - **Bold and italic.** `ui` finds a font only by its exact name. `fast_start.c` asks Fontconfig which files have the four faces and gives `ui` those names. Fontconfig also offers faces that it makes up, with an order to draw them thicker or slanted. Those are refused, because `ui` ignores the order.
 - **Danish keyboard.** Letters, the signs behind AltGr and dead keys worked. One thing did not: a dead key and then a key that it can't be combined with typed nothing. `dead_keys.c` changes that, by standing in for four functions of libxkbcommon.
 - **Closing.** Vein asks when the program in front of a terminal is not the shell. It checks only at that moment. The question is a line at the bottom and not a dialog, so that nothing can stand in the way of typing. `ui` doesn't say when Ctrl+Shift+Q repeats, so `window_frame.c` counts the real key presses. Under X11 and on a Mac nothing counts them, and there holding the shortcut may answer the question.
+- **A desktop that goes away.** `ui` then asks to close only once. With a program running, Vein asked back in a window that no longer existed, and stayed behind forever. Now it closes without a question when the window can't take a new title any more.
+- **Insert.** `ui` drops that key on Linux. `dead_keys.c` turns it into a sign for private use, and `host.blood` turns that back into the key.
+- **Search.** It starts at the newest match, because that is nearly always the one meant. `ui` starts at the oldest, so `panes.blood` steps back once after each change of the text, and swaps Enter and Shift+Enter.
 - **Dragging.** A tab moves as soon as the pointer is over another row, so there is no shadow of it to draw. A pinned tab can't be dragged out of its group, because the pin is what makes it come back. With two windows, the order of the one where a tab was dragged wins.
 
 Before and after, medians, the same font in both, two copies of each in alternating order:
@@ -350,3 +352,49 @@ Before and after, medians, the same font in both, two copies of each in alternat
 | Graphics memory, MB | 31.9 | 31.9 |
 
 Only the start differs by more than two copies of one program do. In an earlier run, typing took 2.31 ms with ten emoji in the sidebar and 2.39 ms without them.
+
+## Missing signs
+
+`ui` looks for a sign that the font lacks in one other font, DejaVu Sans or else Noto Sans. `signs.c` stands in for three functions of FreeType and HarfBuzz and looks in every installed font. Decisions:
+
+- Nothing happens until the first sign is missing in both fonts. Only then does Fontconfig sort all fonts, 0.2 ms here, and a font is opened when it has a missing sign.
+- `ui` knows one number per glyph. Numbers from 65536 on mean a glyph of another font, which no real font reaches.
+- Icons for private use come from a Nerd Font when one is installed, because other fonts use the same numbers for other pictures.
+- A word in a script with joined letters, such as Hindi, is shaped as a whole by the font that has it.
+- Hebrew and Arabic letters show, but from left to right and one per cell, because `ui` places all text that way.
+- A single emoji without a partner, such as 🐿, is text by the rules of Unicode and one cell wide. Vein draws it in colour, and over two cells when the next one is empty.
+
+## Own shortcuts
+
+`shortcuts.blood` reads the table `[keys]` and compares key presses with it, before the usual ones in `keys.blood`. Decisions:
+
+- `ui` handles copy, paste and search by itself. When the user moves one of them, Vein keeps its usual keys away from `ui`.
+- Shift counts only when the shortcut names it, for signs such as `/`, because where a sign needs Shift depends on the keyboard. For letters and named keys it always counts.
+- F11 can't be used. `ui` takes it for full screen before Vein sees it.
+- There is no list of the current shortcuts in the window. The settings file is that list.
+
+## Checks on GitHub
+
+`check.yml` builds Vein, runs `blood check` and `blood lint`, and runs the unit tests. Ubuntu runs after every push, the Mac only for `main` or by hand, because a private repo has 2,000 free minutes a month and one on a Mac counts as ten. The window tests need a graphics card, which these computers don't have. Blood's installer and the two actions are pinned to a commit.
+
+## Measured after missing signs and own shortcuts
+
+Medians, the same font in both, two copies of each in alternating order:
+
+| | Before | After |
+|---|---|---|
+| Start, ms | 23.5, 23.3 | 23.3, 23.4 |
+| Typing delay, full screen, ms | 2.14, 2.11 | 2.08, 2.13 |
+| Plain text, MB/s | 313, 309 | 321, 312 |
+| Coloured text, MB/s | 181, 190 | 195, 186 |
+| Unicode text, MB/s | 193, 195 | 192, 193 |
+| Memory, MB | 22.6, 22.3 | 22.5, 22.5 |
+| Memory after 60 MB of text, MB | 36.9, 36.6 | 39.0, 39.0 |
+
+The last row grows because that text has signs the font lacks, and Vein now opens the fonts that have them. With plain and coloured text only, the difference is 0.5 MB. Typing on a full screen, 100 key presses each:
+
+| | Before, ms | After, ms |
+|---|---|---|
+| Hindi, Thai, Chinese, runes and symbols, boxes before | 2.80 | 2.84 |
+| Single emoji | 2.50 | 2.56 |
+| Letters such as æ and é | 2.90 | 2.91 |

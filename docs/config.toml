@@ -29,7 +29,32 @@ copy_on_select = false
 # Mac only: use Option as Alt. Characters that you type with Option stop working then.
 option_as_alt = false
 
-# Your own colors, on top of the theme. This table has to be the last thing in the file.
+# Your own shortcuts. The settings with a name in [brackets] have to come after all others in the file.
+# What you leave out keeps its usual shortcut, and "" turns one off. The words are ctrl, shift, alt and
+# cmd, then a letter, a sign or tab, enter, space, backspace, insert, delete, left, right, up, down,
+# home, end, page_up, page_down, plus, minus and f1 to f12 without f11. These are the usual ones on
+# Linux. On a Mac most of them are cmd with the letter.
+[keys]
+# new_tab = "ctrl+shift+t"
+# next_tab = "ctrl+tab"
+# previous_tab = "ctrl+shift+tab"
+# go_to_tab = "alt"                 # with a digit from 1 to 9
+# name_tab = "ctrl+shift+r"
+# pin_tab = "ctrl+shift+p"
+# sidebar = "ctrl+shift+s"
+# split_beside = "ctrl+shift+d"
+# split_below = "ctrl+shift+e"
+# focus_left = "ctrl+shift+left"    # and focus_right, focus_up, focus_down
+# close_pane = "ctrl+shift+w"
+# close_window = "ctrl+shift+q"
+# copy = "ctrl+shift+c"
+# paste = "ctrl+shift+v"
+# search = "ctrl+shift+f"
+# larger_text = "ctrl+plus"
+# smaller_text = "ctrl+minus"
+# usual_text = "ctrl+0"
+
+# Your own colors, on top of the theme.
 # The names are background, foreground, cursor, cursor_text, selection, and black, red, green,
 # yellow, blue, magenta, cyan and white, each of those eight also with bright_ in front.
 [colors]

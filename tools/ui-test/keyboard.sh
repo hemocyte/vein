@@ -29,6 +29,7 @@ types "a dead key before other signs" "~/~.^/" dead dead_tilde slash dead_tilde 
 types "a dead key before Escape" x dead dead_tilde Escape x
 types "Ctrl with a sign behind AltGr" $'\e\x1d\x1c' dead ctrl+bracketleft ctrl+bracketright ctrl+backslash
 types "Ctrl with an underscore" $'\x1f' dead ctrl+shift+minus
+types "Insert, alone and with Ctrl" $'\e[2~\e[2;5~' dead Insert ctrl+Insert
 types "Alt with a letter" $'\ea\eå' dead alt+a alt+aring
 types "Ctrl with a letter" $'\x01\x05\x17' dead ctrl+a ctrl+e ctrl+w
 

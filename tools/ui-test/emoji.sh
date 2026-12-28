@@ -39,7 +39,9 @@ print(''.join(chr(c) for c in range(0x1F400, 0x1F4FD)), end='')" > page; run "cl
 is "two hundred different ones" "$(some "$(colours 0 4 0)") $(some "$(colours 0 4 4)")" "colours colours"; shot many; next
 key ctrl+plus; key ctrl+plus; show '😀🧿\n'; is "larger" "$(some "$(colours 0 4 0)")" colours; shot larger; next; key ctrl+0
 show '😀🧿\n'; shot again; is "the first size again" "$(cmp -s "$out/one.png" "$out/again.png" && echo same)" same; next
-key ctrl+shift+s; printf '\e]2;ship 🚀 it\a' > title; run "tput cnorm; cat title"; shot sidebar
+key ctrl+shift+s; printf '\e]2;ship 🚀\a' > title; run "tput cnorm; cat title"; short=$(grim -g "20,12 120x20" -t ppm - | md5sum); printf '\e]2;ship 🚀 it\a' > title; run "tput cnorm; cat title"; shot sidebar
+differs "the rest of the name is there" "$(grim -g "20,12 120x20" -t ppm - | md5sum)" "$short"
+key ctrl+shift+t; empty=$(grim -g "20,68 60x40" -t ppm - | md5sum); key ctrl+shift+w; differs "and the rows below it" "$(grim -g "20,68 60x40" -t ppm - | md5sum)" "$empty"
 grim -t ppm -g "20,12 180x20" cells.ppm; is "in the name of a tab" "$(some "$(python3 -c '
 d = open("cells.ppm", "rb").read().split(b"\n", 3)[3]
 print(len({d[i:i + 3] for i in range(0, len(d), 3) if max(d[i:i + 3]) - min(d[i:i + 3]) > 60}))')")" colours

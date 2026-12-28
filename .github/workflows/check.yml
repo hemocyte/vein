@@ -1,0 +1,50 @@
+# Builds Vein and runs the unit tests. The window tests need a graphics card, so they only run by hand.
+name: check
+on:
+  push:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # The commit of Blood 0.0.25. package.blood pins the same version.
+  INSTALLER: https://raw.githubusercontent.com/anomalyco/blood/427981f4d5a53da52eaa1f70b75170bd23c2de46/tools/install/install.sh
+  GH_TOKEN: ${{ github.token }}
+defaults:
+  run:
+    shell: bash # stops at the first error in a pipe too
+jobs:
+  ubuntu:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -q && sudo tools/install-ubuntu.sh
+      - run: curl -fsSL "$INSTALLER" | sh -s -- --version 0.0.25 && echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      # Vein's own wgpu-native takes two minutes and seldom changes. build.sh makes it again when it has to.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/wgpu/lib
+            build/wgpu/stamp
+          key: wgpu-${{ hashFiles('tools/build-wgpu.sh', 'tools/wgpu-*.patch') }}
+      - run: clang --version && tools/build.sh   # Vein needs Clang 19 or newer
+      - run: blood check && blood lint
+      - run: tools/test.sh
+  # Minutes on a Mac count ten times, so this runs only for main and by hand.
+  mac:
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: curl -fsSL "$INSTALLER" | sh -s -- --version 0.0.25 && echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - run: clang --version && tools/build.sh   # Vein needs Clang 19 or newer
+      - run: tools/test.sh

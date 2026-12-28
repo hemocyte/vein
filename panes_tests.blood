@@ -1,0 +1,27 @@
+namespace vein
+
+priv fn pressed(key: vt.Key, shift: bool) -> ui.terminal.PaneInput { .Key(vt.KeyEvent { key, mods: vt.KeyMods { shift } }) }
+
+priv fn active(state: ui.terminal.PaneState) -> (u64, u64) {
+    match state.overlay {
+        .Find(bar) => (bar.active, bar.matches.len()),
+        _ => (99, 99),
+    }
+}
+
+test "a search starts at the last match and Enter goes back from there" {
+    let state = ui.terminal.PaneState.new(4, 20, .Dark)
+    let actions: Vec<ui.terminal.PaneAction> = []
+    state.feed(std.bytes.of_str("ab 1\r\nab 2\r\nac 3\r\n").view_of(), 0, mut actions)
+    search_backwards(mut state, .OpenFind, 1, mut actions)
+    search_backwards(mut state, .Key(vt.KeyEvent { key: .Char(97), text: "a" }), 2, mut actions)
+    assert active(state) == (2, 3)
+    search_backwards(mut state, .Key(vt.KeyEvent { key: .Char(98), text: "b" }), 3, mut actions)
+    assert active(state) == (1, 2)
+    search_backwards(mut state, pressed(.Enter, false), 4, mut actions)
+    assert active(state) == (0, 2)
+    search_backwards(mut state, pressed(.Enter, false), 5, mut actions)
+    assert active(state) == (1, 2)
+    search_backwards(mut state, pressed(.Enter, true), 6, mut actions)
+    assert active(state) == (0, 2)
+}

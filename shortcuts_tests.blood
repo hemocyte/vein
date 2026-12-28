@@ -1,0 +1,86 @@
+namespace vein
+
+priv const CTRL_KEY: u32 = 1
+priv const SHIFT_KEY: u32 = 2
+priv const ALT_KEY: u32 = 4
+
+priv fn own(text: str) -> Vec<OwnKey> {
+    let parsed = parse_config("[keys]\n${text}\n")
+    assert parsed.problems.is_empty()
+    parsed.config.keys
+}
+
+priv fn wrong(text: str) -> str {
+    let parsed = parse_config("[keys]\n${text}\n")
+    if parsed.problems.is_empty() { "" } else { parsed.problems[0].clone() }
+}
+
+priv fn key(code: i32, mods: u32) -> ui.engine.HostEvent { ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods, a: code, b: 0, t_ns: 0 } }
+
+priv fn typed(code: i32, mods: u32) -> ui.engine.HostEvent { ui.engine.HostEvent { kind: ui.engine.EV_TEXT, mods, a: 0, b: code, t_ns: 0 } }
+
+test "a shortcut of your own takes the place of the usual one" {
+    let mine = own("new_tab = \"alt+t\"")
+    assert command_for(typed(116, ALT_KEY), .Other, mine) == .Some(.NewTab)
+    assert command_for(typed(116, 0), .Other, mine) is .None
+    assert command_for(key(116, CTRL_KEY | SHIFT_KEY), .Other, mine) is .None
+    assert command_for(key(119, CTRL_KEY | SHIFT_KEY), .Other, mine) == .Some(.ClosePane)
+}
+
+test "an empty one turns a shortcut off" {
+    let mine = own("sidebar = \"\"\ngo_to_tab = \"\"")
+    assert command_for(key(115, CTRL_KEY | SHIFT_KEY), .Other, mine) is .None
+    assert command_for(typed(50, ALT_KEY), .Other, mine) is .None
+}
+
+test "it wins from the usual shortcut of something else" {
+    let mine = own("search = \"ctrl+shift+t\"")
+    assert command_for(key(116, CTRL_KEY | SHIFT_KEY), .Other, mine) == .Some(.Search)
+}
+
+test "keys with a name, capitals and signs" {
+    let mine = own("next_tab = \"ctrl+page_down\"\npaste = \"shift+insert\"\nsplit_beside = \"ctrl+/\"\nname_tab = \"alt+shift+æ\"\nsidebar = \"f9\"\nlarger_text = \"ctrl+shift++\"")
+    assert command_for(key(ui.engine.HOST_KEY_PAGE_DOWN, CTRL_KEY), .Other, mine) == .Some(.NextTab)
+    assert command_for(key(ui.engine.HOST_KEY_PAGE_DOWN, CTRL_KEY | SHIFT_KEY), .Other, mine) is .None
+    assert command_for(key(ui.engine.HOST_KEY_INSERT, SHIFT_KEY), .Other, mine) == .Some(.Paste)
+    // On a Danish keyboard / is Shift with 7.
+    assert command_for(key(47, CTRL_KEY | SHIFT_KEY), .Other, mine) == .Some(.Split(.Beside))
+    assert command_for(typed(0xC6, ALT_KEY | SHIFT_KEY), .Other, mine) == .Some(.NameTab)
+    assert command_for(typed(0xE6, ALT_KEY), .Other, mine) is .None
+    assert command_for(key(ui.engine.HOST_KEY_F9, 0), .Other, mine) == .Some(.ToggleSidebar)
+}
+
+test "the tabs share one setting" {
+    let mine = own("go_to_tab = \"ctrl\"")
+    assert command_for(key(51, CTRL_KEY), .Other, mine) == .Some(.GoToTab(2))
+    assert command_for(typed(51, ALT_KEY), .Other, mine) is .None
+    // Ctrl+0 is still the usual text size.
+    assert command_for(key(48, CTRL_KEY), .Other, mine) == .Some(.TextSize(.Usual))
+}
+
+test "the usual keys of copy, paste and search stop when they are moved" {
+    let mine = own("copy = \"alt+c\"\nsearch = \"\"")
+    assert is_left_behind(mine, key(99, CTRL_KEY | SHIFT_KEY), .Other)
+    assert is_left_behind(mine, key(102, CTRL_KEY | SHIFT_KEY), .Other)
+    assert !is_left_behind(mine, key(118, CTRL_KEY | SHIFT_KEY), .Other)
+    assert !is_left_behind(mine, key(99, CTRL_KEY), .Other)
+}
+
+test "Cmd works on a Mac" {
+    let mine = own("new_tab = \"cmd+n\"")
+    assert command_for(key(110, CTRL_KEY), .MacOs, mine) == .Some(.NewTab)
+    assert command_for(key(116, CTRL_KEY), .MacOs, mine) is .None
+}
+
+test "what is wrong with a shortcut is said" {
+    assert wrong("newtab = \"alt+t\"") == "there is no shortcut called newtab"
+    assert wrong("copy = 3").contains("in quotes")
+    assert wrong("copy = \"c\"").contains("needs ctrl")
+    assert wrong("copy = \"shift+c\"").contains("needs ctrl")
+    assert wrong("copy = \"ctrl+\"").contains("no key called")
+    assert wrong("copy = \"ctrl\"").contains("no key in it")
+    assert wrong("copy = \"ctrl+foo\"").contains("no key called \"foo\"")
+    assert wrong("copy = \"c+ctrl\"").contains("last word")
+    assert wrong("go_to_tab = \"alt+1\"").contains("without a key")
+    assert wrong("copy = \"alt+c\"\npaste = \"alt+c\"").contains("same keys")
+}

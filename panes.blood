@@ -294,7 +294,7 @@ priv fn split_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, cut: Cu
 }
 
 fn close_pane(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, pane: u64, now_ns: u64)
-    needs { ui.WindowHost, pty.PtySys, std.os.Libc }
+    needs { ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc }
 {
     let .Some(i) = app.index_of(pane) else { return }
     for t in 0..app.tabs.len() {
@@ -337,7 +337,7 @@ fn go_to_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, tab: u64, now
 
 /// Returns false when there was nothing to do, so that the key can go to the program instead.
 fn run_command(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, command: Command, now_ns: u64) -> bool
-    needs { ui.WindowHost, pty.PtySys, std.os.Libc, FolderSys }
+    needs { ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc, FolderSys }
 {
     let tabs = app.tabs.len()
     match command {

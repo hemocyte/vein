@@ -14,8 +14,17 @@ extern service FolderSys {
     priv fn folder(fd: i32, mut out: [u8]) -> i32 = "vein_folder"
 }
 
+/// See `read_ahead.c`.
+extern service ReadSys {
+    priv fn read(fd: i32, mut out: [u8]) -> i64 = "vein_read"
+    priv fn waits(fd: i32) -> i32 = "vein_read_waits"
+    priv fn end(fd: i32) = "vein_read_end"
+}
+
 struct Shell {
     session: ui.terminal.LocalSession
+    /// Where the program's output comes from. `session` owns it.
+    priv fd: i32
     watch: ui.FdWake
     /// False once the program has ended. Its pane closes at the end of the loop pass.
     alive: bool = true
@@ -31,16 +40,23 @@ fn Shell.start(win: ui.Window, program: str, args: [str], folder: str, size: vt.
         std.sys.IoError { .. } => .None,
     }
     let .Some(session) = move spawned else { return .None }
-    let wake: Option<ui.FdWake> = match session.wait_handle().as_raw_fd() {
-        .Some(fd) => win.watch_fd(fd),
-        .None => .None,
-    }
-    let .Some(watch) = move wake else {
+    let fd = session.wait_handle().as_raw_fd() ?? -1
+    let .Some(watch) = win.watch_fd(fd) else {
         let _ = session.kill_and_close()
         return .None
     }
-    .Some(Shell { session: move session, watch: move watch })
+    .Some(Shell { session: move session, fd, watch: move watch })
 }
+
+/// Reads what the program printed into `into`. None when there is nothing now, or when it has ended.
+fn Shell.read(mut s: Shell, mut into: [u8]) -> Option<u64> needs { ReadSys } {
+    let n = ReadSys.read(s.fd, mut into)
+    if n == 0 { s.alive = false }
+    if n > 0 { .Some(n.to_u64()) } else { .None }
+}
+
+/// Whether output was read ahead, so that nothing will wake the loop for it.
+fn Shell.has_read_ahead(s: Shell) -> bool needs { ReadSys } { ReadSys.waits(s.fd) != 0 }
 
 fn Shell.send(mut s: Shell, bytes: [u8]) needs { pty.PtySys, std.os.Libc } {
     try {
@@ -70,11 +86,10 @@ fn Shell.resize(mut s: Shell, size: vt.GridSize, pixels: Option<vt.PixelSize>) n
 
 /// The folder of the program in front, or "" when it cannot be read.
 fn Shell.folder(s: Shell) -> str needs { FolderSys } {
-    let .Some(fd) = s.session.wait_handle().as_raw_fd() else { return "" }
     let path = std.buf.filled<u8>(PATH_CAP, 0)
     let n: i32 = {
         let into = std.buf.slice_mut<u8>(mut path, 0, PATH_CAP)
-        FolderSys.folder(fd, mut into)
+        FolderSys.folder(s.fd, mut into)
     }
     if n <= 0 { return "" }
     // A program can only be started in a folder whose name is valid text.
@@ -86,12 +101,13 @@ fn Shell.folder(s: Shell) -> str needs { FolderSys } {
     name ?? ""
 }
 
-fn Shell.stop(move s: Shell) needs { ui.WindowHost, pty.PtySys, std.os.Libc } {
-    let Shell { session, watch, .. } = move s
+fn Shell.stop(move s: Shell) needs { ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc } {
+    let Shell { session, fd, watch, .. } = move s
+    ReadSys.end(fd)
     watch.close()
     let _ = ui.terminal.LocalSession.kill_and_close(move session)
 }
 
-fn stop_all(move shells: Vec<Shell>) needs { ui.WindowHost, pty.PtySys, std.os.Libc } {
+fn stop_all(move shells: Vec<Shell>) needs { ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc } {
     for s in move shells { s.stop() }
 }

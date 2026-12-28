@@ -5,6 +5,8 @@ priv const EVENT_CAP: u64 = 64
 priv const IME_CAP: u64 = 1024
 /// Reading stops after this long so that typing stays responsive while a program floods output.
 priv const READ_BUDGET_NS: u64 = 4_000_000
+/// Most bytes in one read.
+priv const READ_BYTES: u64 = 65_536
 /// Smallest gap between two frames that only show program output.
 const FRAME_NS: u64 = 8_000_000
 /// The same when only panes without the focus changed. `ui` builds a frame and then waits until the
@@ -122,29 +124,22 @@ priv fn read_ime(win: ui.Window, kind: u32, mut scratch: buf<u8>) -> str needs {
 }
 
 /// Reads what program `i` has written, for at most `budget_ns`. Returns true when there was any.
-priv fn read_shell(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, limits: ui.terminal.KittyTransferLimits, mut rx: std.bytes.Bytes, budget_ns: u64) -> bool
-    needs { ui.WindowHost, pty.PtySys, ui.terminal.KittyTransferSys, std.os.Libc, std.sys.Clock }
+priv fn read_shell(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, limits: ui.terminal.KittyTransferLimits, mut rx: buf<u8>, budget_ns: u64) -> bool
+    needs { ui.WindowHost, pty.PtySys, ReadSys, ui.terminal.KittyTransferSys, std.os.Libc, std.sys.Clock }
 {
     let start = std.sys.Clock.now()
     let now = start
     let any = false
     while shells[i].alive && elapsed(start, now) < budget_ns {
-        rx.clear()
-        let got: ui.terminal.PollRead = try {
-            shells[i].session.poll_read(mut rx)?
-        } catch {
-            std.sys.IoError { .. } => ui.terminal.PollRead.Eof,
+        let got: Option<u64> = {
+            let into = std.buf.slice_mut<u8>(mut rx, 0, READ_BYTES)
+            shells[i].read(mut into)
         }
-        match got {
-            .Ready(_) => {
-                any = true
-                let actions: Vec<ui.terminal.PaneAction> = []
-                app.panes[i].state.feed_local_deferred(rx.view_of(), now, limits, mut actions)
-                run_actions(mut app, mut shells, win, i, announce_sixel(move actions), now)
-            }
-            .Pending => return any,
-            .Eof => { shells[i].alive = false }
-        }
+        let .Some(n) = got else { return any }
+        any = true
+        let actions: Vec<ui.terminal.PaneAction> = []
+        app.panes[i].state.feed_local_deferred(std.buf.slice<u8>(rx, 0, n), now, limits, mut actions)
+        run_actions(mut app, mut shells, win, i, announce_sixel(move actions), now)
         now = std.sys.Clock.now()
     }
     any
@@ -321,7 +316,7 @@ priv fn open_window(width: f32, height: f32) -> ui.Window needs { ui.WindowHost,
 
 /// `command` runs in the first tab, if there is one. Every other tab and split runs the shell.
 fn run(command: [str], login_shell: str) -> u8
-    needs { ui.WindowHost, pty.PtySys, std.sys.Fs, ui.terminal.KittyTransferSys, FolderSys, OpenSys, AreaSys, FrameSys, StartSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
+    needs { ui.WindowHost, pty.PtySys, std.sys.Fs, ui.terminal.KittyTransferSys, FolderSys, OpenSys, AreaSys, FrameSys, ReadSys, StartSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
 {
     let tracing = std.sys.Env.var("VEIN_TRACE") is .Some(_)
     trace(tracing, "start")
@@ -377,7 +372,7 @@ fn run(command: [str], login_shell: str) -> u8
     scene.prefer(.Instant)
     let limits = ui.terminal.KittyTransferLimits.local_with_tmpdir(std.sys.Env.var("TMPDIR"))
     let tracker = ui.terminal.InputTracker.new()
-    let rx = std.bytes.Bytes.with_capacity(65_536)
+    let rx = std.buf.filled<u8>(READ_BYTES, 0)
     let ime = std.buf.filled<u8>(IME_CAP, 0)
     let events = std.buf.filled<ui.engine.HostEvent>(EVENT_CAP, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
     let openers: Vec<Opener> = []
@@ -400,9 +395,13 @@ fn run(command: [str], login_shell: str) -> u8
         until = std.num.min(until, file.next_check_ns)
         if !app.message.is_empty() { until = std.num.min(until, app.message_until_ns) }
         let sending = false
-        for s in shells { if s.session.has_pending_tx() { sending = true } }
+        let more = false
+        for i in 0..shells.len() {
+            if shells[i].session.has_pending_tx() { sending = true }
+            if shells[i].has_read_ahead() && (!st.others_wait || app.panes[i].id == app.focused()) { more = true }
+        }
         let wake = if st.others_wait { std.num.min(until, st.echo_by_ns ?? 0) } else { until }
-        let sleep = if sending { 1 } else { wait_ms(before, wake) }
+        let sleep = if more { 0 } else if sending { 1 } else { wait_ms(before, wake) }
         let count: u64 = {
             let into = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0, EVENT_CAP)
             win.poll(sleep, mut into)

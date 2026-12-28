@@ -22,7 +22,7 @@ Medians on an Intel i5-9500T with UHD 630 graphics, Ubuntu 26.04, a 1920x1080 di
 
 | | Vein | Alacritty | foot |
 |---|---|---|---|
-| Typing delay, full screen, ms | 5.8 | 4.7 | 3.3 |
+| Typing delay, full screen, ms | 5.8, now 4.5 | 4.7 | 3.3 |
 | Typing delay, 800x600, ms | 4.2 | 3.4 | 3.3 |
 | Start, ms | 147 | 84 | 20 |
 | Memory, MB | 80 | 68 | 10 |
@@ -47,7 +47,7 @@ What takes the time:
 Two things explain the whole gap to Alacritty, and both grow with the window:
 
 1. **The background, fixed on Linux.** The pane drew it as one rectangle over the whole window, through `ui`'s general shader for rounded corners, borders and shadows. A frame then takes the graphics card 5.0 ms. It takes 1.5 ms when the window is cleared to the background colour instead.
-2. **The changed area.** `ui` reports the whole window as changed on every key, so the desktop redraws all of it. Alacritty and foot report a small area around the cursor.
+2. **The changed area, fixed under Wayland.** `ui` reports the whole window as changed on every key, so the desktop redraws all of it. Alacritty and foot report a small area around the cursor. See "Changed rows".
 
 Full screen, medians, all variants in rotating order over four rounds:
 
@@ -157,7 +157,26 @@ Typing delay full screen, medians of 100 key presses: 5.73 ms before, 5.72 ms af
 - There is no setting to turn them off. On Linux `ui` can't change the features of a font, and the fonts have twins without ligatures.
 - A screen full of code types in 6.70 ms with JetBrains Mono and 6.38 ms with JetBrains Mono NL, medians of 100 key presses. That is the price of the font, and the default font doesn't have ligatures. Printing 20 MB of code takes 0.33 to 0.43 seconds with either.
 
+## Changed rows
+
+Vein tells the Wayland compositor which rows of the window changed, so that it redraws only those.
+
+| Medians | Before | After | Alacritty |
+|---|---|---|---|
+| Full screen, 400 key presses, ms | 5.64 | 4.52 | 4.64 |
+| 800x600, 100 key presses, ms | 3.75 | 2.35 | 2.11 |
+
+- `changed_area.blood` cuts the window into strips of 8 points. Each strip gets a hash of everything that `ui` is about to draw in it. Strips with another hash than in the last frame are the changed rows, in at most four bands. Smaller areas than whole rows gained nothing.
+- A strip that is left out by mistake keeps old pixels on the screen. Anything uncertain therefore redraws the whole window: another size, scale, theme or font, shadows, moving text, or a frame that never reached the screen. Pictures always count as changed.
+- wgpu-native has no way to pass the rows on. The Vulkan driver marks the whole window by calling `wl_proxy_marshal_flags` in libwayland-client. `changed_area.c` defines that function in Vein's own program, replaces that one mark and passes everything else on. This depends on how Mesa's driver works. If a driver does it differently, or on X11 and a Mac, the whole window is marked, as before, and Vein stops comparing after the second frame.
+- `changed.sh` looks for old pixels after random output and after many kinds of change, also at 150% and 200%. It fails on a copy of Vein that forgets one strip.
+- The comparison takes 0.07 to 0.2 ms for a full screen of about 2,000 words that each have their own colour.
+
+Not tried: GNOME's compositor, an AMD or Nvidia card, X11, a Mac, an input method. The Mac still redraws the whole window.
+
+The clean way is an option in `ui` and wgpu-native to pass the changed area. Then `changed_area.c` can go.
+
 ## Next
 
-1. Decide how to report the changed area: a changed wgpu-native, or a renderer of our own that uses Vulkan directly.
-2. Run it on the Ubuntu desktop and the Mac. GNOME draws no title bar for `ui` windows under Wayland, so check whether the window can be moved and closed.
+1. Run it on the Ubuntu desktop and the Mac. GNOME draws no title bar for `ui` windows under Wayland, so check whether the window can be moved and closed, and whether typing leaves old pixels behind.
+2. Start time. Vein took 147 ms and Alacritty 84 ms in the table above, and most of its start is `ui` opening the window.

@@ -61,6 +61,24 @@ fn wait_ms(now_ns: u64, until: u64) -> u64 {
     (left + 999_999) / 1_000_000
 }
 
+/// Shows a finished frame, and tells the compositor which rows are different from the last one.
+priv fn present(mut scene: ui.Scene<u8>, mut win: ui.Window, mut changed: ChangedArea, kind: ui.engine.FrameKind, width: f32, height: f32)
+    needs { ui.WindowHost, AreaSys }
+{
+    let look = Look { width, height, scale: window_scale(win), light: win.core.theme is ui.tokens.Theme.Light, fonts: win.fontset_rev }
+    // `ui` keeps the text in one of these two places.
+    let text = if win.core.fb.text.len() > 0 { win.core.fb.text.view_of() } else { scene.slab.v.decl.bytes.view_of() }
+    let rows = changed.compare(look, win.core.fb, text)
+    // `ui` moves letters by less than a pixel while something is in motion.
+    let moving = scene.wants_frame()
+    if moving { rows.clear() }
+    AreaSys.changed_rows(rows.view_of())
+    let took_us = win.present(mut scene, kind, moving)
+    let used = AreaSys.changed_rows_done() == 1
+    if took_us > 0 && !rows.is_empty() && !used { changed.unused = true }
+    changed.presented(took_us > 0 && !moving)
+}
+
 priv fn warn(what: str) needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("vein: ${what}")
 }
@@ -262,7 +280,7 @@ priv fn tick_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, 
 
 /// `command` runs in the first tab, if there is one. Every other tab and split runs the shell.
 fn run(command: [str], login_shell: str) -> u8
-    needs { ui.WindowHost, pty.PtySys, std.sys.Fs, ui.terminal.KittyTransferSys, FolderSys, OpenSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
+    needs { ui.WindowHost, pty.PtySys, std.sys.Fs, ui.terminal.KittyTransferSys, FolderSys, OpenSys, AreaSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
 {
     let tracing = std.sys.Env.var("VEIN_TRACE") is .Some(_)
     trace(tracing, "start")
@@ -326,6 +344,7 @@ fn run(command: [str], login_shell: str) -> u8
     let ime = std.buf.filled<u8>(IME_CAP, 0)
     let events = std.buf.filled<ui.engine.HostEvent>(EVENT_CAP, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
     let openers: Vec<Opener> = []
+    let changed = ChangedArea {}
     let st = Loop {}
 
     while st.open {
@@ -504,7 +523,7 @@ fn run(command: [str], login_shell: str) -> u8
             }
             scene.invalidate()
             let kind = scene.step_host_with(app, mut win, draw)
-            let _ = win.present(mut scene, kind, scene.wants_frame())
+            present(mut scene, mut win, mut changed, kind, app.width, app.height)
             for i in 0..app.panes.len() {
                 if app.shows(app.panes[i].id) { app.panes[i].state.mark_presented() }
             }

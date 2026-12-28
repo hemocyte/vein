@@ -1,0 +1,57 @@
+#!/bin/bash
+# Looks for old pixels that stay on the screen because Vein said that nothing changed there. After
+# each step it takes a picture, makes the compositor redraw everything, and takes another. Both
+# must be the same. Run it like tabs.sh, with a seed as an optional second argument. Needs Python.
+set -u
+root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}"); seed=${2:-1}
+out=$root/build/ui-test/changed-$seed; rm -rf "$out"; mkdir -p "$out"
+work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); cd "$work" || exit 2
+printf '#!/bin/bash\nPS1="$ " exec bash --norc --noprofile -i\n' > "$work/shell"; chmod +x "$work/shell"
+python3 "$root/tools/ui-test/images.py" "$work" || exit 2
+source "$root/tools/ui-test/lib.sh"
+export XDG_CONFIG_HOME=$work/conf; conf=$XDG_CONFIG_HOME/vein/config.toml; mkdir -p "$(dirname "$conf")"
+save() { printf '%b' "$1" > "$conf"; sleep 1.5; }
+redraw() { swaymsg -q "[title=.*] opacity 0.99"; swaymsg -q "[title=.*] opacity 1"; sleep 0.06; }
+bad=0; steps=0
+same() {
+  steps=$((steps + 1)); grim -t ppm "$work/seen.ppm"; redraw; grim -t ppm "$work/full.ppm"
+  cmp -s "$work/seen.ppm" "$work/full.ppm" && return 0
+  bad=$((bad + 1)); [ $bad -le 5 ] && cp "$work/seen.ppm" "$out/$steps-seen.ppm" && cp "$work/full.ppm" "$out/$steps-full.ppm"
+  return 1
+}
+clean() { is "no old pixels: $1" "$(same && echo yes)" yes; }
+WAYLAND_DEBUG=1 SHELL=$work/shell "$vein" 2> "$out/calls" & app=$!; sleep 1.2
+
+redraw; clean "at the start"
+key l; clean "typing"; key s; key Return; clean "a command"
+mkfifo "$work/pipe"; d type "python3 $root/tools/ui-test/noise.py $work/pipe $seed"; d key Return
+exec 7> "$work/pipe"; sleep 0.5
+for i in $(seq "${STEPS:-120}"); do echo >&7; sleep 0.05; same; done
+is "no old pixels in $steps steps" $bad 0
+exec 7>&-; sleep 0.3
+
+run "clear; ls --color=always -la / /usr"; clean "a list"
+drag 100 100 400 300; clean "a selection"; press 600 500; clean "a selection that is gone"
+d scroll -5; sleep 0.2; clean "scrolling back"; key x; clean "typing again"; key ctrl+u
+run "clear; cat raw"; clean "a picture"; run "echo below"; clean "text below a picture"
+run "cat moving"; clean "a moving picture"; run clear; clean "no pictures"
+key ctrl+shift+d; clean "a split"; key l; clean "typing in one pane"; key ctrl+u
+key ctrl+shift+Left; clean "another focus"; drag 450 300 300 300; clean "a moved divider"
+key ctrl+shift+t; clean "a new tab"; run "echo two"; clean "a command in it"
+key ctrl+Tab; clean "the first tab"; key ctrl+shift+w; clean "a closed split"
+key ctrl+plus; clean "larger letters"; key ctrl+0; clean "normal letters"
+save 'theme = "nord"\n'; clean "a theme"; key l; clean "typing after it"
+save 'theme = "solarized-light"\nfont_size = 17\n'; clean "a light theme and another size"; key l; clean "typing after that"
+save 'nonsense = 1\n'; clean "a message"; sleep 0.5; key l; clean "typing under a message"
+save ''; clean "no message"
+swaymsg -q "[title=.*] resize set 700 500"; sleep 0.3; clean "a smaller window"; key l; clean "typing in it"
+swaymsg -q "output HEADLESS-1 scale 2"; sleep 0.5; clean "a screen at 200%"; key l; clean "typing at 200%"; key Return; clean "a command at 200%"
+swaymsg -q "output HEADLESS-1 scale 1.5"; sleep 0.5; clean "a screen at 150%"; key l; clean "typing at 150%"; key Return; clean "a command at 150%"
+swaymsg -q "output HEADLESS-1 scale 1"; sleep 0.5; clean "a screen at 100%"; key l; clean "typing at 100%"
+
+kill $app; wait $app 2>/dev/null
+total=$(grep -c 'wl_surface.*attach(wl_buffer' "$out/calls"); whole=$(grep -cE 'wl_surface.*damage(_buffer)?\(0, 0, 2147483647, 2147483647\)' "$out/calls")
+echo "      $whole of $total frames redrew the whole window"
+is "most frames redraw only some rows" "$([ "$total" -gt 0 ] && [ $((whole * 2)) -lt "$total" ] && echo yes)" yes
+exec {DRIVE[1]}>&-
+exit $failed

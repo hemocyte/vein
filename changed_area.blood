@@ -1,0 +1,216 @@
+/// Which rows of the window changed since the last frame, so that the compositor redraws only those.
+///
+/// `ui` hands the graphics card lists of rectangles, triangles, lines, pictures and text. The window
+/// is cut into strips, and each strip gets a hash of everything in those lists that touches it. A
+/// strip with the same hash as in the last frame shows the same pixels. A strip that is left out by
+/// mistake would keep old pixels on the screen, so anything uncertain counts as a change everywhere.
+namespace vein
+
+extern service AreaSys {
+    /// A top and a height in points for each band of rows that the next present changes.
+    priv fn changed_rows(rows: [i32]) = "vein_changed_rows"
+    priv fn changed_rows_done() -> i32 = "vein_changed_rows_done"
+}
+
+priv const STRIP: f32 = 8.0
+/// `changed_area.c` takes no more than this many.
+const MAX_BANDS: u64 = 4
+/// Edges are smoothed over the pixels next to them.
+priv const SOFT_EDGE: f32 = 1.0
+/// What `ui` draws in one frame on Linux. It leaves out the rest, so a change near the top of a
+/// longer list can also change what is drawn at the bottom.
+priv const MAX_TEXT_BYTES: u64 = 32_768
+priv const MAX_RUNS: u64 = 8_192
+
+/// What a frame looks like apart from its lists.
+@derive(Copy, Eq)
+struct Look {
+    width: f32
+    height: f32
+    scale: f32
+    light: bool
+    /// Goes up when a font is loaded, which can put another font in the same place.
+    fonts: u64
+}
+
+struct ChangedArea {
+    /// The strips of the frame on the screen.
+    shown: Vec<u64> = []
+    look: Option<Look> = .None
+    /// The strips of the frame that is about to be shown.
+    next: Vec<u64> = []
+    next_look: Option<Look> = .None
+    frames: u64 = 0
+    /// Set when the rows don't reach a compositor, as on a Mac or X11. Comparing is then wasted time.
+    unused: bool = false
+}
+
+/// Compares a finished frame with the one on the screen. The answer holds a top and a height in
+/// points for each band of changed rows, and is empty when the whole window has to be redrawn.
+fn ChangedArea.compare(mut c: ChangedArea, look: Look, fb: ui.engine.FrameBuffers, text: [u8]) -> Vec<i32> {
+    c.frames += 1
+    c.next.clear()
+    c.next_look = .None
+    if c.unused { return [] }
+    if !std.f32.is_finite(look.height) || look.height < 1.0 || look.height > 16_384.0 { return [] }
+    let count = std.f32.ceil(look.height / STRIP).to_u64()
+    for _ in 0..count { c.next.push(0) }
+    if !fill(mut c.next, c.frames, fb, text) { return [] }
+    c.next_look = .Some(look)
+    if c.look != .Some(look) || c.shown.len() != count { return [] }
+    bands(c.shown.view_of(), c.next.view_of())
+}
+
+/// Call this after presenting the frame of the last `compare`.
+fn ChangedArea.presented(mut c: ChangedArea, on_screen: bool) {
+    let before = move c.shown
+    c.shown = move c.next
+    c.next = move before
+    c.look = if on_screen { c.next_look } else { .None }
+}
+
+/// Neighbouring changed strips form one band. The closest bands are joined until few are left.
+fn bands(before: [u64], after: [u64]) -> Vec<i32> {
+    let found: Vec<(u64, u64)> = []
+    for i in 0..after.len {
+        if before[i] == after[i] { continue }
+        let n = found.len()
+        if n > 0 && found[n - 1].1 == i { found[n - 1] = (found[n - 1].0, i + 1) } else { found.push((i, i + 1)) }
+    }
+    while found.len() > MAX_BANDS {
+        let best = 1
+        for i in 2..found.len() {
+            if found[i].0 - found[i - 1].1 < found[best].0 - found[best - 1].1 { best = i }
+        }
+        found[best - 1] = (found[best - 1].0, found[best].1)
+        let _ = found.remove(best) ?? (0, 0)
+    }
+    // An empty answer means the whole window, so a frame without changes names its first strip.
+    if found.is_empty() { found.push((0, 1)) }
+    let rows: Vec<i32> = []
+    for (from, to) in found {
+        rows.push((from * STRIP.to_u64()).to_i32())
+        rows.push(((to - from) * STRIP.to_u64()).to_i32())
+    }
+    rows
+}
+
+/// Adds everything in the frame to the strips it touches. False when it is not clear where
+/// something is drawn.
+priv fn fill(mut strips: Vec<u64>, frame: u64, fb: ui.engine.FrameBuffers, text: [u8]) -> bool {
+    if fb.icons.len() > 0 || fb.runs.len() + fb.clips.len() > MAX_RUNS { return false }
+    let text_bytes: u64 = 0
+    for q in fb.quads {
+        // Shadows and glows reach outside the rectangle, and a vibrancy hole or glass is no plain one.
+        if q.kind != ui.engine.QUAD_RECT || std.simd.f32x4.to_array(std.simd.f16x4.to_f32(q.shadow)) != [0.0, 0.0, 0.0, 0.0] { return false }
+        let rect = std.simd.f32x4.to_array(q.rect)
+        let h = with_floats(with_floats(mix(1, q.flags.to_u64()), rect), std.simd.f32x4.to_array(q.clip))
+        h = with_halves(with_halves(h, std.simd.f16x4.to_array(q.radii)), std.simd.f16x4.to_array(q.border))
+        h = with_halves(with_halves(h, std.simd.f16x4.to_array(q.fill)), std.simd.f16x4.to_array(q.second_ink))
+        if !add(mut strips, rect[1], rect[1] + rect[3], h) { return false }
+    }
+    for t in fb.tris {
+        let (a, b, c) = (std.simd.f32x2.to_array(t.a), std.simd.f32x2.to_array(t.b), std.simd.f32x2.to_array(t.c))
+        let meta = std.simd.u32x4.to_array(t.meta)
+        let h = with_clip(mix(2, meta[1].to_u64()), fb, meta[0])
+        h = with_floats(with_floats(h, [a[0], a[1], b[0], b[1]]), [c[0], c[1], 0.0, 0.0])
+        h = with_halves(with_halves(h, std.simd.f16x4.to_array(t.ink_a)), std.simd.f16x4.to_array(t.ink_b))
+        h = with_halves(h, std.simd.f16x4.to_array(t.ink_c))
+        if !add(mut strips, min3(a[1], b[1], c[1]), max3(a[1], b[1], c[1]), h) { return false }
+    }
+    for s in fb.strokes {
+        let (ctrl, end_w) = (std.simd.f32x4.to_array(s.ctrl), std.simd.f32x4.to_array(s.end_w))
+        let meta = std.simd.u32x4.to_array(s.meta)
+        // Lines and curves stay between their points. An arc doesn't.
+        if (meta[3] & 0xFF) > ui.engine.STROKE_BEZIER { return false }
+        let h = with_clip(mix(mix(3, meta[1].to_u64()), pair(meta[2], meta[3])), fb, meta[0])
+        h = with_floats(with_floats(h, ctrl), end_w)
+        h = with_halves(with_halves(h, std.simd.f16x4.to_array(s.arc)), std.simd.f16x4.to_array(s.ink))
+        // A line leaves its middle point unused, which can only make the area too large.
+        let (top, bottom) = (min3(ctrl[1], ctrl[3], end_w[1]), max3(ctrl[1], ctrl[3], end_w[1]))
+        if !add(mut strips, top - end_w[2] * 2.0, bottom + end_w[2] * 2.0, h) { return false }
+    }
+    for p in fb.images {
+        // A picture can get new contents without any change in the list, so it always counts as new.
+        let rect = std.simd.f32x4.to_array(p.rect)
+        if !add(mut strips, rect[1], rect[1] + rect[3], mix(mix(4, frame), p.image.to_u64())) { return false }
+    }
+    for r in fb.runs {
+        let shift = std.simd.f32x2.to_array(r.shift)
+        if shift != [0.0, 0.0] || r.loose != 0.0 || r.fade_y != 0.0 { return false }
+        let (from, len) = (r.byte_off.to_u64(), r.byte_len.to_u64())
+        if from + len > text.len { return false }
+        text_bytes += len
+        // `ui` cuts the letters off at the edges of this rectangle.
+        let rect = std.simd.f32x4.to_array(r.rect)
+        let clip = std.simd.f32x4.to_array(r.clip)
+        let look = pair(r.size_milli.to_u32(), (r.face.to_u32() << 8) | r.align.to_u32())
+        let ink = (r.rgba[0].to_u32() << 24) | (r.rgba[1].to_u32() << 16) | (r.rgba[2].to_u32() << 8) | r.rgba[3].to_u32()
+        let h = with_floats(mix(mix(5, look), ink.to_u64()), rect)
+        if (r.align & ui.engine.RUN_CLIP_INDEX) != 0 {
+            h = with_clip(h, fb, clip[0].to_bits())
+            clip[0] = 0.0
+        }
+        h = with_text(with_floats(h, clip), text[from..from + len])
+        if !add(mut strips, rect[1], rect[1] + rect[3], h) { return false }
+    }
+    text_bytes <= MAX_TEXT_BYTES
+}
+
+/// False when the place is not a number.
+priv fn add(mut strips: Vec<u64>, top: f32, bottom: f32, h: u64) -> bool {
+    if !std.f32.is_finite(top) || !std.f32.is_finite(bottom) { return false }
+    let count = strips.len()
+    let first = std.f32.floor((top - SOFT_EDGE) / STRIP)
+    let last = std.f32.floor((bottom + SOFT_EDGE) / STRIP)
+    if last < 0.0 || first >= count.to_f32() { return true }
+    let from: u64 = if first > 0.0 { first.to_u64() } else { 0 }
+    let to: u64 = if last < count.to_f32() { last.to_u64() + 1 } else { count }
+    for i in from..to { strips[i] = mix(strips[i], h) }
+    true
+}
+
+priv fn min3(a: f32, b: f32, c: f32) -> f32 { std.num.min(a, std.num.min(b, c)) }
+priv fn max3(a: f32, b: f32, c: f32) -> f32 { std.num.max(a, std.num.max(b, c)) }
+
+/// The order counts, because things drawn later lie on top.
+@inline
+priv fn mix(h: u64, x: u64) -> u64 {
+    let m = (h.rotate_left(27) ^ x).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+    m ^ (m >> 32)
+}
+
+@inline
+priv fn pair(a: u32, b: u32) -> u64 { (a.to_u64() << 32) | b.to_u64() }
+
+@inline
+priv fn with_floats(h: u64, x: [f32; 4]) -> u64 {
+    mix(mix(h, pair(x[0].to_bits(), x[1].to_bits())), pair(x[2].to_bits(), x[3].to_bits()))
+}
+
+@inline
+priv fn with_halves(h: u64, x: [f16; 4]) -> u64 {
+    mix(h, pair((x[0].to_bits().to_u32() << 16) | x[1].to_bits().to_u32(), (x[2].to_bits().to_u32() << 16) | x[3].to_bits().to_u32()))
+}
+
+/// Takes the clip itself, because the same number can stand for another clip in the next frame.
+priv fn with_clip(h: u64, fb: ui.engine.FrameBuffers, index: u32) -> u64 {
+    if index.to_u64() >= fb.clips.len() { return mix(h, index.to_u64()) }
+    let clip = fb.clips[index.to_u64()]
+    with_floats(with_floats(h, std.simd.f32x4.to_array(clip.rect)), std.simd.f32x4.to_array(clip.radii))
+}
+
+priv fn with_text(h: u64, text: [u8]) -> u64 {
+    let out = mix(h, text.len)
+    let i: u64 = 0
+    while i + 8 <= text.len {
+        out = mix(out, std.bytes.load_u64_le(text, i))
+        i += 8
+    }
+    let rest: u64 = 0
+    while i < text.len {
+        rest = (rest << 8) | text[i].to_u64()
+        i += 1
+    }
+    mix(out, rest)
+}

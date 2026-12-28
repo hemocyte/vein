@@ -62,7 +62,7 @@ Full screen, medians, all variants in rotating order over four rounds:
 
 At 800x600, both changes took Vein from 4.8 to 3.5 ms, against 3.2 ms for Alacritty. Only the order within one table can be compared: runs at other times differed by up to 1.7 ms for the same program.
 
-The first fix left the rectangle out when the background was the colour that `ui` clears the window to. Since the themes, Vein never uses the rectangle. See "Themes".
+The first fix left the rectangle out when the background was the colour that `ui` clears the window to. Since the themes, Vein never uses the rectangle, and since the panels it chooses the colour of the clearing itself. See "Themes" and "Panels".
 
 The test forced the smaller area from outside with a shim. wgpu-native has no call for it. The Intel driver does offer it, as `VK_KHR_incremental_present`. The clock of the graphics card wasn't fixed, because that needs root.
 
@@ -119,7 +119,7 @@ With a settings file, start time and typing delay are the same as before: 141 ag
   | Theme `nord`, two triangles | 5.76 |
   | Alacritty | 4.62 |
 
-- The colour values come from github.com/mbadolato/iTerm2-Color-Schemes, except for `dark` and `light`, which are `ui`'s own.
+- The colour values come from github.com/mbadolato/iTerm2-Color-Schemes, except for `dark` and `light`, which are `ui`'s own, and `moss`, which was made for Vein.
 - Selected text gets a quarter of the text colour mixed into its background, because the selection colours of many themes need another text colour too.
 - The sidebar and messages always keep enough contrast, also when the user's colours don't.
 - Themes don't follow the system's dark mode. `ui` does not report it on Linux.
@@ -275,7 +275,7 @@ Not tried: AMD, Nvidia, two cards, older Intel cards, ARM, GNOME, a real X11 des
 - While a tab is being named, no key reaches its shell, and its panes don't have the focus. The field itself comes from `ui` (`TextField`), but Vein draws it, with a cursor that doesn't blink. A tab is found again by its `id`, because its place in the list can change meanwhile.
 - Output in the first half second after leaving a tab doesn't count as new. Many programs draw once more when they lose the focus.
 
-Medians against the version without a sidebar, measured as under "Fine-tuning":
+The numbers are from before the panels. Medians against the version without a sidebar, measured as under "Fine-tuning":
 
 | | Before | Hidden, no pins | Open, ten pinned tabs |
 |---|---|---|---|
@@ -288,6 +288,35 @@ An idle window uses no measurable processor time in any of the three.
 
 Not built: moving tabs by dragging, and another width.
 
+## Panels
+
+The look of the window: the sidebar and the panes on a darker ground, with 8 points around and between the panes. `layout.blood` works out the places, `background.blood` draws the panels, `theme.blood` works out the colours of everything around them (`chrome_for`). Decisions:
+
+- The window is cleared to the colour of the panels, and Vein draws the ground around them and the corners on top. Clearing costs the graphics card nothing. The first version cleared to `ui`'s grey and filled the ground and the panels, and a frame that redraws the whole window took 1 ms longer.
+- `ui` always clears to its own grey. `clear_color.c` changes that, through an option of the linker in `tools/clang-wgpu`. On a Mac, or without the option, Vein fills everything itself.
+- A pane whose program set another background is filled on its own.
+- The ground, the rows and the edge come from the background and the text colour of the theme. So every theme has them, and so do the user's own colours. The text on them always keeps enough contrast.
+- `ui` asks the desktop for a title bar, which GNOME doesn't draw, and it can't move, hide or enlarge the window. `window_frame.c` sends those requests itself. It finds the window by looking at the listeners that `ui` adds. Vein shows its own buttons only when nobody draws a title bar.
+
+Medians in ms unless noted, 1920x1080, measured as under "Fine-tuning". Two copies of one program differ by about 0.1 ms in typing:
+
+| | Before | Panels |
+|---|---|---|
+| Typing, sidebar hidden | 2.02 | 2.10 |
+| Typing, sidebar open, ten pinned tabs | 2.10 | 2.12 |
+| Typing, two panes | 2.08 | 2.14 |
+| Whole window redrawn, sidebar hidden | 2.81 | 2.88 |
+| Whole window redrawn, sidebar open | 3.02 | 3.05 |
+| Start, sidebar hidden | 23.8 | 24.0 |
+| Start, sidebar open, ten pinned tabs | 31.4 | 30.7 |
+| Plain, coloured and Unicode text, MB/s | 314, 192, 170 | 311, 189, 168 |
+| Memory, hidden and open, MB | 21.8, 23.1 | 22.3, 23.0 |
+| Graphics memory, MB | 31.9 | 31.9 |
+
+No single difference in typing is larger than the noise, but all of them were slower in that run, so a key press may take about 0.05 ms longer. In two later runs of the finished version, with the sidebar open, it was 0.02 ms faster and 0.03 ms slower. The window buttons made no difference.
+
+Not built: resizing by the edge of the window where there is no title bar, and round corners of the window itself. Not tried: GNOME, X11, a Mac. sway doesn't hide or enlarge windows, so there only the requests were checked.
+
 ## Next
 
-1. Run Vein on the Ubuntu desktop and the Mac. GNOME draws no title bar for `ui` windows under Wayland, so check whether the window can be moved and closed, and whether typing leaves old pixels behind.
+1. Run Vein on the Ubuntu desktop and the Mac. On GNOME, check the window buttons, moving the window, and whether typing leaves old pixels behind.

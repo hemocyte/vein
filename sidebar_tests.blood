@@ -6,28 +6,50 @@ test "a narrow window keeps more than half for the panes" {
 }
 
 test "the pointer finds the row, the pin and the cross" {
-    assert side_hit(220.0, 600.0, 3, 0.0, 100.0, 10.0) == .Some(.Row(0))
-    assert side_hit(220.0, 600.0, 3, 0.0, 185.0, 50.0) == .Some(.Pin(1))
-    assert side_hit(220.0, 600.0, 3, 0.0, 219.0, 90.0) == .Some(.Close(2))
-    assert side_hit(220.0, 600.0, 3, 0.0, 100.0, 130.0) is .None
-    assert side_hit(220.0, 600.0, 3, 0.0, 220.0, 10.0) is .None
-    assert side_hit(220.0, 600.0, 3, 0.0, -1.0, -1.0) is .None
-    assert side_hit(0.0, 600.0, 3, 0.0, 0.0, 10.0) is .None
-    assert side_hit(220.0, 100.0, 9, 50.0, 100.0, 40.0) == .Some(.Row(2))
+    let r = Rows { tabs: 3, pinned: 0, height: 600.0 }
+    assert r.hit(220.0, 0.0, 100.0, 10.0) == .Some(.Row(0))
+    assert r.hit(220.0, 0.0, 200.0, 50.0) == .Some(.Pin(1))
+    assert r.hit(220.0, 0.0, 219.0, 130.0) == .Some(.Close(2))
+    // Between two rows, below the last one, and beside them.
+    assert r.hit(220.0, 0.0, 100.0, 47.0) is .None
+    assert r.hit(220.0, 0.0, 100.0, 150.0) is .None
+    assert r.hit(220.0, 0.0, 220.0, 10.0) is .None
+    assert r.hit(220.0, 0.0, -1.0, -1.0) is .None
+    assert r.hit(0.0, 0.0, 0.0, 10.0) is .None
+    assert Rows { tabs: 9, pinned: 0, height: 100.0 }.hit(220.0, 50.0, 100.0, 60.0) == .Some(.Row(2))
+}
+
+test "a gap sets the pinned tabs apart" {
+    let r = Rows { tabs: 3, pinned: 2, height: 600.0 }
+    assert r.top(1) == 48.0 && r.top(2) == 110.0
+    assert r.hit(220.0, 0.0, 100.0, 100.0) is .None
+    assert r.hit(220.0, 0.0, 100.0, 112.0) == .Some(.Row(2))
+    assert Rows { pinned: 3, ..r }.top(2) == 96.0
 }
 
 test "a long list scrolls to its end and no further" {
-    assert clamp_scroll(50.0, 3, 600.0) == 0.0
-    assert clamp_scroll(5000.0, 20, 600.0) == 240.0
-    assert clamp_scroll(-5.0, 20, 600.0) == 0.0
+    let r = Rows { tabs: 20, pinned: 0, height: 600.0 }
+    assert Rows { tabs: 3, ..r }.clamp(50.0) == 0.0
+    assert Rows { tabs: 0, ..r }.clamp(50.0) == 0.0
+    assert r.clamp(5000.0) == 358.0
+    assert r.clamp(-5.0) == 0.0
 }
 
 test "the tab in front is scrolled into view, and only if needed" {
-    assert scroll_to(0.0, 2, 600.0) == 0.0
-    assert scroll_to(0.0, 19, 600.0) == 240.0
-    assert scroll_to(240.0, 1, 600.0) == 42.0
+    let r = Rows { tabs: 20, pinned: 0, height: 600.0 }
+    assert r.reveal(0.0, 2) == 0.0
+    assert r.reveal(0.0, 19) == 358.0
+    assert r.reveal(240.0, 1) == 48.0
     // In a window lower than a row the top of the row shows.
-    assert scroll_to(0.0, 1, 20.0) == 42.0
+    assert Rows { height: 20.0, ..r }.reveal(0.0, 1) == 48.0
+}
+
+test "the window buttons are above the rows" {
+    assert button_at(24.0, 18.0) == .Some(.Quit)
+    assert button_at(42.0, 18.0) == .Some(.Hide)
+    assert button_at(60.0, 18.0) == .Some(.Zoom)
+    assert button_at(100.0, 18.0) is .None
+    assert button_at(24.0, rows_from(true)) is .None
 }
 
 test "moving a tab keeps the same one in front" {

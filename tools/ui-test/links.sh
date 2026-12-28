@@ -22,7 +22,7 @@ quit() { kill $app 2>/dev/null; wait $app 2>/dev/null; }
 # Clears the window and prints $1, for printf, on the first line.
 show() { printf '%s' "$1" > "$work/text"; run "clear; printf \"\$(cat $work/text)\"; echo"; }
 # Moves to column $1 of line $2, both from 0.
-at() { d move $((10 + (2 * $1 + 1) * 880 / (2 * cols))) $((8 + (2 * $2 + 1) * 584 / (2 * rows))); sleep 0.05; }
+at() { d move $((18 + (2 * $1 + 1) * 864 / (2 * cols))) $((16 + (2 * $2 + 1) * 568 / (2 * rows))); sleep 0.05; }
 # Clicks at column $2 of line $3 while holding $1, and answers what was opened.
 click() {
   : > "$work/opened"; at "$2" "${3:-0}"

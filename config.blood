@@ -6,7 +6,7 @@ struct Config {
     /// A font family, or "" for the system's own monospaced font.
     font: str = ""
     font_size: f32 = 13.0
-    theme: str = "dark"
+    theme: str = "moss"
     /// The user's own colours, on top of the theme.
     colors: Vec<OwnColor> = []
     /// The program in new tabs and splits, or "" for the user's login shell.

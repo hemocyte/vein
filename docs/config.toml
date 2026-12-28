@@ -7,9 +7,9 @@ font = ""
 # In points, from 6 to 72.
 font_size = 13
 
-# dark, light, catppuccin-latte, catppuccin-mocha, dracula, gruvbox-dark, gruvbox-light, nord,
+# moss, dark, light, catppuccin-latte, catppuccin-mocha, dracula, gruvbox-dark, gruvbox-light, nord,
 # solarized-dark, solarized-light or tokyo-night.
-theme = "dark"
+theme = "moss"
 
 # The full path of the program in new tabs and splits. "" is your login shell.
 shell = ""

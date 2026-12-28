@@ -1,7 +1,21 @@
 namespace vein
 
+priv fn legible(theme: ui.terminal.Theme) -> bool {
+    let c = chrome_for(theme)
+    for back in [c.ground, c.row, c.hover] {
+        if ui.terminal.srgb_contrast_ratio(c.ink, back) < 4.4 || ui.terminal.srgb_contrast_ratio(c.mark, back) < 2.9 { return false }
+    }
+    c.ground != theme.bg && c.row != c.ground
+}
+
 test "Vein's own text stays readable with any colours" {
+    for name in theme_names().split(", ") { assert legible(theme_with(name, [])) }
     let theme = dark_theme()
     theme.fg = theme.bg
-    assert ui.terminal.srgb_contrast_ratio(bar_ink(theme), theme.bg) >= 4.4
+    assert legible(theme)
+    // The ground can't be darker than black.
+    theme.bg = ui.terminal.Srgb { r: 0, g: 0, b: 0 }
+    assert legible(theme)
+    theme.bg = ui.terminal.Srgb { r: 128, g: 128, b: 128 }
+    assert legible(theme)
 }

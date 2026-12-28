@@ -9,16 +9,12 @@ echo "ref: refs/heads/topic" > "$work/one/.git/HEAD"
 printf '#!/bin/bash\nPS1="$ " exec bash --norc --noprofile -i\n' > "$work/shell"; chmod +x "$work/shell"
 source "$root/tools/ui-test/lib.sh"
 export HOME=$work XDG_STATE_HOME=$work/state SHELL=$work/shell; file=$XDG_STATE_HOME/vein/tabs.json
-pixel() { grim -g "$1,$2 1x1" -t ppm - | tail -c 3 | od -An -tx1 | tr -d ' \n'; }
 open() { "$vein" 2>> "$out/errors" & app=$!; sleep 1; }
 quit() { key ctrl+shift+q; wait $app 2>/dev/null; }
 # What the file says, as NAME:FOLDER,FOLDER for every tab.
 saved() { python3 -c 'import json,sys
 for t in json.load(open(sys.argv[1]))["tabs"]: print(t["name"] + ":" + ",".join(n["folder"].split("/")[-1] for n in t["nodes"] if not n["split"]), end=" ")' "$file" 2>&1; }
 name() { run "printf '\e]2;$1\a'"; }
-row() { press 90 $(($1 * 42 - 20)); }
-pin() { press 187 $(($1 * 42 - 20)); }
-cross() { press 209 $(($1 * 42 - 20)); }
 columns() { local s; s=$(ask "stty size"); echo "${s#* }"; }
 
 open; whole=$(columns)
@@ -41,7 +37,7 @@ row 3; pin 3; is "a click on the pin of another tab" "$(saved)" "two:one,two thr
 is "goes after the first pinned one" "$(key alt+2; ask tty)" "$third"
 shot pinned
 # The second line of a row, as a picture to compare. The pointer must not be on the row.
-place() { d move 500 300; sleep 0.2; grim -g "32,$(($1 * 42 - 20)) 150x16" -t ppm - | md5sum; }
+place() { d move 500 300; sleep 0.2; grim -g "20,$(($1 * 48 - 15 + lower)) 150x16" -t ppm - | md5sum; }
 key alt+1; run "cd ../six"; run "cd ../one"; key alt+3; run "cd one"; sleep 1.3; same=$(place 1)
 run "echo 'ref: refs/heads/other' > .git/HEAD"; sleep 1.3; shot checkout
 differs "a checkout in one tab shows in the other" "$(place 1)" "$same"
@@ -49,9 +45,9 @@ run "cd .."; key alt+2; sleep 0.3
 
 row 1; run "cd ../six"; sleep 1.3; is "a new folder is saved" "$(saved)" "two:six,two three:six "
 run "cd ../one"; sleep 1.3
-run "sleep 1; echo hello"; row 3; before=$(pixel 207 12); sleep 1.2
-differs "new output leaves a mark" "$(pixel 207 12)" "$before"; shot mark
-row 1; row 3; is "which goes when the tab was seen" "$(pixel 207 12)" "$before"
+run "sleep 1; echo hello"; row 3; before=$(pixel 205 $((40 + lower))); sleep 1.2
+differs "new output leaves a mark" "$(pixel 205 $((40 + lower)))" "$before"; shot mark
+row 1; row 3; is "which goes when the tab was seen" "$(pixel 205 $((40 + lower)))" "$before"
 
 key alt+1; run "cd ../one"; sleep 1.3; key alt+3; sleep 0.3
 kill -9 $app; wait $app 2>/dev/null; open; sleep 0.3; shot asleep; grey=$(place 1)
@@ -94,6 +90,7 @@ node = lambda f: {"split": "", "share": 0, "folder": f}
 json.dump({"sidebar": True, "tabs": [{"pin": str(i), "name": "tab %d" % i, "focused": 0, "nodes": [node(sys.argv[2] if i else "/no/such/folder")]} for i in range(20)]}, open(sys.argv[1], "w"))' "$file" "$work/two"
 open; is "twenty pinned tabs" "$(shells) $(saved | wc -w)" "1 40"; shot many
 row 5; is "the list is scrolled to the new tab" "$(ask pwd)" "$work/two"
+press 90 570; is "whose row is the last one" "$(ask pwd)" "$work"
 d move 90 100; d scroll -100; sleep 0.2; row 1; shot gone
 is "a folder that is gone becomes the home folder" "$(ask pwd)" "$work"
 quit

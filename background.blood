@@ -1,20 +1,16 @@
-/// The colour behind the text. `ui` can fill it with a rectangle, but its shader for those also does
-/// rounded corners, borders and shadows, and that more than triples the graphics card's work for a
-/// frame. Vein uses two triangles instead, or nothing when `ui` clears the window to that colour.
+/// What is behind the text: panels with round corners, and the ground around them.
+///
+/// `ui` can fill all that with rectangles, but its shader for those also does borders and shadows, and
+/// that more than triples the graphics card's work for a frame. So Vein uses two triangles for each
+/// area, and rectangles only for the corners. Best is to draw nothing at all: `clear_color.c` clears the
+/// window to the colour of the panels, and then only the ground is left to draw.
 namespace vein
 
-/// What `ui` clears a dark window to on Linux. On a Mac it clears to transparent.
-const CLEAR_DARK: ui.terminal.Srgb = ui.terminal.Srgb { r: 22, g: 22, b: 24 }
-const CLEAR_LIGHT: ui.terminal.Srgb = ui.terminal.Srgb { r: 236, g: 236, b: 236 }
+/// `ui`'s own dark background.
+priv const DARK: ui.terminal.Srgb = ui.terminal.Srgb { r: 22, g: 22, b: 24 }
 
 fn dark_theme() -> ui.terminal.Theme {
-    ui.terminal.Theme { bg: CLEAR_DARK, cursor_text: CLEAR_DARK, ..ui.terminal.Theme.dark() }
-}
-
-/// Whether the window already has the theme's background before Vein draws anything.
-fn is_cleared_to(theme: ui.terminal.Theme, platform: ui.terminal.HostPlatform) -> bool {
-    if platform is ui.terminal.HostPlatform.MacOs { return false }
-    theme.bg == (if is_light(theme.bg) { CLEAR_LIGHT } else { CLEAR_DARK })
+    ui.terminal.Theme { bg: DARK, cursor_text: DARK, ..ui.terminal.Theme.dark() }
 }
 
 /// Programs can change the background colour of their pane or reverse its screen at any time.
@@ -31,4 +27,89 @@ fn fill_area(mut v: ui.View<u8>, a: Area, color: ui.terminal.Srgb) {
         ui.engine.tri_solid(a.x, a.y, right, a.y, a.x, bottom, ink, 1.0, ui.engine.NO_CLIP, 0),
         ui.engine.tri_solid(right, a.y, right, bottom, a.x, bottom, ink, 1.0, ui.engine.NO_CLIP, 0),
     ])
+}
+
+/// How round the corners of a panel are. Not more than the room between its edge and its text.
+priv const CORNER: f32 = 10.0
+priv const EDGE: f32 = 1.0
+
+/// One pane as a panel.
+@derive(Copy)
+struct Panel {
+    area: Area
+    color: ui.terminal.Srgb
+    /// Set when the window doesn't have this colour already.
+    filled: bool
+    /// The colour of the line around it.
+    edge: Option<ui.terminal.Srgb>
+}
+
+priv fn Panel.corner(p: Panel) -> f32 { std.f32.min(CORNER, std.f32.min(p.area.w, p.area.h) / 2.0) }
+
+/// The areas that make up an area without the squares in its corners.
+fn without_corners(a: Area, r: f32) -> [Area; 3] {
+    let middle = std.f32.max(0.0, a.w - r * 2.0)
+    [
+        Area { x: a.x + r, w: middle, h: r, ..a },
+        Area { y: a.y + r, h: std.f32.max(0.0, a.h - r * 2.0), ..a },
+        Area { x: a.x + r, y: a.y + a.h - r, w: middle, h: r },
+    ]
+}
+
+priv fn inside(a: Area, by: f32) -> Area {
+    Area { x: a.x + by, y: a.y + by, w: std.f32.max(0.0, a.w - by * 2.0), h: std.f32.max(0.0, a.h - by * 2.0) }
+}
+
+/// A circle in each corner of an area.
+priv fn round_corners(mut v: ui.View<u8>, a: Area, r: f32, color: ui.terminal.Srgb) {
+    let (right, bottom) = (a.x + a.w - r * 2.0, a.y + a.h - r * 2.0)
+    for (x, y) in [(a.x, a.y), (right, a.y), (a.x, bottom), (right, bottom)] {
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, y, r * 2.0, r * 2.0), fill: ui.terminal.srgb_to_ui(color, 1.0), radius: r })
+    }
+}
+
+/// Draws the panels. `ground` lies around them already, but not yet in their corners. A layer draws
+/// every kind of shape in one go, so what lies on top of something else needs a layer of its own.
+fn draw_panels(mut v: ui.View<u8>, panels: Vec<Panel>, ground: ui.terminal.Srgb) {
+    v.stack("corners", ui.Box.fill()) { mut v =>
+        for p in panels {
+            let (a, r) = (p.area, p.corner())
+            for (x, y) in [(a.x, a.y), (a.x + a.w - r, a.y), (a.x, a.y + a.h - r), (a.x + a.w - r, a.y + a.h - r)] {
+                fill_area(mut v, Area { x, y, w: r, h: r }, ground)
+            }
+        }
+    }
+    v.stack("rounds", ui.Box.fill()) { mut v =>
+        for p in panels {
+            let r = p.corner()
+            match p.edge {
+                .Some(edge) => {
+                    round_corners(mut v, p.area, r, edge)
+                    round_corners(mut v, inside(p.area, EDGE), std.f32.max(0.0, r - EDGE), p.color)
+                }
+                .None => round_corners(mut v, p.area, r, p.color),
+            }
+        }
+    }
+    v.stack("fills", ui.Box.fill()) { mut v =>
+        for p in panels {
+            let (a, r) = (p.area, p.corner())
+            if p.filled {
+                for part in without_corners(a, r) { fill_area(mut v, part, p.color) }
+            }
+            let .Some(edge) = p.edge else { continue }
+            let (w, h) = (std.f32.max(0.0, a.w - r * 2.0), std.f32.max(0.0, a.h - r * 2.0))
+            // The circles reach into the panel, so the colour of the edge has to go there.
+            if !p.filled {
+                for x in [a.x + r, a.x + a.w - r * 2.0] {
+                    for y in [a.y, a.y + a.h - r] { fill_area(mut v, Area { x, y, w: r, h: r }, p.color) }
+                }
+                for x in [a.x, a.x + a.w - r * 2.0] {
+                    for y in [a.y + r, a.y + a.h - r * 2.0] { fill_area(mut v, Area { x, y, w: r * 2.0, h: r }, p.color) }
+                }
+            }
+            for y in [a.y, a.y + a.h - EDGE] { fill_area(mut v, Area { x: a.x + r, y, w, h: EDGE }, edge) }
+            for x in [a.x, a.x + a.w - EDGE] { fill_area(mut v, Area { x, y: a.y + r, w: EDGE, h }, edge) }
+        }
+    }
 }

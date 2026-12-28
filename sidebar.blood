@@ -1,45 +1,94 @@
 /// Where the rows of the sidebar are and what they say. No drawing and no I/O.
 namespace vein
 
-const ROW_H: f32 = 42.0
+const ROW_H: f32 = 46.0
+priv const ROW_GAP: f32 = 2.0
+/// Sets the pinned tabs apart from the others.
+priv const GROUP_GAP: f32 = 14.0
 priv const SIDEBAR_W: f32 = 220.0
 /// The most of a narrow window that the sidebar takes.
 priv const SIDEBAR_SHARE: f32 = 0.45
-/// The room for the pin and for the cross, at the right end of a row.
-const ICON_W: f32 = 22.0
+/// The room for the pin and, below it, the cross at the right end of a row.
+const ICON_W: f32 = 28.0
+/// Above the first row, when the window has no buttons of its own to show there.
+priv const TOP_H: f32 = MARGIN
+/// The same with the buttons.
+priv const BUTTONS_H: f32 = 36.0
+/// How far apart the buttons are, and the middle of the first one.
+const BUTTON_STEP: f32 = 18.0
+const BUTTON_X: f32 = 24.0
 
 @derive(Copy, Eq, Show)
 enum SideHit {
     Row(u64)
     Pin(u64)
     Close(u64)
+    Button(WindowButton)
 }
 
-fn SideHit.tab(hit: SideHit) -> u64 {
-    match hit { .Row(tab) | .Pin(tab) | .Close(tab) => tab }
+/// In the order in which they are drawn.
+@derive(Copy, Eq, Show)
+enum WindowButton { Quit, Hide, Zoom }
+
+const BUTTONS: [WindowButton; 3] = [.Quit, .Hide, .Zoom]
+
+/// The rows, of which `height` points show at a time. The pinned tabs come first.
+@derive(Copy, Eq, Show)
+struct Rows {
+    tabs: u64
+    pinned: u64
+    height: f32
+}
+
+fn SideHit.tab(hit: SideHit) -> Option<u64> {
+    match hit {
+        .Row(tab) | .Pin(tab) | .Close(tab) => .Some(tab),
+        .Button(_) => .None,
+    }
 }
 
 fn sidebar_width(window: f32) -> f32 { std.f32.round(std.f32.min(SIDEBAR_W, window * SIDEBAR_SHARE)) }
 
+/// Where the rows start. `buttons` says that the window buttons are above them.
+fn rows_from(buttons: bool) -> f32 { if buttons { BUTTONS_H } else { TOP_H } }
+
+/// The top of a row in a list that isn't scrolled.
+fn Rows.top(r: Rows, tab: u64) -> f32 {
+    tab.to_f32() * (ROW_H + ROW_GAP) + (if r.pinned > 0 && tab >= r.pinned { GROUP_GAP } else { 0.0 })
+}
+
 /// How far the list may be scrolled: never past its last row.
-fn clamp_scroll(scroll: f32, tabs: u64, height: f32) -> f32 {
-    std.f32.max(0.0, std.f32.min(scroll, tabs.to_f32() * ROW_H - height))
+fn Rows.clamp(r: Rows, scroll: f32) -> f32 {
+    if r.tabs == 0 { return 0.0 }
+    std.f32.max(0.0, std.f32.min(scroll, r.top(r.tabs - 1) + ROW_H - r.height))
 }
 
 /// Scrolls just far enough to show the whole row of `tab`.
-fn scroll_to(scroll: f32, tab: u64, height: f32) -> f32 {
-    let top = tab.to_f32() * ROW_H
-    std.f32.min(top, std.f32.max(scroll, top + ROW_H - height))
+fn Rows.reveal(r: Rows, scroll: f32, tab: u64) -> f32 {
+    let top = r.top(tab)
+    std.f32.min(top, std.f32.max(scroll, top + ROW_H - r.height))
 }
 
-/// What lies under the pointer in a sidebar of `width` by `height`.
-fn side_hit(width: f32, height: f32, tabs: u64, scroll: f32, x: f32, y: f32) -> Option<SideHit> {
-    if x < 0.0 || x >= width || y < 0.0 || y >= height { return .None }
-    let tab = ((y + scroll) / ROW_H).to_u64()
-    if tab >= tabs { return .None }
-    if x >= width - ICON_W { return .Some(.Close(tab)) }
-    if x >= width - ICON_W * 2.0 { return .Some(.Pin(tab)) }
-    .Some(.Row(tab))
+/// What lies under the pointer in a list of `width`. `y` counts from the top of the list.
+fn Rows.hit(r: Rows, width: f32, scroll: f32, x: f32, y: f32) -> Option<SideHit> {
+    if x < MARGIN || x >= width || y < 0.0 || y >= r.height { return .None }
+    for tab in 0..r.tabs {
+        let below = y + scroll - r.top(tab)
+        if below < 0.0 { return .None }
+        if below >= ROW_H { continue }
+        if x < width - ICON_W { return .Some(.Row(tab)) }
+        return .Some(if below < ROW_H / 2.0 { .Pin(tab) } else { .Close(tab) })
+    }
+    .None
+}
+
+/// The window button at a place in the sidebar.
+fn button_at(x: f32, y: f32) -> Option<WindowButton> {
+    if y < MARGIN || y >= BUTTONS_H { return .None }
+    for i in 0..BUTTONS.len {
+        if std.f32.abs(x - BUTTON_X - i.to_f32() * BUTTON_STEP) < BUTTON_STEP / 2.0 { return .Some(BUTTONS[i]) }
+    }
+    .None
 }
 
 /// Where `active` is after the tab at `from` moved to `to`.

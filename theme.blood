@@ -28,8 +28,10 @@ priv struct Preset {
     colors: str
 }
 
-/// Taken from github.com/mbadolato/iTerm2-Color-Schemes, which other terminals use as well.
+/// All but `moss` are taken from github.com/mbadolato/iTerm2-Color-Schemes, which other terminals use
+/// as well.
 priv fn presets() -> Vec<Preset> { [
+    Preset { name: "moss", colors: "171e1b d6dfd9 a7dcb4 171e1b 2a3530 e58a7b 86c295 d8bd74 7fb7c9 c6a0c8 7cc4b4 c3cec7 72807a f2a294 a7dcb4 ead08c 9fd0e0 dbb8dc 9cdccd eef4f0" },
     Preset { name: "catppuccin-latte", colors: "eff1f5 4c4f69 dc8a78 eff1f5 bcc0cc d20f39 40a02b df8e1d 1e66f5 ea76cb 179299 5c5f77 acb0be e7103f 46b02f e49931 3878f6 ef95d7 19a1a8 6c6f85" },
     Preset { name: "catppuccin-mocha", colors: "1e1e2e cdd6f4 f5e0dc 1e1e2e 45475a f38ba8 a6e3a1 f9e2af 89b4fa f5c2e7 94e2d5 bac2de 585b70 f7aec2 c2ecbf fcd682 aeccfc f398da b1eae1 a6adc8" },
     Preset { name: "dracula", colors: "282a36 f8f8f2 f8f8f2 282a36 21222c ff5555 50fa7b f1fa8c bd93f9 ff79c6 8be9fd f8f8f2 6272a4 ff6e6e 69ff94 ffffa5 d6acff ff92df a4ffff ffffff" },
@@ -141,4 +143,57 @@ fn theme_with(name: str, own: Vec<OwnColor>) -> ui.terminal.Theme {
         }
     }
     theme
+}
+
+/// The colours around the panels. They come from the theme, so that every theme gets them.
+@derive(Copy)
+struct Chrome {
+    /// Behind the panels and the sidebar.
+    ground: ui.terminal.Srgb
+    /// The row of the tab in front, and of the one under the pointer.
+    row: ui.terminal.Srgb
+    hover: ui.terminal.Srgb
+    /// Around the pane with the focus.
+    edge: ui.terminal.Srgb
+    ink: ui.terminal.Srgb
+    /// The mark for new output.
+    mark: ui.terminal.Srgb
+}
+
+/// Below this a background is too dark for a ground that is darker still.
+priv const NEARLY_BLACK: u8 = 20
+
+priv fn blend(a: u8, b: u8, percent: u32) -> u8 { ((a.to_u32() * (100 - percent) + b.to_u32() * percent + 50) / 100).to_u8() }
+
+/// `a` with some percent of `b` in it.
+priv fn toned(a: ui.terminal.Srgb, b: ui.terminal.Srgb, percent: u32) -> ui.terminal.Srgb {
+    ui.terminal.Srgb { r: blend(a.r, b.r, percent), g: blend(a.g, b.g, percent), b: blend(a.b, b.b, percent) }
+}
+
+/// The colour, or one close to it that can be read on both backgrounds. `harder` is the one that is
+/// closer to the colour of the text.
+priv fn readable(c: ui.terminal.Srgb, easier: ui.terminal.Srgb, harder: ui.terminal.Srgb, ratio: f32) -> ui.terminal.Srgb {
+    ui.terminal.ensure_min_contrast(ui.terminal.ensure_min_contrast(c, easier, ratio), harder, ratio)
+}
+
+fn chrome_for(theme: ui.terminal.Theme) -> Chrome {
+    let black = ui.terminal.Srgb { r: 0, g: 0, b: 0 }
+    let bg = theme.bg
+    let fg = ui.terminal.ensure_min_contrast(theme.fg, bg, 4.5)
+    let (ground, row) = if is_light(bg) {
+        (toned(bg, black, 7), bg)
+    } else if bg.r < NEARLY_BLACK && bg.g < NEARLY_BLACK && bg.b < NEARLY_BLACK {
+        (toned(bg, fg, 10), toned(bg, fg, 22))
+    } else {
+        (toned(bg, black, 45), toned(bg, fg, 5))
+    }
+    let (easier, harder) = if is_light(bg) { (row, ground) } else { (ground, row) }
+    Chrome {
+        ground,
+        row,
+        hover: toned(ground, row, 50),
+        edge: toned(bg, theme.cursor, 45),
+        ink: readable(fg, easier, harder, 4.5),
+        mark: readable(theme.cursor, easier, harder, 3.0),
+    }
 }

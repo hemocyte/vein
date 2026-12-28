@@ -43,7 +43,7 @@ blood build --release vein.main -o build/vein
 | Close the window | Ctrl+Shift+Q | Cmd+Q |
 | Open a link | Ctrl+click | Cmd+click |
 
-Closing a pane or the window ends its programs without asking. A click focuses a pane, and dragging the line between two panes resizes them. New tabs and splits start in the folder of the pane you were in.
+Closing a pane or the window ends its programs without asking. A click focuses a pane, and dragging the gap between two panes resizes them. New tabs and splits start in the folder of the pane you were in.
 
 A shortcut with nothing to do goes to the program: Alt+3 with two tabs, or Ctrl+Shift+Left in the leftmost pane.
 
@@ -58,6 +58,12 @@ A pinned tab is still there the next time you open Vein, with its name, its spli
 `exit` in the last shell of a pinned tab leaves it in the list, grey. The close shortcut and the cross remove it for good, and so does taking the pin out of a grey one.
 
 The pinned tabs are in `~/.local/state/vein/tabs.json`, or under `$XDG_STATE_HOME` when that is set. All windows share them, but a window shows the pins of another one only after it is opened again.
+
+## The window
+
+The panes lie as panels on a darker ground, or on a lighter one when the background is black. With more than one pane, the one that you type in has an edge in the colour of the cursor.
+
+GNOME draws no title bar for Vein. There, and on other desktops without one, the sidebar has buttons at the top to close, hide and enlarge the window. They are dots until the pointer is over them. The window moves when you drag the ground, around the panes or in the empty part of the sidebar. Without the sidebar there are no buttons, but the ground still works. Vein can't be resized by its edge there.
 
 ## Links
 
@@ -86,7 +92,7 @@ theme = "nord"
 background = "#1e1e2e"
 ```
 
-There are eleven themes: `dark`, `light`, `catppuccin-latte`, `catppuccin-mocha`, `dracula`, `gruvbox-dark`, `gruvbox-light`, `nord`, `solarized-dark`, `solarized-light` and `tokyo-night`. Colors under `[colors]` replace single colors of the theme.
+There are twelve themes: `moss`, which is the default, `dark`, `light`, `catppuccin-latte`, `catppuccin-mocha`, `dracula`, `gruvbox-dark`, `gruvbox-light`, `nord`, `solarized-dark`, `solarized-light` and `tokyo-night`. Colors under `[colors]` replace single colors of the theme.
 
 Signs such as `->` and `!=` join into one when the font has ligatures, as Fira Code, JetBrains Mono and Cascadia Code do. Ubuntu has them as `fonts-firacode`, `fonts-jetbrains-mono` and `fonts-cascadia-code`. There is no setting to turn ligatures off. Pick a font without them instead, such as JetBrains Mono NL or Cascadia Mono.
 
@@ -109,7 +115,7 @@ VEIN_SIZE=800x600 tools/bench/bench.sh latency 1
 
 Run `tools/bench/get-sway.sh` once first. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. The benchmark only works on Linux, so there is nothing to measure the Mac with yet. `VEIN_TRACE=1` makes Vein print when its window, fonts and first frame were ready.
 
-`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, `sidebar.sh` pins tabs and starts Vein again, `names.sh` names tabs, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, `images.sh` shows pictures, `ligatures.sh` compares a font with its twin without ligatures, `changed.sh` looks for old pixels that stay on the screen, also against a Vein that draws every frame whole (`VEIN_DRAW_ALL=1`), and `start.sh` checks which graphics drivers get loaded. Each takes about a minute or less:
+`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, `sidebar.sh` pins tabs and starts Vein again, `names.sh` names tabs, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, `images.sh` shows pictures, `ligatures.sh` compares a font with its twin without ligatures, `changed.sh` looks for old pixels that stay on the screen, also against a Vein that draws every frame whole (`VEIN_DRAW_ALL=1`), `start.sh` checks which graphics drivers get loaded, and `buttons.sh` presses the window buttons. With `VEIN_OWN_BUTTONS=1`, `sidebar.sh`, `names.sh` and `changed.sh` test the sidebar with the window buttons. Each takes about a minute or less:
 
 ```sh
 tools/ui-test/build.sh
@@ -123,4 +129,5 @@ VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/images.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/ligatures.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/changed.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/start.sh
+VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/buttons.sh
 ```

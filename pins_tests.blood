@@ -75,7 +75,7 @@ test "a share or a focus outside the tab is put right" {
     let next: u64 = 1
     let .Some(tab) = unpack(SavedTab { nodes, focused: 9, ..pinned("a", "") }, mut next) else { assert false; return }
     assert tab.focused == 1
-    let .Some(area) = tab.layout(Area { x: 0.0, y: 0.0, w: 100.0, h: 101.0 }).place_of(2) else { assert false; return }
+    let .Some(area) = tab.layout(Area { x: 0.0, y: 0.0, w: 100.0, h: 108.0 }).place_of(2) else { assert false; return }
     assert area.h == 10.0
 }
 

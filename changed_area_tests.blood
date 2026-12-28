@@ -1,6 +1,6 @@
 namespace vein
 
-priv const LOOK: Look = Look { width: 400.0, height: 160.0, scale: 1.0, light: false, fonts: 0 }
+priv const LOOK: Look = Look { width: 400.0, height: 160.0, scale: 1.0, light: false, ground: ui.terminal.Srgb { r: 1, g: 2, b: 3 }, fonts: 0 }
 
 /// A line of text that is 16 points high, like the ones `ui` makes.
 priv fn line(y: f32, from: u64, len: u64) -> ui.engine.TextRun {
@@ -58,7 +58,7 @@ test "a frame without changes marks one strip, because no bands means the whole 
 }
 
 test "another size, scale, theme or font redraws the whole window" {
-    for other in [Look { height: 168.0, ..LOOK }, Look { width: 401.0, ..LOOK }, Look { scale: 2.0, ..LOOK }, Look { light: true, ..LOOK }, Look { fonts: 1, ..LOOK }] {
+    for other in [Look { height: 168.0, ..LOOK }, Look { width: 401.0, ..LOOK }, Look { scale: 2.0, ..LOOK }, Look { light: true, ..LOOK }, Look { ground: ui.terminal.Srgb { r: 1, g: 2, b: 4 }, ..LOOK }, Look { fonts: 1, ..LOOK }] {
         let c = ChangedArea {}
         let _ = show_lines(mut c, LOOK, ["a"])
         assert show_lines(mut c, other, ["a"]).is_empty()

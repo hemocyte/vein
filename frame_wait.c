@@ -17,13 +17,16 @@
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
+// In window_frame.c.
+HIDDEN void (**vein_listener(struct wl_proxy *proxy, void (**listener)(void)))(void);
+
 static _Atomic(struct wl_proxy *) callback;
 
 HIDDEN int wl_proxy_add_listener(struct wl_proxy *proxy, void (**listener)(void), void *data) {
     static int (*_Atomic real)(struct wl_proxy *, void (**)(void), void *);
     if (!real) real = (int (*)(struct wl_proxy *, void (**)(void), void *))dlsym(RTLD_NEXT, "wl_proxy_add_listener");
     if (strcmp(wl_proxy_get_class(proxy), "wl_callback") == 0) callback = proxy;
-    return real(proxy, listener, data);
+    return real(proxy, vein_listener(proxy, listener), data);
 }
 
 HIDDEN void wl_proxy_destroy(struct wl_proxy *proxy) {

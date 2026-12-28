@@ -14,8 +14,7 @@ quit() { key ctrl+shift+q; wait $app 2>/dev/null; }
 window() { sleep 0.1; swaymsg -t get_tree | jq -r '.. | objects | select(.pid? == '$app') | .name' | head -1; }
 saved() { sleep 0.1; jq -r '[.tabs[] | .name + "/" + (.given // "-")] | join(" ")' "$file" 2>&1; }
 title() { run "printf '\e]2;$1\a'"; }
-row() { press 90 $(($1 * 42 - 20)); }
-twice() { d move 90 $(($1 * 42 - 20)); d down; d up; d down; d up; sleep 0.3; }
+twice() { d move $(at_row "$1"); d down; d up; d down; d up; sleep 0.3; }
 # Names the tab in front with the shortcut.
 call() { key ctrl+shift+r; d type "$1"; key Return; }
 
@@ -43,8 +42,8 @@ call server; title third; is "a program can't change a name" "$(window)" server
 key ctrl+shift+t; title other; twice 1; d type "by mouse"; shot mouse; row 2
 is "a click elsewhere keeps the name" "$(window)" other
 row 1; is "of the tab that was clicked twice" "$(window)" "by mouse"
-twice 1; press 60 22; press 60 22; press 45 14; sleep 0.5; press 60 22; d type "X"; key Return; is "a click in the field moves the cursor" "$(window | tr -d X) $(window | wc -c)" "by mouse 10"
-twice 1; key End; press 60 22; press 600 300; is "a click on a pane ends it" "$(ask echo\ ok)" ok
+twice 1; press 60 $((22 + lower)); press 60 $((22 + lower)); press 45 $((14 + lower)); sleep 0.5; press 60 $((22 + lower)); d type "X"; key Return; is "a click in the field moves the cursor" "$(window | tr -d X) $(window | wc -c)" "by mouse 10"
+twice 1; key End; press 60 $((22 + lower)); press 600 300; is "a click on a pane ends it" "$(ask echo\ ok)" ok
 twice 2; d type "half"; key ctrl+shift+t; title new; key alt+2; is "a shortcut keeps the name and does its work" "$(window)" half
 key alt+1; twice 1; d type "by mouse"; key alt+3; is "Alt with a digit changes the tab" "$(window)" new
 run "sleep 0.7; exit"; key alt+1; twice 1; d type "still"; sleep 0.9; d type " here"; key Return

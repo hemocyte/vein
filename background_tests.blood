@@ -5,14 +5,17 @@ priv fn show(mut pane: ui.terminal.PaneState, output: str) {
     pane.feed(std.bytes.of_str(output).view_of(), 0, mut actions)
 }
 
-test "Vein's own theme needs no drawing on Linux, and any other background does" {
-    assert is_cleared_to(dark_theme(), .Other)
-    assert !is_cleared_to(theme_with("nord", []), .Other)
-    assert !is_cleared_to(theme_with("light", []), .Other)
+test "the areas of a panel cover all of it but the corners" {
+    let covered = 0.0f32
+    for a in without_corners(Area { x: 5.0, y: 5.0, w: 100.0, h: 60.0 }, 10.0) { covered += a.w * a.h }
+    assert covered == 100.0 * 60.0 - 4.0 * 100.0
 }
 
-test "a Mac always draws the background, because its window clears to transparent" {
-    assert !is_cleared_to(dark_theme(), .MacOs)
+test "the ground is everything beside the panels" {
+    let parts = around(Area { x: 0.0, y: 0.0, w: 900.0, h: 600.0 }, panes_area(900.0, 600.0, 220.0, false))
+    let covered = 0.0f32
+    for a in parts { covered += a.w * a.h }
+    assert covered == 900.0 * 600.0 - 664.0 * 584.0
 }
 
 test "a program can change its background, reset it and reverse the screen" {

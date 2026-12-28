@@ -70,9 +70,15 @@ fn frame_at(last_present_ns: u64, gap_ns: u64, echo_by_ns: Option<u64>, urgent: 
     }
 }
 
-/// See `frame_wait.c`.
+/// See `frame_wait.c` and `window_frame.c`.
 extern service FrameSys {
     priv fn frame_waits() -> i32 = "vein_frame_waits"
+    /// Whether nobody draws a title bar around the window.
+    priv fn bare() -> i32 = "vein_window_bare"
+    /// Lets the pointer drag the window while its button is down.
+    priv fn move_along() = "vein_window_move"
+    priv fn hide() = "vein_window_hide"
+    priv fn zoom() = "vein_window_zoom"
 }
 
 /// Whether the compositor still has to show the last frame. `ui` would wait for that before it shows
@@ -92,10 +98,10 @@ fn wait_ms(now_ns: u64, until: u64) -> u64 {
 /// Shows a finished frame, and tells the compositor which rows are different from the last one. False
 /// when the frame has to be made again, because it was made for a part of the window and then the
 /// whole window was needed.
-priv fn present(mut scene: ui.Scene<u8>, mut win: ui.Window, mut changed: ChangedArea, kind: ui.engine.FrameKind, width: f32, height: f32) -> bool
+priv fn present(mut scene: ui.Scene<u8>, mut win: ui.Window, mut changed: ChangedArea, kind: ui.engine.FrameKind, app: App) -> bool
     needs { ui.WindowHost, AreaSys }
 {
-    let look = Look { width, height, scale: window_scale(win), light: win.core.theme is ui.tokens.Theme.Light, fonts: win.fontset_rev }
+    let look = Look { width: app.width, height: app.height, ground: app.theme.bg, scale: window_scale(win), light: win.core.theme is ui.tokens.Theme.Light, fonts: win.fontset_rev }
     // `ui` keeps the text in one of these two places.
     let text = if win.core.fb.text.len() > 0 { win.core.fb.text.view_of() } else { scene.slab.v.decl.bytes.view_of() }
     let rows = to_pixels(changed.compare(look, win.core.fb, text).view_of(), look.scale)
@@ -184,10 +190,10 @@ priv fn leave_link(mut app: App) {
 
 /// Handles the pointer over the sidebar.
 priv fn on_sidebar(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, now_ns: u64)
-    needs { ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc, std.sys.Fs, std.sys.Clock }
+    needs { FrameSys, ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc, std.sys.Fs, std.sys.Clock }
 {
     if ev.kind == ui.engine.EV_SCROLL {
-        app.scroll = clamp_scroll(app.scroll - ev.b.to_f32() / 16.0, app.tabs.len(), app.side_height())
+        app.scroll = app.rows().clamp(app.scroll - ev.b.to_f32() / 16.0)
         app.redraw = true
     }
     if ev.kind != ui.engine.EV_DOWN || !(ui.engine.button_from_mods(ev.mods) is .Left) { return }
@@ -205,14 +211,21 @@ priv fn on_sidebar(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev:
         }
         .Some(.Pin(tab)) => toggle_pin(mut app, tab, now_ns),
         .Some(.Close(tab)) => close_tab(mut app, mut shells, mut win, tab, now_ns),
-        .None => {}
+        .Some(.Button(.Quit)) => { st.open = false }
+        .Some(.Button(.Hide)) => FrameSys.hide(),
+        .Some(.Button(.Zoom)) => FrameSys.zoom(),
+        .None => if app.bare { FrameSys.move_along() },
     }
 }
 
 /// What the pointer is over in the sidebar now.
 priv fn hover_sidebar(mut app: App, st: Loop) {
     let hit: Option<SideHit> = if st.held is .None && st.drag is .None {
-        side_hit(app.side(), app.side_height(), app.tabs.len(), app.scroll, st.ptr_x, st.ptr_y)
+        let button: Option<WindowButton> = if app.bare && st.ptr_x < app.side() { button_at(st.ptr_x, st.ptr_y) } else { .None }
+        match button {
+            .Some(b) => .Some(.Button(b)),
+            .None => app.rows().hit(app.side(), app.scroll, st.ptr_x, st.ptr_y - rows_from(app.bare)),
+        }
     } else {
         .None
     }
@@ -253,7 +266,7 @@ priv fn on_naming_key(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, 
 /// Routes the pointer: to the sidebar, to a divider, or to the pane under it.
 /// Returns true when that sent something to a program.
 priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, mut tracker: ui.terminal.InputTracker, now_ns: u64) -> bool
-    needs { ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc, std.sys.Fs, std.sys.Clock }
+    needs { FrameSys, ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc, std.sys.Fs, std.sys.Clock }
 {
     if st.drag is .Some(divider) {
         if ev.kind == ui.engine.EV_MOVE {
@@ -302,7 +315,11 @@ priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev:
     // Letting go only concerns the pane where the button went down.
     let target: Option<u64> = if st.held is .Some(_) { st.held } else if ev.kind == ui.engine.EV_UP { .None } else { under }
     if ev.kind == ui.engine.EV_UP { st.held = .None }
-    let .Some(pane) = target else { return false }
+    let .Some(pane) = target else {
+        // The ground around the panels is what one moves a window without a title bar by.
+        if ev.kind == ui.engine.EV_DOWN && app.bare && ui.engine.button_from_mods(ev.mods) is .Left { FrameSys.move_along() }
+        return false
+    }
     if ev.kind == ui.engine.EV_DOWN {
         st.held = .Some(pane)
         focus_pane(mut app, mut shells, win, pane, now_ns)
@@ -424,7 +441,7 @@ fn run(command: [str], login_shell: str) -> u8
     let (file, found) = ConfigFile.open(path, std.sys.Clock.now())
     let (cols, rows) = (found.config.columns.to_f32(), found.config.rows.to_f32())
     let base = ui.terminal.CellMetrics.default_mono()
-    let win = open_window(cols * base.cell_w + base.pad_x * 2.0, rows * base.cell_h + base.pad_y * 2.0)
+    let win = open_window(cols * base.cell_w + base.pad_x * 2.0 + MARGIN * 2.0, rows * base.cell_h + base.pad_y * 2.0 + MARGIN * 2.0)
     if !win.is_open() {
         warn("could not open a window")
         return 1
@@ -443,6 +460,7 @@ fn run(command: [str], login_shell: str) -> u8
         home: home.clone(),
         faces,
         theme: dark_theme(),
+        chrome: chrome_for(dark_theme()),
         color_emoji: win.has_cap(ui.CAP_ICONS),
         width: 0.0,
         height: 0.0,
@@ -451,13 +469,14 @@ fn run(command: [str], login_shell: str) -> u8
     apply_config(mut app, mut win, move chosen, move problems)
     let cell = app.cell
     restore(mut app, saved)
-    let width: f32 = std.f32.ceil(cols * cell.cell_w + cell.pad_x * 2.0)
+    let width: f32 = std.f32.ceil(cols * cell.cell_w + cell.pad_x * 2.0) + MARGIN * 2.0
     // The sidebar comes on top of the columns from the settings.
-    if app.sidebar { width += sidebar_width(std.f32.MAX) + DIVIDER }
-    let height: f32 = std.f32.ceil(rows * cell.cell_h + cell.pad_y * 2.0)
+    if app.sidebar { width += sidebar_width(std.f32.MAX) }
+    let height: f32 = std.f32.ceil(rows * cell.cell_h + cell.pad_y * 2.0) + MARGIN * 2.0
     win.set_logical_size(width.to_u32(), height.to_u32())
     app.width = width
     app.height = height
+    app.bare = FrameSys.bare() != 0
     let shells: Vec<Shell> = []
     trace(tracing, "fonts")
     let program = if command.len > 0 { command[0].clone() } else { app.program() }
@@ -513,6 +532,12 @@ fn run(command: [str], login_shell: str) -> u8
             win.poll(sleep, mut into)
         }
 
+        // The compositor may take its title bar away, or say only now that it draws none.
+        if (FrameSys.bare() != 0) != app.bare {
+            app.bare = !app.bare
+            app.scroll = app.rows().reveal(app.scroll, app.active)
+            app.redraw = true
+        }
         let handled = false
         let sent = false
         for n in 0..count {
@@ -528,7 +553,7 @@ fn run(command: [str], login_shell: str) -> u8
                 if app.width > 0.0 && app.height > 0.0 {
                     scene.input_with(mut app, ui.Input.Resize { width: app.width, height: app.height }, draw, on)
                 }
-                app.scroll = scroll_to(app.scroll, app.active, app.side_height())
+                app.scroll = app.rows().reveal(app.scroll, app.active)
                 relayout(mut app, mut shells, win, false, now)
                 handled = true
                 continue
@@ -699,8 +724,10 @@ fn run(command: [str], login_shell: str) -> u8
             }
             scene.invalidate()
             lay_out_name(mut app, win)
+            let bg = app.theme.bg
+            app.cleared = AreaSys.clear_to((bg.r.to_i32() << 16) | (bg.g.to_i32() << 8) | bg.b.to_i32()) != 0
             let kind = scene.step_host_with(app, mut win, draw)
-            if !present(mut scene, mut win, mut changed, kind, app.width, app.height) { app.redraw = true }
+            if !present(mut scene, mut win, mut changed, kind, app) { app.redraw = true }
             for i in 0..app.panes.len() {
                 if app.shows(app.panes[i].id) { app.panes[i].state.mark_presented() }
             }

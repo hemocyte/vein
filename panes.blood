@@ -40,9 +40,14 @@ struct App {
     cell: ui.terminal.CellMetrics
     faces: Faces
     theme: ui.terminal.Theme
+    chrome: Chrome
+    /// The window starts every frame in the theme's background colour.
+    cleared: bool = false
     color_emoji: bool
     width: f32
     height: f32
+    /// Nobody draws a title bar around the window, so the sidebar has its buttons.
+    bare: bool = false
     panes: Vec<Pane> = []
     tabs: Vec<Tab> = []
     /// Never a sleeping tab. As large as the number of tabs when none is awake.
@@ -98,7 +103,13 @@ fn App.focused(app: App) -> u64 {
 
 fn App.side(app: App) -> f32 { if app.sidebar { sidebar_width(app.width) } else { 0.0 } }
 
-fn App.side_height(app: App) -> f32 { panes_area(app.width, app.height, 0.0, !app.notice.is_empty()).h }
+/// The tabs as rows in the sidebar.
+fn App.rows(app: App) -> Rows {
+    let pinned = 0u64
+    for t in app.tabs { if t.is_pinned() { pinned += 1 } }
+    let below = panes_area(app.width, app.height, 0.0, !app.notice.is_empty())
+    Rows { tabs: app.tabs.len(), pinned, height: std.f32.max(0.0, below.y + below.h - rows_from(app.bare)) }
+}
 
 /// Then the window closes. Pinned tabs may still be there, asleep.
 fn App.none_awake(app: App) -> bool { app.active >= app.tabs.len() }
@@ -180,7 +191,7 @@ fn relayout(mut app: App, mut shells: Vec<Shell>, win: ui.Window, settled: bool,
     } else {
         Layout {}
     }
-    app.scroll = clamp_scroll(app.scroll, app.tabs.len(), app.side_height())
+    app.scroll = app.rows().clamp(app.scroll)
     for n in 0..app.layout.places.len() {
         let place = app.layout.places[n]
         let .Some(i) = app.index_of(place.pane) else { continue }
@@ -245,6 +256,7 @@ fn apply_config(mut app: App, mut win: ui.Window, move next: Config, move proble
         let kind = kind_of(theme)
         for i in 0..app.panes.len() { app.panes[i].state.set_custom_theme(theme.clone(), kind) }
         let _ = win.set_theme(if kind is .Light { .Light } else { .Dark })
+        app.chrome = chrome_for(theme)
         app.theme = move theme
     }
     app.config = move next
@@ -298,7 +310,7 @@ priv fn show_tab(mut app: App, tab: u64, now_ns: u64) {
     app.active = tab
     if app.naming.tab != app.tabs[tab].id { app.naming = Naming {} }
     app.tabs[tab].unseen = false
-    app.scroll = scroll_to(app.scroll, tab, app.side_height())
+    app.scroll = app.rows().reveal(app.scroll, tab)
 }
 
 fn open_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, program: str, args: [str], now_ns: u64) -> bool
@@ -323,7 +335,7 @@ fn open_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, program: str, 
 /// Whether both halves of the focused pane would still be usable.
 priv fn has_room(app: App, cut: Cut) -> bool {
     let .Some(area) = app.layout.place_of(app.focused()) else { return false }
-    let half = if cut == .Beside { Area { w: area.w / 2.0, ..area } } else { Area { h: area.h / 2.0, ..area } }
+    let half = if cut == .Beside { Area { w: (area.w - GAP) / 2.0, ..area } } else { Area { h: (area.h - GAP) / 2.0, ..area } }
     let size = app.cell.grid_for(half.w, half.h)
     size.cols >= MIN_COLS && size.rows >= MIN_ROWS
 }
@@ -363,7 +375,7 @@ priv fn forget_tab(mut app: App, tab: u64) {
         if gone.is_pinned() { app.unsaved = true }
     }
     if app.active > tab { app.active -= 1 } else if app.active == tab { choose_tab(mut app, tab) }
-    app.scroll = clamp_scroll(app.scroll, app.tabs.len(), app.side_height())
+    app.scroll = app.rows().clamp(app.scroll)
 }
 
 /// With `ended` the program ended by itself, and then the last pane of a pinned tab leaves the tab
@@ -487,8 +499,7 @@ fn toggle_pin(mut app: App, tab: u64, now_ns: u64) needs { std.sys.Clock } {
     app.unsaved = true
     app.redraw = true
     if app.tabs[tab].sleeps() { return forget_tab(mut app, tab) }
-    let pinned = 0u64
-    for t in app.tabs { if t.is_pinned() { pinned += 1 } }
+    let pinned = app.rows().pinned
     let to = if app.tabs[tab].is_pinned() { pinned - 1 } else { pinned }
     app.tabs[tab].pin = if app.tabs[tab].is_pinned() { "" } else { "${std.sys.Clock.wall().ns}-${app.tabs[tab].focused}" }
     let at = tab
@@ -501,7 +512,7 @@ fn toggle_pin(mut app: App, tab: u64, now_ns: u64) needs { std.sys.Clock } {
         at += 1
     }
     app.active = index_after_move(app.active, tab, to)
-    app.scroll = scroll_to(app.scroll, app.active, app.side_height())
+    app.scroll = app.rows().reveal(app.scroll, app.active)
     look_everywhere(mut app, now_ns)
 }
 
@@ -511,7 +522,7 @@ fn toggle_sidebar(mut app: App, mut shells: Vec<Shell>, win: ui.Window, now_ns: 
     app.sidebar = !app.sidebar
     app.side_hover = .None
     app.unsaved = true
-    app.scroll = scroll_to(app.scroll, app.active, app.side_height())
+    app.scroll = app.rows().reveal(app.scroll, app.active)
     look_everywhere(mut app, now_ns)
     relayout(mut app, mut shells, win, true, now_ns)
 }

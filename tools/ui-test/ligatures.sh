@@ -32,7 +32,7 @@ page() {
 }
 # Keeps $4 cells of line $2 from column $3 on as $1.
 line() {
-  grim -t ppm -g "$(awk -v w="$cw" -v h="$ch" -v l="$2" -v c="$3" -v n="$4" 'BEGIN{printf "%d,%d %dx%d", 10+c*w, 8+l*h, n*w, h}')" "$out/$1.ppm"
+  grim -t ppm -g "$(awk -v w="$cw" -v h="$ch" -v l="$2" -v c="$3" -v n="$4" 'BEGIN{printf "%d,%d %dx%d", 18+c*w, 16+l*h, n*w, h}')" "$out/$1.ppm"
 }
 sum() { md5sum < "$out/$1.ppm"; }
 

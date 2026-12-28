@@ -13,6 +13,8 @@ extern service AreaSys {
     priv fn changed_rows_done() -> i32 = "vein_changed_rows_done"
     /// A top and a bottom in pixels of what the next present draws. 0 when that is the whole window.
     priv fn rows_to_draw(mut rows: [i32]) -> i32 = "vein_rows_to_draw"
+    /// Takes 0xrrggbb. See `clear_color.c`.
+    fn clear_to(rgb: i32) -> i32 = "vein_clear_to"
     /// Call it after a present. The next frame then starts without waiting for the graphics driver.
     priv fn next_image() = "vein_next_image"
 }
@@ -34,6 +36,8 @@ struct Look {
     height: f32
     scale: f32
     light: bool
+    /// The background colour. The window may be cleared to it, and that is in none of the lists.
+    ground: ui.terminal.Srgb
     /// Goes up when a font is loaded, which can put another font in the same place.
     fonts: u64
 }

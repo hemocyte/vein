@@ -1,0 +1,63 @@
+/// Which branch of Git a folder is on. Reads Git's own files, because starting `git` takes longer.
+namespace vein
+
+priv const HEAD_BYTES: u64 = 4096
+/// How many folders up Vein looks for the repository.
+priv const MAX_UP: u64 = 64
+
+/// The first line of a small file, or "" when there is none.
+priv fn first_line(path: str) -> str needs { std.sys.Fs } {
+    let found: Option<str> = try {
+        .Some(std.sys.Fs.read_regular_bounded(path, HEAD_BYTES)?.to_str()?)
+    } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => .None,
+    }
+    let lines = (found ?? "").split("\n")
+    if lines.is_empty() { "" } else { lines[0].trim() }
+}
+
+priv fn kind_at(path: str) -> Option<std.sys.FileKind> needs { std.sys.Fs } {
+    try {
+        .Some(std.sys.Fs.stat(path)?.kind)
+    } catch {
+        std.sys.IoError { .. } => .None,
+    }
+}
+
+/// What the first line of Git's `HEAD` says: a branch, or the start of a commit.
+fn branch_name(head: str) -> str {
+    if head.starts_with("ref: refs/heads/") {
+        let name = head["ref: refs/heads/".len()..head.len()]
+        // Git writes this when it keeps the real answer somewhere else.
+        return if name == ".invalid" { "" } else { name.clone() }
+    }
+    if head.len() < 40 { return "" }
+    for i in 0..head.len() {
+        let b = head.byte(i)
+        if !((b >= 48 && b <= 57) || (b >= 97 && b <= 102)) { return "" }
+    }
+    head[0..7].clone()
+}
+
+/// The branch that `folder` is on, the start of the commit when it is on none, or "".
+fn branch_of(folder: str) -> str needs { std.sys.Fs } {
+    if !folder.starts_with("/") { return "" }
+    let at = folder.clone()
+    for _ in 0..MAX_UP {
+        let git = "${if at == "/" { "" } else { at }}/.git"
+        if kind_at(git) is .Some(kind) {
+            // In a worktree or a submodule it is a file that names the real folder.
+            if kind == .File {
+                let link = first_line(git)
+                if !link.starts_with("gitdir: ") { return "" }
+                let to = link["gitdir: ".len()..link.len()].clone()
+                git = if to.starts_with("/") { to } else { "${at}/${to}" }
+            }
+            return branch_name(first_line("${git}/HEAD"))
+        }
+        if at.len() < 2 { return "" }
+        let cut: u64 = try { std.text.rfind(at, "/")? } catch { std.NotFound { .. } => 0 }
+        at = if cut == 0 { "/" } else { at[0..cut].clone() }
+    }
+    ""
+}

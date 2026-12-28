@@ -1,54 +1,105 @@
-/// Draws the tab bar, the panes and the lines between them.
+/// Draws the sidebar, the panes and the lines between them.
 namespace vein
 
 priv const FOCUS_MARK_H: f32 = 2.0
-priv const TAB_FONT_PT: f32 = 11.0
-priv const TAB_PAD: f32 = 12.0
-
-/// The number to jump to a tab with, and as much of its title as fits.
-fn tab_label(title: str, index: u64, width: f32, cell_w: f32) -> str {
-    let cells = std.f32.max(0.0, (width - TAB_PAD * 2.0) / cell_w).to_u64()
-    ui.tokens.fit("${index + 1} ${title}", cells, .Middle)
-}
+priv const FONT_PT: f32 = 11.0
+priv const SMALL_PT: f32 = 10.0
+priv const PAD: f32 = 12.0
+/// Where the text of a row starts, after the number of the tab.
+priv const ROW_TEXT_X: f32 = 32.0
+priv const LINE: f32 = 1.4
 
 /// The text colour, but always readable: the message about a bad colour is drawn with it too.
 fn bar_ink(theme: ui.terminal.Theme) -> ui.terminal.Srgb { ui.terminal.ensure_min_contrast(theme.fg, theme.bg, 4.5) }
 
 priv fn ink(app: App, alpha: f32) -> ui.Color { ui.terminal.srgb_to_ui(bar_ink(app.theme), alpha) }
 
-priv fn draw_tabs(app: App, mut v: ui.View<u8>) {
-    let width = tab_width(app.width, app.tabs.len())
-    let cell_w = app.cell.cell_w * TAB_FONT_PT / app.config.font_size
-    for i in 0..app.tabs.len() {
-        let active = i == app.active
-        let at = ui.Rect.new(width * i.to_f32(), 0.0, width, TAB_BAR_H)
-        if active { let _ = v.paint_rect(ui.PaintRect { at, fill: ink(app, 0.10) }) }
-        let title = match app.index_of(app.tabs[i].focused) {
-            .Some(p) => app.panes[p].title,
-            .None => "",
+/// How many letters of `pt` points fit in `width`.
+priv fn cells_in(app: App, width: f32, pt: f32) -> u64 {
+    std.f32.max(0.0, width / (app.cell.cell_w * pt / app.config.font_size)).to_u64()
+}
+
+priv fn write(app: App, text: str, x: f32, y: f32, width: f32, pt: f32, alpha: f32, mut v: ui.View<u8>) {
+    let _ = v.paint_text(text, ui.PaintText {
+        at: ui.Rect.new(x, y, width, pt * LINE),
+        color: ink(app, alpha),
+        font: ui.Font.sized(pt, app.faces.regular),
+    })
+}
+
+priv fn blend(most: u8, little: u8) -> u8 { ((most.to_u32() * 19 + little.to_u32()) / 20).to_u8() }
+
+/// The colour behind the sidebar: the theme's, with a little of its text colour.
+fn sidebar_ground(theme: ui.terminal.Theme) -> ui.terminal.Srgb {
+    let fg = bar_ink(theme)
+    ui.terminal.Srgb { r: blend(theme.bg.r, fg.r), g: blend(theme.bg.g, fg.g), b: blend(theme.bg.b, fg.b) }
+}
+
+/// A drawing pin: a head, a neck, a collar and the needle.
+priv fn draw_pin(x: f32, y: f32, color: ui.Color, mut v: ui.View<u8>) {
+    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x + 1.0, y, 6.0, 2.0), fill: color })
+    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x + 2.0, y + 2.0, 4.0, 3.0), fill: color })
+    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, y + 5.0, 8.0, 2.0), fill: color })
+    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x + 3.5, y + 7.0, 1.0, 4.0), fill: color })
+}
+
+priv fn draw_row(app: App, tab: u64, width: f32, mut v: ui.View<u8>) {
+    let y = tab.to_f32() * ROW_H - app.scroll
+    let active = tab == app.active
+    let asleep = app.tabs[tab].sleeps()
+    let hit: Option<SideHit> = match app.side_hover {
+        .Some(h) => if h.tab() == tab { .Some(h) } else { .None },
+        .None => .None,
+    }
+    let back: f32 = if active { 0.07 } else if hit is .Some(_) { 0.03 } else { 0.0 }
+    if back > 0.0 { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(0.0, y, width, ROW_H), fill: ink(app, back) }) }
+    let strong: f32 = if active { 1.0 } else if asleep { 0.4 } else { 0.8 }
+    let weak: f32 = if asleep { 0.35 } else { 0.55 }
+    let room = width - ROW_TEXT_X - ICON_W * 2.0
+    let (folder, branch) = app.tab_place(tab)
+    write(app, "${tab + 1}", PAD, y + 5.0, ROW_TEXT_X - PAD, FONT_PT, weak, mut v)
+    write(app, ui.tokens.fit(app.tab_name(tab), cells_in(app, room, FONT_PT), .Middle), ROW_TEXT_X, y + 5.0, room, FONT_PT, strong, mut v)
+    let below = width - ROW_TEXT_X - PAD
+    write(app, row_place(folder, branch, app.home, cells_in(app, below, SMALL_PT)), ROW_TEXT_X, y + 22.0, below, SMALL_PT, weak, mut v)
+
+    let pinned = app.tabs[tab].is_pinned()
+    if pinned || hit is .Some(_) {
+        let alpha: f32 = if hit is .Some(.Pin(_)) { 1.0 } else if pinned { strong * 0.8 } else { 0.3 }
+        draw_pin(width - ICON_W * 2.0 + 7.0, y + 7.0, ink(app, alpha), mut v)
+    }
+    if hit is .Some(_) {
+        write(app, "×", width - ICON_W + 5.0, y + 3.0, ICON_W, 14.0, if hit is .Some(.Close(_)) { 1.0 } else { 0.5 }, mut v)
+    } else if app.tabs[tab].unseen {
+        let color = ui.terminal.srgb_to_ui(ui.terminal.ensure_min_contrast(app.theme.cursor, app.theme.bg, 3.0), 1.0)
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(width - ICON_W + 6.0, y + 9.0, 7.0, 7.0), fill: color, radius: 3.5 })
+    }
+    // A thin line sets the pinned tabs apart from the others.
+    if tab > 0 && !pinned && app.tabs[tab - 1].is_pinned() {
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(0.0, y, width, 1.0), fill: ink(app, 0.18) })
+    }
+}
+
+priv fn draw_sidebar(app: App, mut v: ui.View<u8>) {
+    let (width, height) = (app.side(), app.side_height())
+    let clip = v.style(ui.Style { clip_children: true })
+    v.stack("sidebar", ui.Box { style: clip, ..ui.Box.fixed(width, height) }) { mut v =>
+        let first = (app.scroll / ROW_H).to_u64()
+        for tab in first..app.tabs.len() {
+            if tab.to_f32() * ROW_H - app.scroll >= height { break }
+            draw_row(app, tab, width, mut v)
         }
-        let _ = v.paint_text(tab_label(title, i, width, cell_w), ui.PaintText {
-            at: ui.Rect.new(at.x + TAB_PAD, (TAB_BAR_H - TAB_FONT_PT * 1.4) / 2.0, width - TAB_PAD, TAB_FONT_PT * 1.4),
-            color: ink(app, if active { 1.0 } else { 0.7 }),
-            font: ui.Font.sized(TAB_FONT_PT, app.faces.regular),
-        })
     }
 }
 
 /// A line of text at the bottom of the window.
 priv fn draw_bar(app: App, text: str, mut v: ui.View<u8>) {
-    let y = app.height - TAB_BAR_H
-    let cell_w = app.cell.cell_w * TAB_FONT_PT / app.config.font_size
-    let cells = std.f32.max(0.0, (app.width - TAB_PAD * 2.0) / cell_w).to_u64()
-    let at = ui.Rect.new(0.0, y, app.width, TAB_BAR_H)
+    let y = app.height - BAR_H
+    let at = ui.Rect.new(0.0, y, app.width, BAR_H)
     // A message about a link covers the last line of the panes.
     let _ = v.paint_rect(ui.PaintRect { at, fill: ui.terminal.srgb_to_ui(app.theme.bg, 1.0) })
     let _ = v.paint_rect(ui.PaintRect { at, fill: ui.Color.srgb(240, 82, 95, 0.22) })
-    let _ = v.paint_text(ui.tokens.fit(text, cells, .Right), ui.PaintText {
-        at: ui.Rect.new(TAB_PAD, y + (TAB_BAR_H - TAB_FONT_PT * 1.4) / 2.0, app.width - TAB_PAD, TAB_FONT_PT * 1.4),
-        color: ink(app, 1.0),
-        font: ui.Font.sized(TAB_FONT_PT, app.faces.regular),
-    })
+    let room = app.width - PAD * 2.0
+    write(app, ui.tokens.fit(text, cells_in(app, room, FONT_PT), .Right), PAD, y + (BAR_H - FONT_PT * LINE) / 2.0, room, FONT_PT, 1.0, mut v)
 }
 
 fn draw(app: App, mut v: ui.View<u8>) {
@@ -57,14 +108,18 @@ fn draw(app: App, mut v: ui.View<u8>) {
             if !is_cleared_to(app.theme, app.platform) {
                 fill_area(mut v, Area { x: 0.0, y: 0.0, w: app.width, h: app.height }, app.theme.bg)
             }
+            if app.sidebar { fill_area(mut v, Area { x: 0.0, y: 0.0, w: app.side(), h: app.side_height() }, sidebar_ground(app.theme)) }
             for p in app.layout.places {
                 let .Some(i) = app.index_of(p.pane) else { continue }
                 let color = pane_background(app.panes[i].state)
                 if color != app.theme.bg { fill_area(mut v, p.area, color) }
             }
         }
+        if app.sidebar { draw_sidebar(app, mut v) }
         v.stack("bars", ui.Box.fill()) { mut v =>
-            if app.tabs.len() > 1 { draw_tabs(app, mut v) }
+            if app.sidebar {
+                let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(app.side(), 0.0, DIVIDER, app.side_height()), fill: ink(app, 0.18) })
+            }
             if !app.notice.is_empty() { draw_bar(app, app.notice, mut v) }
             for d in app.layout.dividers {
                 let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(d.area.x, d.area.y, d.area.w, d.area.h), fill: ink(app, 0.18) })

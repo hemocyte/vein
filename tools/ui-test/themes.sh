@@ -30,7 +30,8 @@ is "a light theme" "$(pixel 700 500)" fdf6e3
 key ctrl+Tab; is "in every tab" "$(pixel 200 500)" fdf6e3; shot light-split
 save 'theme = "light"\n[colors]\nbackground = "#102030"\nred = "#00ff00"\n'
 is "an own background" "$(pixel 200 500)" 102030
-is "an own colour" "$(pixel 300 46)" 00ff00
+key ctrl+shift+s; is "the sidebar follows the theme" "$(pixel 100 500)" 152534; key ctrl+shift+s
+is "an own colour" "$(pixel 300 18)" 00ff00
 save 'theme = "nope"\n'; shot unknown
 is "an unknown theme changes nothing" "$(pixel 200 500)" 102030
 rm "$conf"; sleep 1.5; is "the default is back" "$(pixel 200 500)" 161618

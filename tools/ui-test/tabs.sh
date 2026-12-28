@@ -35,14 +35,13 @@ shot dragged
 key ctrl+shift+t; second=$(ask tty)
 differs "new tab gives a new shell" "$second" "$left"
 is "a tab opens in the same folder" "$(ask pwd)" "$work/sub"
+is "a second tab takes no room" "$(ask "stty size")" "$whole"
 shot tab
 key ctrl+Tab;       is "next tab" "$(ask tty)" "$left"
 key alt+2;          is "go to tab 2" "$(ask tty)" "$second"
 key ctrl+shift+Tab; is "previous tab" "$(ask tty)" "$left"
-press 300 10;       is "a click on a tab" "$(ask tty)" "$second"
-press 100 10;       is "a click on the first tab" "$(ask tty)" "$left"
 
-d move 600 314; d down; d move 600 330; key alt+2; d move 600 400; d up; sleep 0.2
+d move 600 300; d down; d move 600 330; key alt+2; d move 600 400; d up; sleep 0.2
 is "switching tabs ends a drag" "$(ask tty)" "$second"
 run "sleep 0.6; exit"; key alt+1; sleep 0.8
 is "a shell that ends in a hidden tab closes it" "$(shells)" 3
@@ -57,7 +56,7 @@ differs "the wheel scrolls" "$(md5sum < "$out/scroll-after.png")" "$(md5sum < "$
 d hold ctrl+shift+w; sleep 0.25; is "holding the shortcut closes only one pane" "$(shells)" 3
 key ctrl+shift+w; key ctrl+shift+w
 is "closing the last pane closes the tab" "$(ask tty)" "$second"
-is "the tab gets the whole window back" "$(ask "stty size")" "$whole"
+is "the pane that is left gets the whole window" "$(ask "stty size")" "$whole"
 shot last
 run exit; sleep 0.4
 is "leaving the last shell closes the window" "$(kill -0 $app 2>/dev/null && echo open || echo closed)" closed

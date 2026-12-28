@@ -21,6 +21,10 @@ priv const ECHO_NS: u64 = 3_000_000
 priv const IDLE_WAIT_MS: u64 = 2_000
 /// Smallest gap between two updates of the panes in hidden tabs.
 priv const HIDDEN_NS: u64 = 250_000_000
+/// How long to leave the pinned tabs to another window that is saving them.
+priv const SAVE_AGAIN_NS: u64 = 10_000_000
+/// How often to try that before closing.
+priv const SAVE_TRIES: u64 = 50
 /// The Super key in an event on Linux.
 priv const MOD_SUPER: u32 = 8
 
@@ -136,6 +140,7 @@ priv fn read_shell(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64,
             shells[i].read(mut into)
         }
         let .Some(n) = got else { return any }
+        if !any { note_output(mut app, i, now) }
         any = true
         let actions: Vec<ui.terminal.PaneAction> = []
         app.panes[i].state.feed_local_deferred(std.buf.slice<u8>(rx, 0, n), now, limits, mut actions)
@@ -171,25 +176,62 @@ priv fn leave_link(mut app: App) {
     app.panes[i].state.dirty = true
 }
 
-/// Routes the pointer: to the tab bar, to a divider, or to the pane under it.
+/// Handles the pointer over the sidebar.
+priv fn on_sidebar(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev: ui.engine.HostEvent, now_ns: u64)
+    needs { ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc, std.sys.Fs, std.sys.Clock }
+{
+    if ev.kind == ui.engine.EV_SCROLL {
+        app.scroll = clamp_scroll(app.scroll - ev.b.to_f32() / 16.0, app.tabs.len(), app.side_height())
+        app.redraw = true
+    }
+    if ev.kind != ui.engine.EV_DOWN || !(ui.engine.button_from_mods(ev.mods) is .Left) { return }
+    match app.side_hover {
+        .Some(.Row(tab)) => go_to_tab(mut app, mut shells, win, tab, now_ns),
+        .Some(.Pin(tab)) => toggle_pin(mut app, tab, now_ns),
+        .Some(.Close(tab)) => close_tab(mut app, mut shells, mut win, tab, now_ns),
+        .None => {}
+    }
+}
+
+/// What the pointer is over in the sidebar now.
+priv fn hover_sidebar(mut app: App, st: Loop) {
+    let hit: Option<SideHit> = if st.held is .None && st.drag is .None {
+        side_hit(app.side(), app.side_height(), app.tabs.len(), app.scroll, st.ptr_x, st.ptr_y)
+    } else {
+        .None
+    }
+    if hit != app.side_hover {
+        app.side_hover = hit
+        app.redraw = true
+    }
+}
+
+/// Routes the pointer: to the sidebar, to a divider, or to the pane under it.
 /// Returns true when that sent something to a program.
-priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, mut tracker: ui.terminal.InputTracker, now_ns: u64) -> bool
-    needs { ui.WindowHost, pty.PtySys, std.os.Libc }
+priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, mut tracker: ui.terminal.InputTracker, now_ns: u64) -> bool
+    needs { ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc, std.sys.Fs, std.sys.Clock }
 {
     if st.drag is .Some(divider) {
         if ev.kind == ui.engine.EV_MOVE {
             app.tabs[app.active].drag(divider, st.ptr_x, st.ptr_y)
             relayout(mut app, mut shells, win, false, now_ns)
         }
-        if ev.kind == ui.engine.EV_UP { st.drag = .None }
+        if ev.kind == ui.engine.EV_UP {
+            st.drag = .None
+            if app.tabs[app.active].is_pinned() { app.unsaved = true }
+        }
+        return false
+    }
+    hover_sidebar(mut app, st)
+    if st.held is .None && st.ptr_x >= 0.0 && st.ptr_x < app.side() {
+        leave_link(mut app)
+        app.hovered = .None
+        on_sidebar(mut app, mut shells, mut win, ev, now_ns)
+        hover_sidebar(mut app, st)
         return false
     }
     let line: Option<Divider> = if st.held is .None { app.layout.divider_at(st.ptr_x, st.ptr_y) } else { .None }
     if ev.kind == ui.engine.EV_DOWN && st.held is .None {
-        if tab_at(app.width, app.tabs.len(), st.ptr_x, st.ptr_y) is .Some(tab) {
-            go_to_tab(mut app, mut shells, win, tab, now_ns)
-            return false
-        }
         if line is .Some(_) {
             st.drag = line
             return false
@@ -323,6 +365,7 @@ fn run(command: [str], login_shell: str) -> u8
     StartSys.begin(0)
     let home = std.sys.Env.var("HOME") ?? ""
     let path = config_path(std.sys.Env.var("XDG_CONFIG_HOME") ?? "", home)
+    let (pins, saved, pins_wrong) = PinFile.open(pins_path(std.sys.Env.var("XDG_STATE_HOME") ?? "", home))
     let (file, found) = ConfigFile.open(path, std.sys.Clock.now())
     let (cols, rows) = (found.config.columns.to_f32(), found.config.rows.to_f32())
     let base = ui.terminal.CellMetrics.default_mono()
@@ -342,6 +385,7 @@ fn run(command: [str], login_shell: str) -> u8
         config: move config,
         login_shell: login_shell.clone(),
         notice: "",
+        home: home.clone(),
         faces,
         theme: dark_theme(),
         color_emoji: win.has_cap(ui.CAP_ICONS),
@@ -351,7 +395,10 @@ fn run(command: [str], login_shell: str) -> u8
     let Parsed { config: chosen, problems } = move found
     apply_config(mut app, mut win, move chosen, move problems)
     let cell = app.cell
+    restore(mut app, saved)
     let width: f32 = std.f32.ceil(cols * cell.cell_w + cell.pad_x * 2.0)
+    // The sidebar comes on top of the columns from the settings.
+    if app.sidebar { width += sidebar_width(std.f32.MAX) + DIVIDER }
     let height: f32 = std.f32.ceil(rows * cell.cell_h + cell.pad_y * 2.0)
     win.set_logical_size(width.to_u32(), height.to_u32())
     app.width = width
@@ -366,6 +413,7 @@ fn run(command: [str], login_shell: str) -> u8
         win.close()
         return 1
     }
+    if !pins_wrong.is_empty() { show_message(mut app, pins_wrong, std.sys.Clock.now()) }
     win.set_visible(true)
 
     let scene: ui.Scene<u8> = ui.Scene.open<u8>(512, width, height)
@@ -378,6 +426,8 @@ fn run(command: [str], login_shell: str) -> u8
     let openers: Vec<Opener> = []
     let changed = ChangedArea {}
     let st = Loop {}
+    // When to save the pinned tabs. Later than now while another window is saving.
+    let save_at_ns: u64 = 0
 
     while st.open {
         let before = std.sys.Clock.now()
@@ -392,7 +442,8 @@ fn run(command: [str], login_shell: str) -> u8
         } else {
             next_due(app, st.last_hidden_ns, before)
         }
-        until = std.num.min(until, file.next_check_ns)
+        until = std.num.min(until, std.num.min(file.next_check_ns, app.look_at_ns))
+        if app.unsaved { until = std.num.min(until, save_at_ns) }
         if !app.message.is_empty() { until = std.num.min(until, app.message_until_ns) }
         let sending = false
         let more = false
@@ -414,7 +465,7 @@ fn run(command: [str], login_shell: str) -> u8
             let now = std.sys.Clock.now()
             let ev = quit_as_key(raw, tracker.tracked_mods, app.platform) ?? raw
             if ev.kind == ui.engine.EV_QUIT { st.open = false }
-            if app.tabs.is_empty() { break }
+            if app.none_awake() { break }
             if ev.kind == ui.engine.EV_RESIZE {
                 app.width = ev.a.to_f32() / 16.0
                 app.height = ev.b.to_f32() / 16.0
@@ -422,6 +473,7 @@ fn run(command: [str], login_shell: str) -> u8
                 if app.width > 0.0 && app.height > 0.0 {
                     scene.input_with(mut app, ui.Input.Resize { width: app.width, height: app.height }, draw, on)
                 }
+                app.scroll = scroll_to(app.scroll, app.active, app.side_height())
                 relayout(mut app, mut shells, win, false, now)
                 handled = true
                 continue
@@ -433,7 +485,7 @@ fn run(command: [str], login_shell: str) -> u8
             if ev.kind == ui.engine.EV_MODS || ev.kind == ui.engine.EV_MOVE { st.mods = ev.mods }
             if ev.kind == ui.engine.EV_BLUR { st.mods = 0 }
             if ev.kind == ui.engine.EV_DOWN || ev.kind == ui.engine.EV_MOVE || ev.kind == ui.engine.EV_UP || ev.kind == ui.engine.EV_SCROLL {
-                if on_pointer(mut app, mut shells, win, ev, mut st, mut tracker, now) { sent = true }
+                if on_pointer(mut app, mut shells, mut win, ev, mut st, mut tracker, now) { sent = true }
                 handled = true
                 continue
             }
@@ -450,6 +502,7 @@ fn run(command: [str], login_shell: str) -> u8
             let .Some(i) = app.index_of(app.focused()) else { continue }
             if ev.kind == ui.engine.EV_FOCUS || ev.kind == ui.engine.EV_BLUR {
                 app.window_focused = ev.kind == ui.engine.EV_FOCUS
+                if app.window_focused && app.sidebar { look_everywhere(mut app, now) }
                 st.drag = .None
                 st.held = .None
             }
@@ -521,11 +574,23 @@ fn run(command: [str], login_shell: str) -> u8
             i -= 1
             if !shells[i].alive {
                 let pane = app.panes[i].id
-                close_pane(mut app, mut shells, mut win, pane, now)
+                close_pane(mut app, mut shells, mut win, pane, true, now)
                 st.drag = .None
             }
         }
-        if app.tabs.is_empty() { break }
+        if app.none_awake() { break }
+
+        if now >= app.look_at_ns { look_at_folders(mut app, shells, now) }
+        if app.unsaved && now >= save_at_ns {
+            match pins.save(app.to_save()) {
+                .Done => { app.unsaved = false }
+                .Busy => { save_at_ns = now.saturating_add(SAVE_AGAIN_NS) }
+                .Failed => {
+                    app.unsaved = false
+                    show_message(mut app, "could not save the pinned tabs in ${pins.path}", now)
+                }
+            }
+        }
 
         if elapsed(st.last_hidden_ns, now) >= HIDDEN_NS {
             for i in 0..app.panes.len() {
@@ -571,11 +636,21 @@ fn run(command: [str], login_shell: str) -> u8
                 if app.shows(app.panes[i].id) { app.panes[i].state.mark_presented() }
             }
             st.last_present_ns = std.sys.Clock.now()
-            if st.first_frame { trace(tracing, "first-frame") }
+            if st.first_frame {
+                trace(tracing, "first-frame")
+                if app.sidebar { look_everywhere(mut app, st.last_present_ns.saturating_add(LOOK_AFTER_NS)) }
+            }
             st.first_frame = false
         }
     }
 
+    let now = std.sys.Clock.now()
+    look_everywhere(mut app, now)
+    look_at_folders(mut app, shells, now)
+    for _ in 0..SAVE_TRIES {
+        if pins.save(app.to_save()) != .Busy { break }
+        std.sys.Clock.sleep(std.time.nanos(SAVE_AGAIN_NS))
+    }
     for i in 0..app.panes.len() { app.panes[i].state.release_gpu_media(mut win) }
     scene.close()
     win.close()

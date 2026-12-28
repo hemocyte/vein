@@ -1,0 +1,68 @@
+/// Where the rows of the sidebar are and what they say. No drawing and no I/O.
+namespace vein
+
+const ROW_H: f32 = 42.0
+priv const SIDEBAR_W: f32 = 220.0
+/// The most of a narrow window that the sidebar takes.
+priv const SIDEBAR_SHARE: f32 = 0.45
+/// The room for the pin and for the cross, at the right end of a row.
+const ICON_W: f32 = 22.0
+
+@derive(Copy, Eq, Show)
+enum SideHit {
+    Row(u64)
+    Pin(u64)
+    Close(u64)
+}
+
+fn SideHit.tab(hit: SideHit) -> u64 {
+    match hit { .Row(tab) | .Pin(tab) | .Close(tab) => tab }
+}
+
+fn sidebar_width(window: f32) -> f32 { std.f32.round(std.f32.min(SIDEBAR_W, window * SIDEBAR_SHARE)) }
+
+/// How far the list may be scrolled: never past its last row.
+fn clamp_scroll(scroll: f32, tabs: u64, height: f32) -> f32 {
+    std.f32.max(0.0, std.f32.min(scroll, tabs.to_f32() * ROW_H - height))
+}
+
+/// Scrolls just far enough to show the whole row of `tab`.
+fn scroll_to(scroll: f32, tab: u64, height: f32) -> f32 {
+    let top = tab.to_f32() * ROW_H
+    std.f32.min(top, std.f32.max(scroll, top + ROW_H - height))
+}
+
+/// What lies under the pointer in a sidebar of `width` by `height`.
+fn side_hit(width: f32, height: f32, tabs: u64, scroll: f32, x: f32, y: f32) -> Option<SideHit> {
+    if x < 0.0 || x >= width || y < 0.0 || y >= height { return .None }
+    let tab = ((y + scroll) / ROW_H).to_u64()
+    if tab >= tabs { return .None }
+    if x >= width - ICON_W { return .Some(.Close(tab)) }
+    if x >= width - ICON_W * 2.0 { return .Some(.Pin(tab)) }
+    .Some(.Row(tab))
+}
+
+/// Where `active` is after the tab at `from` moved to `to`.
+fn index_after_move(active: u64, from: u64, to: u64) -> u64 {
+    if active == from { return to }
+    if from < active && to >= active { return active - 1 }
+    if from > active && to <= active { return active + 1 }
+    active
+}
+
+/// A folder with `~` for the home folder.
+fn short_folder(folder: str, home: str) -> str {
+    if home.len() < 2 || !folder.starts_with(home) { return folder.clone() }
+    if folder.len() == home.len() { return "~" }
+    if folder.starts_with("${home}/") { "~${folder[home.len()..folder.len()]}" } else { folder.clone() }
+}
+
+/// The second line of a row. The end of a folder says more than its start, and a long branch leaves
+/// half of the line to the folder.
+fn row_place(folder: str, branch: str, home: str, cells: u64) -> str {
+    let place = short_folder(folder, home)
+    if branch.is_empty() { return ui.tokens.fit(place, cells, .Left) }
+    let named = " · ${ui.tokens.fit(branch, cells / 2, .Right)}"
+    let used = std.text.str_width(named)
+    ui.tokens.fit("${ui.tokens.fit(place, cells.saturating_sub(used), .Left)}${named}", cells, .Right)
+}

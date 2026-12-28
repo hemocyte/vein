@@ -3,6 +3,8 @@
 # Starts a headless sway on the GPU, runs "$@" inside it, then stops it.
 T=${VEIN_TOOLS:-$HOME/.cache/vein-tools}
 export XDG_RUNTIME_DIR=$(mktemp -d /run/user/$(id -u)/vein.XXX); chmod 700 "$XDG_RUNTIME_DIR"
+# Vein keeps the pinned tabs here, so a test never touches the real ones.
+export XDG_STATE_HOME=$XDG_RUNTIME_DIR/state
 printf 'output HEADLESS-1 mode 1920x1080@%sHz\ndefault_border none\nxwayland disable\nseat * fallback true\n' "${VEIN_HZ:-60}" > "$XDG_RUNTIME_DIR/cfg"
 if [ -n "${VEIN_SIZE:-}" ]; then
   printf 'for_window [title=".*"] floating enable, resize set %s, move position 0 0\n' "${VEIN_SIZE/x/ }" >> "$XDG_RUNTIME_DIR/cfg"

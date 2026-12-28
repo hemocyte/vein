@@ -1,9 +1,9 @@
 /// Where tabs, panes and the lines between them sit in the window. No drawing and no I/O.
 namespace vein
 
-const TAB_BAR_H: f32 = 28.0
-priv const TAB_MAX_W: f32 = 220.0
-priv const DIVIDER: f32 = 1.0
+/// The line at the bottom that shows a message.
+const BAR_H: f32 = 28.0
+const DIVIDER: f32 = 1.0
 /// How far from a divider a click still grabs it.
 priv const GRAB: f32 = 4.0
 priv const MIN_SHARE: f32 = 0.1
@@ -40,10 +40,27 @@ enum Node {
     Free
 }
 
+/// A pane whose shell still has to start, and the folder that it starts in.
+struct Bed {
+    pane: u64
+    folder: str
+    branch: str = ""
+}
+
 /// One tab: a tree of splits with a pane at every end. The root is always node 0.
 struct Tab {
     priv nodes: Vec<Node>
     focused: u64
+    /// Marks a pinned tab in the file with the pinned tabs. "" for any other tab.
+    pin: str = ""
+    /// What the sidebar calls the tab while it sleeps.
+    name: str = ""
+    /// Every pane of a sleeping tab, which has no shells. Only a pinned tab sleeps. Empty when awake.
+    beds: Vec<Bed> = []
+    /// Set when it printed something while another tab was in front.
+    unseen: bool = false
+    /// When another tab came in front of it.
+    left_ns: u64 = 0
 }
 
 @derive(Copy, Eq, Show)
@@ -70,6 +87,10 @@ struct Layout {
 fn Tab.new(pane: u64) -> Tab {
     Tab { nodes: [Node.Pane(pane)], focused: pane }
 }
+
+fn Tab.sleeps(t: Tab) -> bool { !t.beds.is_empty() }
+
+fn Tab.is_pinned(t: Tab) -> bool { !t.pin.is_empty() }
 
 priv fn Tab.node_of(t: Tab, pane: u64) -> Option<u64> {
     for i in 0..t.nodes.len() {
@@ -130,11 +151,16 @@ fn Tab.remove(mut t: Tab, pane: u64) -> bool {
     false
 }
 
+fn usable_share(share: f32) -> f32 {
+    if !std.f32.is_finite(share) { return 0.5 }
+    std.f32.min(MAX_SHARE, std.f32.max(MIN_SHARE, share))
+}
+
 /// Moves a divider so that it sits under the pointer.
 fn Tab.drag(mut t: Tab, divider: Divider, x: f32, y: f32) {
     if divider.span <= 0.0 { return }
     let at = if divider.cut == .Beside { x } else { y }
-    let share = std.f32.min(MAX_SHARE, std.f32.max(MIN_SHARE, (at - divider.from) / divider.span))
+    let share = usable_share((at - divider.from) / divider.span)
     if t.nodes[divider.node] is .Split { cut, first, second, .. } {
         t.nodes[divider.node] = Node.Split { cut, share, first, second }
     }
@@ -181,12 +207,12 @@ fn Tab.layout(t: Tab, area: Area) -> Layout {
     out
 }
 
-/// The part of the window below the tab bar, which only shows with more than one tab.
+/// The part of the window beside the sidebar, which is `side` wide, or 0 when it is hidden.
 /// `notice` says that the bar at the bottom shows a message.
-fn panes_area(width: f32, height: f32, tabs: u64, notice: bool) -> Area {
-    let top = if tabs > 1 { TAB_BAR_H } else { 0.0 }
-    let bottom = if notice { TAB_BAR_H } else { 0.0 }
-    Area { x: 0.0, y: top, w: width, h: std.f32.max(1.0, height - top - bottom) }
+fn panes_area(width: f32, height: f32, side: f32, notice: bool) -> Area {
+    let left = if side > 0.0 { side + DIVIDER } else { 0.0 }
+    let bottom = if notice { BAR_H } else { 0.0 }
+    Area { x: left, y: 0.0, w: std.f32.max(1.0, width - left), h: std.f32.max(1.0, height - bottom) }
 }
 
 fn Layout.place_of(l: Layout, pane: u64) -> Option<Area> {
@@ -242,14 +268,4 @@ fn Layout.neighbor(l: Layout, pane: u64, side: Side) -> Option<u64> {
         }
     }
     best
-}
-
-fn tab_width(width: f32, tabs: u64) -> f32 {
-    std.f32.min(TAB_MAX_W, width / std.f32.max(1.0, tabs.to_f32()))
-}
-
-fn tab_at(width: f32, tabs: u64, x: f32, y: f32) -> Option<u64> {
-    if tabs < 2 || y < 0.0 || y >= TAB_BAR_H || x < 0.0 { return .None }
-    let i = (x / tab_width(width, tabs)).to_u64()
-    if i < tabs { .Some(i) } else { .None }
 }

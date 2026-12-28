@@ -32,7 +32,7 @@ clean_moving() { is "no old pixels: $1" "$(for i in 1 2 3 4 5 6; do same && echo
 note() { echo "$(md5sum < "$work/full.ppm") $1" >> "$out/pictures"; [ -z "${VEIN_DRAW_ALL:-}" ] || cp "$work/full.ppm" "$out/last.ppm"; }
 # A cursor that blinks would make the pictures of the two differ. It blinks at the end.
 save 'cursor_blink = false\n'
-WAYLAND_DEBUG=1 SHELL=$work/shell "$vein" 2> "$out/calls" & app=$!; sleep 1.2
+WAYLAND_DEBUG=1 HOME=$work SHELL=$work/shell "$vein" 2> "$out/calls" & app=$!; sleep 1.2
 
 redraw; clean "at the start"
 key l; clean "typing"; key s; key Return; clean "a command"
@@ -51,6 +51,14 @@ key ctrl+shift+d; clean "a split"; key l; clean "typing in one pane"; key ctrl+u
 key ctrl+shift+Left; clean "another focus"; drag 450 300 300 300; clean "a moved divider"
 key ctrl+shift+t; clean "a new tab"; run "echo two"; clean "a command in it"
 key ctrl+Tab; clean "the first tab"; key ctrl+shift+w; clean "a closed split"
+# The folders in the sidebar are up to date after a second.
+key ctrl+shift+s; sleep 1.2; clean "the sidebar"; run "printf '\e]2;first\a'"; sleep 1.2; clean "a new name in it"; key l; clean "typing beside it"; key ctrl+u
+d move 90 60; clean "the pointer on a row"; d move 187 20; clean "the pointer on a pin"; key ctrl+shift+p; clean "a pinned tab"
+run "sleep 0.8; echo done"; press 90 60; clean "another tab by mouse"; sleep 1.2; clean "a mark for new output"; press 90 20; clean "no mark"
+run "mkdir -p deep/.git; echo 'ref: refs/heads/topic' > deep/.git/HEAD; cd deep"; sleep 1.2; clean "a folder and a branch"
+run exit; sleep 0.3; clean "a tab that sleeps"; press 90 20; sleep 1.2; clean "a tab that woke up"
+for i in $(seq 14); do key ctrl+shift+t; done; sleep 1.2; clean "a list that is too long"; d move 90 300; d scroll -5; sleep 0.2; clean "the list scrolled"
+for i in $(seq 14); do key ctrl+shift+w; done; sleep 0.3; clean "a short list"; d move 500 300; key ctrl+shift+s; clean "no sidebar"
 save 'theme = "nord"\ncursor_blink = false\n'; clean "a theme"; key l; clean "typing after it"
 save 'theme = "solarized-light"\nfont_size = 17\ncursor_blink = false\n'; clean "a light theme and another size"; key l; clean "typing after that"
 save 'cursor_blink = false\nnonsense = 1\n'; clean "a message"; sleep 0.5; key l; clean "typing under a message"

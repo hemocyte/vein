@@ -1,0 +1,235 @@
+/// The file that keeps the pinned tabs, and whether the sidebar is open, for the next start.
+///
+/// Every window has the pinned tabs, and every window is a program of its own. So a window saves only
+/// what it changed: under a lock it reads the file again and puts its own changes in.
+namespace vein
+
+priv const PINS_BYTES: u64 = 1_048_576
+/// Most panes and splits in a saved tab.
+priv const MAX_NODES: u64 = 255
+priv const RIGHT: str = "right"
+priv const DOWN: str = "down"
+
+/// A pane, or a split that the next two nodes with all that belongs to them are the sides of.
+@derive(std.Json, Eq)
+struct SavedNode {
+    /// "" for a pane, "right" or "down" for a split.
+    split: str
+    share: f32
+    folder: str
+}
+
+@derive(std.Json, Eq)
+struct SavedTab {
+    pin: str
+    name: str
+    /// Counts the panes from 0.
+    focused: u64
+    nodes: Vec<SavedNode>
+}
+
+@derive(std.Json, Eq)
+struct Saved {
+    sidebar: bool = false
+    tabs: Vec<SavedTab> = []
+}
+
+struct PinFile {
+    path: str
+    /// What this window has read or saved last.
+    priv known: Saved = Saved {}
+}
+
+@derive(Copy, Eq, Show)
+enum SaveResult {
+    Done
+    /// Another window is saving. That takes about a millisecond.
+    Busy
+    Failed
+}
+
+priv enum Found {
+    Tabs(Saved)
+    Nothing
+    /// The file is there, but not as Vein wrote it.
+    Damaged
+    Unreadable
+}
+
+/// `$XDG_STATE_HOME/vein/tabs.json`, or the same under `~/.local/state`. "" without a home folder.
+fn pins_path(xdg: str, home: str) -> str {
+    if xdg.starts_with("/") { return "${xdg}/vein/tabs.json" }
+    if home.starts_with("/") { return "${home}/.local/state/vein/tabs.json" }
+    ""
+}
+
+priv fn find_tab(tabs: Vec<SavedTab>, pin: str) -> Option<u64> {
+    for i in 0..tabs.len() {
+        if tabs[i].pin == pin { return .Some(i) }
+    }
+    .None
+}
+
+/// Puts what changed from `before` to `now` into `file`. A tab that is gone from `file` stays gone,
+/// because another window unpinned it.
+fn merge(file: Saved, before: Saved, now: Saved) -> Saved {
+    let tabs: Vec<SavedTab> = []
+    for t in file.tabs {
+        let old = find_tab(before.tabs, t.pin)
+        match find_tab(now.tabs, t.pin) {
+            .Some(i) => {
+                let same = old is .Some(o) && before.tabs[o] == now.tabs[i]
+                tabs.push(if same { t.clone() } else { now.tabs[i].clone() })
+            }
+            .None => if old is .None { tabs.push(t.clone()) },
+        }
+    }
+    for t in now.tabs {
+        if find_tab(before.tabs, t.pin) is .None && find_tab(file.tabs, t.pin) is .None { tabs.push(t.clone()) }
+    }
+    Saved { sidebar: if now.sidebar != before.sidebar { now.sidebar } else { file.sidebar }, tabs: move tabs }
+}
+
+priv fn pack_node(t: Tab, node: u64, beds: Vec<Bed>, mut into: SavedTab) {
+    match t.nodes[node] {
+        .Pane(pane) => {
+            if pane == t.focused {
+                into.focused = 0
+                for n in into.nodes { if n.split.is_empty() { into.focused += 1 } }
+            }
+            let folder = ""
+            for b in beds { if b.pane == pane { folder = b.folder.clone() } }
+            into.nodes.push(SavedNode { split: "", share: 0.0, folder })
+        }
+        .Split { cut, share, first, second } => {
+            into.nodes.push(SavedNode { split: if cut == .Beside { RIGHT } else { DOWN }, share, folder: "" })
+            pack_node(t, first, beds, mut into)
+            pack_node(t, second, beds, mut into)
+        }
+        .Free => {}
+    }
+}
+
+/// `beds` has the folder of every pane, also when the tab is awake.
+fn pack(t: Tab, name: str, beds: Vec<Bed>) -> SavedTab {
+    let out = SavedTab { pin: t.pin.clone(), name: name.clone(), focused: 0, nodes: [] }
+    pack_node(t, 0, beds, mut out)
+    out
+}
+
+/// Reads one pane, or a split with both its sides, from `at` on. Every call takes a node, so even a
+/// file full of nonsense ends.
+priv fn unpack_node(saved: Vec<SavedNode>, mut at: u64, mut into: Tab, mut next_id: u64) -> bool {
+    if at >= saved.len() { return false }
+    let n = at
+    at += 1
+    let here = into.nodes.len()
+    if saved[n].split.is_empty() {
+        let pane = next_id
+        next_id += 1
+        into.nodes.push(Node.Pane(pane))
+        into.beds.push(Bed { pane, folder: saved[n].folder.clone() })
+        return true
+    }
+    if saved[n].split != RIGHT && saved[n].split != DOWN { return false }
+    into.nodes.push(Node.Free)
+    let first = into.nodes.len()
+    if !unpack_node(saved, mut at, mut into, mut next_id) { return false }
+    let second = into.nodes.len()
+    if !unpack_node(saved, mut at, mut into, mut next_id) { return false }
+    let cut: Cut = if saved[n].split == RIGHT { .Beside } else { .Below }
+    into.nodes[here] = Node.Split { cut, share: usable_share(saved[n].share), first, second }
+    true
+}
+
+/// A sleeping tab, or None when the file does not describe one. `next_id` counts up for its panes.
+fn unpack(saved: SavedTab, mut next_id: u64) -> Option<Tab> {
+    if saved.pin.is_empty() || saved.nodes.is_empty() || saved.nodes.len() > MAX_NODES { return .None }
+    let tab = Tab { nodes: [], focused: 0, pin: saved.pin.clone(), name: saved.name.clone() }
+    let at: u64 = 0
+    if !unpack_node(saved.nodes, mut at, mut tab, mut next_id) || at != saved.nodes.len() { return .None }
+    tab.focused = tab.beds[if saved.focused < tab.beds.len() { saved.focused } else { 0 }].pane
+    .Some(move tab)
+}
+
+priv fn read_saved(path: str) -> Found needs { std.sys.Fs } {
+    try {
+        if !std.sys.Fs.exists(path)? { return .Nothing }
+        let text = std.sys.Fs.read_regular_bounded(path, PINS_BYTES)?.to_str()?
+        .Tabs(std.json.decode<Saved>(text)?)
+    } catch {
+        std.sys.IoError { .. } => .Unreadable,
+        std.Malformed { .. } => .Damaged,
+        std.json.Bad { .. } => .Damaged,
+    }
+}
+
+/// Moves a damaged file out of the way, so that it can still be repaired by hand.
+priv fn set_aside(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.rename(path, "${path}.damaged")?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+/// The second value is what was saved, and the third what is wrong with it, or "".
+fn PinFile.open(path: str) -> (PinFile, Saved, str) needs { std.sys.Fs } {
+    if path.is_empty() { return (PinFile { path: "" }, Saved {}, "") }
+    match move read_saved(path) {
+        .Tabs(saved) => (PinFile { path: path.clone(), known: saved.clone() }, move saved, ""),
+        .Nothing => (PinFile { path: path.clone() }, Saved {}, ""),
+        .Damaged => {
+            let _ = set_aside(path)
+            (PinFile { path: path.clone() }, Saved {}, "the pinned tabs could not be read, and are now in ${path}.damaged")
+        }
+        .Unreadable => (PinFile { path: path.clone() }, Saved {}, "Vein can't read the pinned tabs in ${path}"),
+    }
+}
+
+priv fn PinFile.save_locked(f: PinFile, now: Saved) -> SaveResult needs { std.sys.Fs } {
+    let next = match move read_saved(f.path) {
+        .Tabs(file) => merge(file, f.known, now),
+        .Nothing => now.clone(),
+        .Damaged => {
+            if !set_aside(f.path) { return .Failed }
+            now.clone()
+        }
+        .Unreadable => return .Failed,
+    }
+    try {
+        std.sys.Fs.write_atomic(f.path, std.bytes.of_str(std.json.encode<Saved>(next)).view_of())?
+        .Done
+    } catch {
+        std.sys.IoError { .. } => .Failed,
+    }
+}
+
+/// Saves what is different from the last time. Never waits for another window.
+fn PinFile.save(mut f: PinFile, move now: Saved) -> SaveResult needs { std.sys.Fs } {
+    if now == f.known { return .Done }
+    if f.path.is_empty() { return .Failed }
+    let folder = f.path[0..f.path.len() - "/tabs.json".len()].clone()
+    let opened: Option<std.os.Fd> = try {
+        std.sys.Fs.make_dir_all(folder)?
+        .Some(std.sys.Fs.open("${f.path}.lock", .ReadWriteCreate)?)
+    } catch {
+        std.sys.IoError { .. } => .None,
+    }
+    let .Some(lock) = move opened else { return .Failed }
+    let result: SaveResult = try {
+        std.sys.Fs.lock(lock, .ExclusiveNonBlocking)?
+        f.save_locked(now)
+    } catch {
+        std.sys.IoError { kind, .. } => if kind == .WouldBlock { .Busy } else { .Failed },
+    }
+    let released = try {
+        std.sys.Fs.close(move lock)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+    if result == .Done { f.known = move now }
+    if released { result } else { .Failed }
+}

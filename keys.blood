@@ -1,4 +1,4 @@
-/// The shortcuts for tabs and splits: Cmd on a Mac, Ctrl+Shift on Linux.
+/// The shortcuts for tabs, splits and the sidebar: Cmd on a Mac, Ctrl+Shift on Linux.
 namespace vein
 
 @derive(Copy, Eq, Show)
@@ -11,6 +11,9 @@ enum Command {
     PreviousTab
     /// Counted from 0.
     GoToTab(u64)
+    ToggleSidebar
+    /// Of the tab in front.
+    TogglePin
 }
 
 priv fn is_letter(code: i32, letter: i32) -> bool { code == letter || code == letter - 32 }
@@ -23,10 +26,10 @@ priv fn arrow(code: i32) -> Option<Side> {
     .None
 }
 
-/// Holding a shortcut down must not close or open one pane after the other.
+/// Holding a shortcut down must not close or open one pane after the other, or flicker.
 fn repeats(command: Command) -> bool {
     match command {
-        .NewTab | .Split(_) | .ClosePane => false,
+        .NewTab | .Split(_) | .ClosePane | .ToggleSidebar | .TogglePin => false,
         .Focus(_) | .NextTab | .PreviousTab | .GoToTab(_) => true,
     }
 }
@@ -58,6 +61,8 @@ fn command_for(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform) -> O
         if m.shift { return .None }
         if is_letter(ev.a, 116) { return .Some(.NewTab) }
         if is_letter(ev.a, 119) { return .Some(.ClosePane) }
+        if is_letter(ev.a, 115) { return .Some(.ToggleSidebar) }
+        if is_letter(ev.a, 112) { return .Some(.TogglePin) }
         return .None
     }
     if !m.ctrl || !m.shift || m.alt || m.super_key { return .None }
@@ -66,5 +71,7 @@ fn command_for(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform) -> O
     if is_letter(ev.a, 119) { return .Some(.ClosePane) }
     if is_letter(ev.a, 100) { return .Some(.Split(.Beside)) }
     if is_letter(ev.a, 101) { return .Some(.Split(.Below)) }
+    if is_letter(ev.a, 115) { return .Some(.ToggleSidebar) }
+    if is_letter(ev.a, 112) { return .Some(.TogglePin) }
     .None
 }

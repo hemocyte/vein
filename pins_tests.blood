@@ -1,0 +1,113 @@
+namespace vein
+
+priv const PINS: str = "/state/vein/tabs.json"
+
+priv fn pinned(pin: str, name: str) -> SavedTab {
+    SavedTab { pin: pin.clone(), name: name.clone(), focused: 0, nodes: [SavedNode { split: "", share: 0.0, folder: "/tmp" }] }
+}
+
+priv fn names(s: Saved) -> str {
+    let out = ""
+    for t in s.tabs { out.push("${t.pin}=${t.name} ") }
+    out
+}
+
+test "a tab with splits comes back the same" {
+    let tab = Tab.new(1)
+    tab.pin = "a"
+    tab.split(.Beside, 2)
+    tab.split(.Below, 3)
+    tab.focused = 2
+    let beds: Vec<Bed> = [Bed { pane: 1, folder: "/one" }, Bed { pane: 2, folder: "/two" }, Bed { pane: 3, folder: "/three" }]
+    let saved = pack(tab, "work", beds)
+    assert saved.nodes.len() == 5 && saved.focused == 1
+
+    let next: u64 = 10
+    let .Some(back) = unpack(saved, mut next) else { assert false; return }
+    assert back.sleeps() && back.is_pinned() && back.name == "work"
+    assert next == 13 && back.focused == 11
+    assert back.beds[0].folder == "/one" && back.beds[1].folder == "/two" && back.beds[2].folder == "/three"
+    let area = Area { x: 0.0, y: 0.0, w: 801.0, h: 601.0 }
+    let l = back.layout(area)
+    assert l.place_of(10) == tab.layout(area).place_of(1)
+    assert l.place_of(12) == tab.layout(area).place_of(3)
+    assert pack(back, "work", back.beds) == saved
+}
+
+test "a tab that makes no sense is left out" {
+    let pane = SavedNode { split: "", share: 0.0, folder: "" }
+    let split = SavedNode { split: "right", share: 0.5, folder: "" }
+    let odd = SavedNode { split: "sideways", share: 0.5, folder: "" }
+    let next: u64 = 1
+    assert unpack(SavedTab { nodes: [], ..pinned("a", "") }, mut next) is .None
+    assert unpack(SavedTab { nodes: [split.clone(), pane.clone()], ..pinned("a", "") }, mut next) is .None
+    assert unpack(SavedTab { nodes: [pane.clone(), pane.clone()], ..pinned("a", "") }, mut next) is .None
+    assert unpack(SavedTab { nodes: [odd, pane.clone(), pane.clone()], ..pinned("a", "") }, mut next) is .None
+    assert unpack(pinned("", ""), mut next) is .None
+    let deep: Vec<SavedNode> = []
+    for _ in 0..100_000 { deep.push(split.clone()) }
+    assert unpack(SavedTab { nodes: deep, ..pinned("a", "") }, mut next) is .None
+}
+
+test "a share or a focus outside the tab is put right" {
+    let nodes: Vec<SavedNode> = [
+        SavedNode { split: "down", share: 70.0, folder: "" }, SavedNode { split: "", share: 0.0, folder: "" }, SavedNode { split: "", share: 0.0, folder: "" },
+    ]
+    let next: u64 = 1
+    let .Some(tab) = unpack(SavedTab { nodes, focused: 9, ..pinned("a", "") }, mut next) else { assert false; return }
+    assert tab.focused == 1
+    let .Some(area) = tab.layout(Area { x: 0.0, y: 0.0, w: 100.0, h: 101.0 }).place_of(2) else { assert false; return }
+    assert area.h == 10.0
+}
+
+test "two windows keep each other's changes" {
+    let start = Saved { tabs: [pinned("a", "a"), pinned("b", "b")] }
+    // The other window removed a, renamed b and added c.
+    let file = Saved { sidebar: true, tabs: [pinned("b", "b2"), pinned("c", "c")] }
+    let now = Saved { tabs: [pinned("a", "a2"), pinned("b", "b"), pinned("d", "d")] }
+    let both = merge(file, start, now)
+    assert names(both) == "b=b2 c=c d=d "
+    assert both.sidebar
+    assert names(merge(file, start, Saved { tabs: [pinned("a", "a")] })) == "c=c "
+    assert !merge(Saved { sidebar: true }, Saved { sidebar: true }, Saved {}).sidebar
+}
+
+test "pins are saved, read and changed" {
+    provide { std.sys.MemFs } {
+        let (f, saved, wrong) = PinFile.open(PINS)
+        assert saved == (Saved {}) && wrong == ""
+        assert f.save(Saved { sidebar: true, tabs: [pinned("a", "a \"quoted\" æ")] }) == .Done
+        let (_, again, _) = PinFile.open(PINS)
+        assert again.sidebar && names(again) == "a=a \"quoted\" æ "
+        assert f.save(Saved { sidebar: true }) == .Done
+        let (_, last, _) = PinFile.open(PINS)
+        assert last.tabs.is_empty()
+    }
+}
+
+test "a damaged file is kept beside the new one" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/state/vein")?
+        std.sys.write_text(PINS, "{\"sidebar\": tru")?
+        let (f, saved, wrong) = PinFile.open(PINS)
+        assert saved == (Saved {}) && wrong.contains("tabs.json.damaged")
+        assert std.sys.Fs.read_text("${PINS}.damaged")? == "{\"sidebar\": tru"
+        assert f.save(Saved { sidebar: true, tabs: [pinned("a", "a")] }) == .Done
+
+        // It can also break while Vein runs.
+        std.sys.write_text(PINS, "")?
+        assert f.save(Saved { tabs: [pinned("a", "a"), pinned("b", "b")] }) == .Done
+        let (_, again, _) = PinFile.open(PINS)
+        assert names(again) == "a=a b=b "
+    }
+}
+
+test "without a home folder nothing is saved" {
+    assert pins_path("", "/home/me") == "/home/me/.local/state/vein/tabs.json"
+    assert pins_path("/state", "/home/me") == PINS
+    assert pins_path("", "") == ""
+    provide { std.sys.MemFs } {
+        let (f, _, wrong) = PinFile.open("")
+        assert wrong == "" && f.save(Saved { sidebar: true }) == .Failed
+    }
+}

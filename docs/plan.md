@@ -10,6 +10,8 @@
 | Speed target | Match or beat Alacritty on typing delay, start time and memory. foot is measured for comparison |
 | Speed against features | Speed wins: a feature that measurably slows typing or start is fixed or dropped |
 | Tabs and splits | Both |
+| Tab bar | Only the sidebar, as in cmux. Nothing shows the tabs when it is hidden |
+| Pinned tabs | Bring back their name, folders and splits, with new shells. Printed text is never saved |
 | Images and ligatures | In the first version |
 | Systems | Ubuntu and Apple Silicon Macs |
 | Config | One TOML file that reloads when saved |
@@ -119,7 +121,7 @@ With a settings file, start time and typing delay are the same as before: 141 ag
 
 - The colour values come from github.com/mbadolato/iTerm2-Color-Schemes, except for `dark` and `light`, which are `ui`'s own.
 - Selected text gets a quarter of the text colour mixed into its background, because the selection colours of many themes need another text colour too.
-- The tab bar and messages always keep enough contrast, also when the user's colours don't.
+- The sidebar and messages always keep enough contrast, also when the user's colours don't.
 - Themes don't follow the system's dark mode. `ui` does not report it on Linux.
 
 ## Links
@@ -257,6 +259,32 @@ Blood builds for processors with AVX2 unless `BLOOD_CPU=generic` is set, so Vein
 Also checked by hand: a window that nobody can see uses as little processor time as before, also while text pours in. Under X11, tried with Xwayland in the test display, 18 very full screens look the same as before and no old pixels stay.
 
 Not tried: AMD, Nvidia, two cards, older Intel cards, ARM, GNOME, a real X11 desktop, a Mac. A photo of 12 megapixels still takes 48 MB until its tab closes.
+
+## Sidebar and pinned tabs
+
+`sidebar.blood` works out where the rows are and what they say, `pins.blood` reads and writes the file, `git.blood` finds the branch. What tabs do is in `panes.blood`. Decisions:
+
+- A pinned tab without shells sleeps. It has its splits and folders, but no panes. After a start all pinned tabs sleep, so ten of them cost no shells and no memory to speak of. The tab in front is never a sleeping one, and the window closes when no tab is awake.
+- Vein starts with a new tab in the folder it was started from, not in the pinned tab from last time. So `vein` in a folder and `vein -e` do what they always did.
+- Every window is a program of its own, and all of them have the pinned tabs. A window saves only what it changed: under a lock it reads the file again and merges. It never waits for the lock, but tries again 10 ms later.
+- The file is saved right after a change, so a crash loses at most the last second. Vein replaces it in one step, but doesn't wait for the disk, because that can take long.
+- A damaged file is renamed to `tabs.json.damaged`. Vein never writes over a file that it can't read.
+- The splits are saved as a list in which every split comes before its two sides. Such a list can't have a circle in it, whatever the file says.
+- Vein reads the folder and the branch 0.1 seconds after a pane printed something, at most once a second. It doesn't when the sidebar is hidden and the tab isn't pinned. The branch comes from `.git/HEAD`, because starting `git` takes longer. When one changes, Vein reads the branch of every tab again, also of the sleeping ones, and it does so after the first frame and when the window gets the focus. A checkout in another program shows only then. A folder on a network drive that doesn't answer would hold Vein up during such a reading.
+- Output in the first half second after leaving a tab doesn't count as new. Many programs draw once more when they lose the focus.
+
+Medians against the version without a sidebar, measured as under "Fine-tuning":
+
+| | Before | Hidden, no pins | Open, ten pinned tabs |
+|---|---|---|---|
+| Start, ms | 23.9 | 23.8 | about 4 more |
+| Typing delay, full screen, ms | 2.09 | 2.09 | 2.17 |
+| Memory, MB | 21 | 22 | 23 |
+| Plain text, MB/s | 324 | 322 | 325 |
+
+An idle window uses no measurable processor time in any of the three.
+
+Not built: giving a tab a name of your own, moving tabs by dragging, and another width.
 
 ## Next
 

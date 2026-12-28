@@ -1,0 +1,38 @@
+namespace vein
+
+priv const COMMIT: str = "17101aa052eb24e15f2b8517440e0fc65c952334"
+
+test "the branch comes from the first line of HEAD" {
+    assert branch_name("ref: refs/heads/main") == "main"
+    assert branch_name("ref: refs/heads/fix/a-b") == "fix/a-b"
+    assert branch_name(COMMIT) == "17101aa"
+    assert branch_name("ref: refs/heads/.invalid") == ""
+    assert branch_name("nonsense") == ""
+    assert branch_name("ædfghjklædfghjklædfghjklædfghjklædfghjklæ") == ""
+}
+
+test "the branch is found from any folder inside the repository" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/code/vein/.git")?
+        std.sys.Fs.make_dir_all("/code/vein/tools/bench")?
+        std.sys.write_text("/code/vein/.git/HEAD", "ref: refs/heads/sidebar\n")?
+        assert branch_of("/code/vein") == "sidebar"
+        assert branch_of("/code/vein/tools/bench") == "sidebar"
+        assert branch_of("/code") == ""
+        assert branch_of("/") == ""
+        assert branch_of("") == ""
+    }
+}
+
+test "a worktree has its own branch" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/code/vein/.git/worktrees/other")?
+        std.sys.Fs.make_dir_all("/code/other")?
+        std.sys.write_text("/code/vein/.git/HEAD", "ref: refs/heads/main\n")?
+        std.sys.write_text("/code/vein/.git/worktrees/other/HEAD", "ref: refs/heads/other\n")?
+        std.sys.write_text("/code/other/.git", "gitdir: /code/vein/.git/worktrees/other\n")?
+        assert branch_of("/code/other") == "other"
+        std.sys.write_text("/code/other/.git", "gitdir: ../vein/.git/worktrees/other\n")?
+        assert branch_of("/code/other") == "other"
+    }
+}

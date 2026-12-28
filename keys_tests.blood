@@ -15,17 +15,21 @@ test "Linux uses Ctrl+Shift" {
     assert press(119, PRIMARY | SHIFT, .Other) == .Some(.ClosePane)
     assert press(100, PRIMARY | SHIFT, .Other) == .Some(.Split(.Beside))
     assert press(101, PRIMARY | SHIFT, .Other) == .Some(.Split(.Below))
+    assert press(115, PRIMARY | SHIFT, .Other) == .Some(.ToggleSidebar)
+    assert press(112, PRIMARY | SHIFT, .Other) == .Some(.TogglePin)
     assert press(ui.engine.HOST_KEY_LEFT, PRIMARY | SHIFT, .Other) == .Some(.Focus(.Left))
 }
 
 test "Ctrl alone still belongs to the program" {
-    for code in [100i32, 101, 116, 119] { assert press(code, PRIMARY, .Other) is .None }
+    for code in [100i32, 101, 112, 115, 116, 119] { assert press(code, PRIMARY, .Other) is .None }
     assert press(ui.engine.HOST_KEY_LEFT, PRIMARY, .Other) is .None
 }
 
 test "a Mac uses Cmd" {
     assert press(116, PRIMARY, .MacOs) == .Some(.NewTab)
     assert press(119, PRIMARY, .MacOs) == .Some(.ClosePane)
+    assert press(115, PRIMARY, .MacOs) == .Some(.ToggleSidebar)
+    assert press(112, PRIMARY, .MacOs) == .Some(.TogglePin)
     assert press(100, PRIMARY, .MacOs) == .Some(.Split(.Beside))
     assert press(100, PRIMARY | SHIFT, .MacOs) == .Some(.Split(.Below))
     assert press(ui.engine.HOST_KEY_UP, PRIMARY | ALT, .MacOs) == .Some(.Focus(.Up))
@@ -50,6 +54,8 @@ test "Alt with a digit picks a tab on Linux" {
 test "holding a shortcut down opens and closes only once" {
     assert !repeats(.ClosePane)
     assert !repeats(.NewTab)
+    assert !repeats(.ToggleSidebar)
+    assert !repeats(.TogglePin)
     assert !repeats(.Split(.Beside))
     assert repeats(.Focus(.Left))
     assert repeats(.NextTab)

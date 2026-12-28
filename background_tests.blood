@@ -5,35 +5,25 @@ priv fn show(mut pane: ui.terminal.PaneState, output: str) {
     pane.feed(std.bytes.of_str(output).view_of(), 0, mut actions)
 }
 
-test "the theme's own background needs no rectangle on Linux" {
-    let bg = dark_theme().bg
-    assert !needs_rectangle(vt.Rgb.new(bg.r, bg.g, bg.b), false, .Other)
+test "Vein's own theme needs no drawing on Linux, and any other background does" {
+    assert is_cleared_to(dark_theme(), .Other)
+    assert !is_cleared_to(theme_with("nord", []), .Other)
+    assert !is_cleared_to(theme_with("light", []), .Other)
 }
 
-test "a Mac always needs the rectangle, because its window clears to transparent" {
-    let bg = dark_theme().bg
-    assert needs_rectangle(vt.Rgb.new(bg.r, bg.g, bg.b), false, .MacOs)
+test "a Mac always draws the background, because its window clears to transparent" {
+    assert !is_cleared_to(dark_theme(), .MacOs)
 }
 
-test "a changed background colour is drawn, and resetting it drops the rectangle again" {
+test "a program can change its background, reset it and reverse the screen" {
     let pane = ui.terminal.PaneState.new(4, 20, .Dark)
+    let theme = dark_theme()
     pane.set_custom_theme(dark_theme(), .Dark)
-    update_background(mut pane, .Other)
-    assert pane.bg_alpha == 0.0
-
+    assert pane_background(pane) == theme.bg
     show(mut pane, "\x1b]11;#204060\x07")
-    update_background(mut pane, .Other)
-    assert pane.bg_alpha == 1.0
-
+    assert pane_background(pane) == ui.terminal.Srgb { r: 32, g: 64, b: 96 }
     show(mut pane, "\x1b]111\x07")
-    update_background(mut pane, .Other)
-    assert pane.bg_alpha == 0.0
-}
-
-test "a reversed screen is drawn" {
-    let pane = ui.terminal.PaneState.new(4, 20, .Dark)
-    pane.set_custom_theme(dark_theme(), .Dark)
+    assert pane_background(pane) == theme.bg
     show(mut pane, "\x1b[?5h")
-    update_background(mut pane, .Other)
-    assert pane.bg_alpha == 1.0
+    assert pane_background(pane) == theme.fg
 }

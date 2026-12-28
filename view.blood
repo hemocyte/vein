@@ -11,7 +11,10 @@ fn tab_label(title: str, index: u64, width: f32, cell_w: f32) -> str {
     ui.tokens.fit("${index + 1} ${title}", cells, .Middle)
 }
 
-priv fn ink(alpha: f32) -> ui.Color { ui.Color.srgb(224, 228, 235, alpha) }
+/// The text colour, but always readable: the message about a bad colour is drawn with it too.
+fn bar_ink(theme: ui.terminal.Theme) -> ui.terminal.Srgb { ui.terminal.ensure_min_contrast(theme.fg, theme.bg, 4.5) }
+
+priv fn ink(app: App, alpha: f32) -> ui.Color { ui.terminal.srgb_to_ui(bar_ink(app.theme), alpha) }
 
 priv fn draw_tabs(app: App, mut v: ui.View<u8>) {
     let width = tab_width(app.width, app.tabs.len())
@@ -19,14 +22,14 @@ priv fn draw_tabs(app: App, mut v: ui.View<u8>) {
     for i in 0..app.tabs.len() {
         let active = i == app.active
         let at = ui.Rect.new(width * i.to_f32(), 0.0, width, TAB_BAR_H)
-        if active { let _ = v.paint_rect(ui.PaintRect { at, fill: ink(0.10) }) }
+        if active { let _ = v.paint_rect(ui.PaintRect { at, fill: ink(app, 0.10) }) }
         let title = match app.index_of(app.tabs[i].focused) {
             .Some(p) => app.panes[p].title,
             .None => "",
         }
         let _ = v.paint_text(tab_label(title, i, width, cell_w), ui.PaintText {
             at: ui.Rect.new(at.x + TAB_PAD, (TAB_BAR_H - TAB_FONT_PT * 1.4) / 2.0, width - TAB_PAD, TAB_FONT_PT * 1.4),
-            color: ink(if active { 1.0 } else { 0.55 }),
+            color: ink(app, if active { 1.0 } else { 0.7 }),
             font: ui.Font.sized(TAB_FONT_PT, app.faces.regular),
         })
     }
@@ -39,23 +42,29 @@ priv fn draw_notice(app: App, mut v: ui.View<u8>) {
     let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(0.0, y, app.width, TAB_BAR_H), fill: ui.Color.srgb(240, 82, 95, 0.22) })
     let _ = v.paint_text(ui.tokens.fit(app.notice, cells, .Right), ui.PaintText {
         at: ui.Rect.new(TAB_PAD, y + (TAB_BAR_H - TAB_FONT_PT * 1.4) / 2.0, app.width - TAB_PAD, TAB_FONT_PT * 1.4),
-        color: ink(1.0),
+        color: ink(app, 1.0),
         font: ui.Font.sized(TAB_FONT_PT, app.faces.regular),
     })
 }
 
 fn draw(app: App, mut v: ui.View<u8>) {
-    // A Mac clears the window to transparent, so the space around the panes needs a colour there.
-    let ground = v.style(ui.Style { bg: if app.platform is .MacOs {
-        .Some(ui.Color.srgb(CLEAR_COLOR.r, CLEAR_COLOR.g, CLEAR_COLOR.b, 1.0))
-    } else {
-        .None
-    } })
-    v.stack("vein", ui.Box.fill().with_style(ground)) { mut v =>
-        if app.tabs.len() > 1 { draw_tabs(app, mut v) }
-        if !app.notice.is_empty() { draw_notice(app, mut v) }
-        for d in app.layout.dividers {
-            let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(d.area.x, d.area.y, d.area.w, d.area.h), fill: ink(0.18) })
+    v.stack("vein", ui.Box.fill()) { mut v =>
+        v.stack("ground", ui.Box.fill()) { mut v =>
+            if !is_cleared_to(app.theme, app.platform) {
+                fill_area(mut v, Area { x: 0.0, y: 0.0, w: app.width, h: app.height }, app.theme.bg)
+            }
+            for p in app.layout.places {
+                let .Some(i) = app.index_of(p.pane) else { continue }
+                let color = pane_background(app.panes[i].state)
+                if color != app.theme.bg { fill_area(mut v, p.area, color) }
+            }
+        }
+        v.stack("bars", ui.Box.fill()) { mut v =>
+            if app.tabs.len() > 1 { draw_tabs(app, mut v) }
+            if !app.notice.is_empty() { draw_notice(app, mut v) }
+            for d in app.layout.dividers {
+                let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(d.area.x, d.area.y, d.area.w, d.area.h), fill: ink(app, 0.18) })
+            }
         }
         let clip = v.style(ui.Style { clip_children: true })
         for p in app.layout.places {
@@ -65,7 +74,7 @@ fn draw(app: App, mut v: ui.View<u8>) {
                     ui.terminal.view_pane(app.panes[i].state, mut v)
                     if app.layout.places.len() > 1 && p.pane == app.focused() {
                         v.rect("focus", ui.Box { style: v.style(ui.Style {
-                            bg: .Some(ui.Color.srgb(240, 82, 95, 1.0)),
+                            bg: .Some(ui.terminal.srgb_to_ui(app.theme.cursor, 1.0)),
                         }), h: .Fixed { pt: FOCUS_MARK_H } })
                         v.decorative()
                     }

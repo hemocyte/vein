@@ -1,0 +1,34 @@
+namespace vein
+
+test "every built-in theme can be read and its text stands out" {
+    for name in theme_names().split(", ") {
+        let .Some(theme) = named_theme(name) else {
+            assert name == "a theme that exists"
+            continue
+        }
+        assert ui.terminal.srgb_contrast_ratio(theme.fg, theme.bg) >= 4.0
+    }
+}
+
+test "themes know whether they are light" {
+    assert kind_of(theme_with("solarized-light", [])) == .Light
+    assert kind_of(theme_with("solarized-dark", [])) == .Dark
+}
+
+test "own colours go on top of the theme" {
+    let parsed = parse_config("theme = \"nord\"\n[colors]\nred = \"#FF0000\"\nbackground = \"#000000\"\n")
+    assert parsed.problems.is_empty()
+    let theme = theme_with(parsed.config.theme, parsed.config.colors)
+    assert theme.ansi[1] == ui.terminal.Srgb { r: 255, g: 0, b: 0 }
+    assert theme.bg == ui.terminal.Srgb { r: 0, g: 0, b: 0 }
+    assert theme.cursor_text == theme.bg
+    assert theme.ansi[2] == ui.terminal.Srgb { r: 163, g: 190, b: 140 }
+}
+
+test "wrong themes and colours are named" {
+    assert parse_config("theme = \"nrd\"").problems[0].starts_with("there is no theme called nrd")
+    assert parse_config("[colors]\npink = \"#ff00ff\"").problems[0] == "there is no color called pink"
+    assert parse_config("[colors]\nred = \"#ff00f\"").problems[0] == "red must be a color such as \"#1e1e2e\""
+    assert parse_config("[colors]\nred = 5").problems[0] == "red must be a color such as \"#1e1e2e\""
+    assert parse_config("colors = 5").problems[0] == "colors must be a table, written as [colors]"
+}

@@ -259,6 +259,7 @@ fn run(command: [str], login_shell: str) -> u8
         login_shell: login_shell.clone(),
         notice: "",
         faces,
+        theme: dark_theme(),
         color_emoji: win.has_cap(ui.CAP_ICONS),
         width: 0.0,
         height: 0.0,
@@ -437,7 +438,6 @@ fn run(command: [str], login_shell: str) -> u8
             for i in 0..app.panes.len() {
                 if app.shows(app.panes[i].id) {
                     app.panes[i].state.dirty = false
-                    update_background(mut app.panes[i].state, app.platform)
                 }
             }
             scene.invalidate()

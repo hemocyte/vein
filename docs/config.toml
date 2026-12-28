@@ -6,6 +6,10 @@ font = ""
 # In points, from 6 to 72.
 font_size = 13
 
+# dark, light, catppuccin-latte, catppuccin-mocha, dracula, gruvbox-dark, gruvbox-light, nord,
+# solarized-dark, solarized-light or tokyo-night.
+theme = "dark"
+
 # The full path of the program in new tabs and splits. "" is your login shell.
 shell = ""
 
@@ -23,3 +27,10 @@ copy_on_select = false
 
 # Mac only: use Option as Alt. Characters that you type with Option stop working then.
 option_as_alt = false
+
+# Your own colors, on top of the theme. This table has to be the last thing in the file.
+# The names are background, foreground, cursor, cursor_text, selection, and black, red, green,
+# yellow, blue, magenta, cyan and white, each of those eight also with bright_ in front.
+[colors]
+# background = "#1e1e2e"
+# bright_blue = "#74c7ec"

@@ -6,6 +6,9 @@ struct Config {
     /// A font family, or "" for the system's own monospaced font.
     font: str = ""
     font_size: f32 = 13.0
+    theme: str = "dark"
+    /// The user's own colours, on top of the theme.
+    colors: Vec<OwnColor> = []
     /// The program in new tabs and splits, or "" for the user's login shell.
     shell: str = ""
     columns: u64 = 100
@@ -50,6 +53,11 @@ priv fn set(mut c: Config, key: str, value: toml.Value) -> str {
             let .Some(n) = number(value, 6.0, 72.0) else { return "font_size must be a number from 6 to 72" }
             c.font_size = n
         }
+        "theme" => {
+            let .Str { v } = value else { return "theme must be a name in quotes" }
+            if named_theme(v) is .None { return "there is no theme called ${v}. There are ${theme_names()}" }
+            c.theme = v.clone()
+        }
         "shell" => {
             let .Str { v } = value else { return "shell must be a path in quotes" }
             if !v.is_empty() && !v.starts_with("/") { return "shell must be a full path, such as /bin/bash" }
@@ -84,6 +92,28 @@ priv fn set(mut c: Config, key: str, value: toml.Value) -> str {
     ""
 }
 
+/// Reads the `[colors]` table.
+priv fn set_colors(mut c: Config, value: toml.Value, mut problems: Vec<str>) {
+    let .Table { entries } = value else {
+        problems.push("colors must be a table, written as [colors]")
+        return
+    }
+    for e in entries {
+        let .Some(slot) = color_slot(e.key) else {
+            problems.push("there is no color called ${e.key}")
+            continue
+        }
+        let color: Option<ui.terminal.Srgb> = match e.value {
+            .Str { v } => parse_color(v),
+            _ => .None,
+        }
+        match color {
+            .Some(found) => c.colors.push(OwnColor { slot, color: found }),
+            .None => problems.push("${e.key} must be a color such as \"#1e1e2e\""),
+        }
+    }
+}
+
 fn parse_config(text: str) -> Parsed {
     let config = Config {}
     let problems: Vec<str> = []
@@ -97,6 +127,10 @@ fn parse_config(text: str) -> Parsed {
     }
     if document is .Some(.Table { entries }) {
         for e in entries {
+            if e.key == "colors" {
+                set_colors(mut config, e.value, mut problems)
+                continue
+            }
             let wrong = set(mut config, e.key, e.value)
             if !wrong.is_empty() { problems.push(wrong) }
         }

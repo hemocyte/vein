@@ -26,6 +26,7 @@ struct App {
     notice: str
     cell: ui.terminal.CellMetrics
     faces: Faces
+    theme: ui.terminal.Theme
     color_emoji: bool
     width: f32
     height: f32
@@ -190,6 +191,13 @@ fn apply_config(mut app: App, mut win: ui.Window, move next: Config, move proble
             app.faces = bind_faces(mut win, next.font) ?? app.faces
         }
     }
+    let theme = theme_with(next.theme, next.colors)
+    if theme != app.theme {
+        let kind = kind_of(theme)
+        for i in 0..app.panes.len() { app.panes[i].state.set_custom_theme(theme.clone(), kind) }
+        let _ = win.set_theme(if kind is .Light { .Light } else { .Dark })
+        app.theme = move theme
+    }
     app.config = move next
     app.notice = notice_for(problems)
     refresh_cell(mut app, win)
@@ -216,7 +224,9 @@ priv fn start_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64
     let size = app.cell.grid_for(area.w, area.h)
     let .Some(shell) = Shell.start(win, program, args, folder, size) else { return false }
     let state = ui.terminal.PaneState.with_scrollback(size.rows, size.cols, .Dark, app.config.scrollback, app.platform)
-    state.set_custom_theme(dark_theme(), .Dark)
+    state.set_custom_theme(app.theme.clone(), kind_of(app.theme))
+    // `draw` fills in the background.
+    state.bg_alpha = 0.0
     state.color_emoji_icons = app.color_emoji
     set_up(mut state, app)
     shells.push(move shell)

@@ -13,3 +13,9 @@ test "a long title is cut to the width of the tab" {
 test "a tab with no room shows nothing" {
     assert tab_label("htop", 0, 10.0, 7.0) == ""
 }
+
+test "Vein's own text stays readable with any colours" {
+    let theme = dark_theme()
+    theme.fg = theme.bg
+    assert ui.terminal.srgb_contrast_ratio(bar_ink(theme), theme.bg) >= 4.4
+}

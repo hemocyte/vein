@@ -60,7 +60,7 @@ Full screen, medians, all variants in rotating order over four rounds:
 
 At 800x600, both changes took Vein from 4.8 to 3.5 ms, against 3.2 ms for Alacritty. Only the order within one table can be compared: runs at other times differed by up to 1.7 ms for the same program.
 
-`background.blood` leaves the rectangle out when the background is the colour that `ui` clears the window to, which is 22, 22, 24 for a dark window. Vein's theme uses that colour. A program that changes the background or reverses the screen gets the rectangle back. On a Mac it is always drawn, because the window there clears to transparent.
+The first fix left the rectangle out when the background was the colour that `ui` clears the window to. Since the themes, Vein never uses the rectangle. See "Themes".
 
 The test forced the smaller area from outside with a shim. wgpu-native has no call for it. The Intel driver does offer it, as `VK_KHR_incremental_present`. The clock of the graphics card wasn't fixed, because that needs root.
 
@@ -104,8 +104,26 @@ Not tried yet: a Mac, a real Ubuntu desktop, a real keyboard and mouse. On a Mac
 
 With a settings file, start time and typing delay are the same as before: 141 against 144 ms, and 5.7 ms for both.
 
+## Themes
+
+`theme.blood` has the themes and the user's own colours, `background.blood` fills in the background. Decisions:
+
+- The background is two triangles, or nothing when it is the colour that `ui` clears the window to anyway. The shader for triangles does almost no work per pixel, unlike the one for rectangles. Full screen, medians of 100 key presses in rotating order:
+
+  | | Typing delay, ms |
+  |---|---|
+  | Before themes | 5.68 |
+  | Theme `dark`, nothing to fill | 5.75 |
+  | Theme `nord`, two triangles | 5.76 |
+  | Alacritty | 4.62 |
+
+- The colour values come from github.com/mbadolato/iTerm2-Color-Schemes, except for `dark` and `light`, which are `ui`'s own.
+- Selected text gets a quarter of the text colour mixed into its background, because the selection colours of many themes need another text colour too.
+- The tab bar and messages always keep enough contrast, also when the user's colours don't.
+- Themes don't follow the system's dark mode. `ui` does not report it on Linux.
+
 ## Next
 
 1. Decide how to report the changed area: a changed wgpu-native, or a renderer of our own that uses Vulkan directly.
 2. Run it on the Ubuntu desktop and the Mac. GNOME draws no title bar for `ui` windows under Wayland, so check whether the window can be moved and closed.
-3. Then themes, links, images and ligatures.
+3. Then links, images and ligatures.

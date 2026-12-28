@@ -1,22 +1,34 @@
-/// The window's background. Drawing it as a rectangle more than triples the graphics card's work
-/// for a frame, so Vein leaves it to the colour that `ui` clears the window to whenever they match.
+/// The colour behind the text. `ui` can fill it with a rectangle, but its shader for those also does
+/// rounded corners, borders and shadows, and that more than triples the graphics card's work for a
+/// frame. Vein uses two triangles instead, or nothing when `ui` clears the window to that colour.
 namespace vein
 
 /// What `ui` clears a dark window to on Linux. On a Mac it clears to transparent.
-const CLEAR_COLOR: ui.terminal.Srgb = ui.terminal.Srgb { r: 22, g: 22, b: 24 }
+const CLEAR_DARK: ui.terminal.Srgb = ui.terminal.Srgb { r: 22, g: 22, b: 24 }
+const CLEAR_LIGHT: ui.terminal.Srgb = ui.terminal.Srgb { r: 236, g: 236, b: 236 }
 
 fn dark_theme() -> ui.terminal.Theme {
-    ui.terminal.Theme { bg: CLEAR_COLOR, cursor_text: CLEAR_COLOR, ..ui.terminal.Theme.dark() }
+    ui.terminal.Theme { bg: CLEAR_DARK, cursor_text: CLEAR_DARK, ..ui.terminal.Theme.dark() }
 }
 
-fn needs_rectangle(background: vt.Rgb, reversed: bool, platform: ui.terminal.HostPlatform) -> bool {
-    platform is ui.terminal.HostPlatform.MacOs
-        || reversed
-        || background != vt.Rgb.new(CLEAR_COLOR.r, CLEAR_COLOR.g, CLEAR_COLOR.b)
+/// Whether the window already has the theme's background before Vein draws anything.
+fn is_cleared_to(theme: ui.terminal.Theme, platform: ui.terminal.HostPlatform) -> bool {
+    if platform is ui.terminal.HostPlatform.MacOs { return false }
+    theme.bg == (if is_light(theme.bg) { CLEAR_LIGHT } else { CLEAR_DARK })
 }
 
-/// Call before drawing: programs can change the background colour or reverse the screen at any time.
-fn update_background(mut pane: ui.terminal.PaneState, platform: ui.terminal.HostPlatform) {
-    let drawn = needs_rectangle(pane.snap_palette.get(.Background), pane.snap_reverse_video, platform)
-    pane.bg_alpha = if drawn { 1.0 } else { 0.0 }
+/// Programs can change the background colour of their pane or reverse its screen at any time.
+fn pane_background(pane: ui.terminal.PaneState) -> ui.terminal.Srgb {
+    let c = pane.snap_palette.get(if pane.snap_reverse_video { .Foreground } else { .Background })
+    ui.terminal.Srgb { r: c.r, g: c.g, b: c.b }
+}
+
+/// Fills an area with one colour. Everything drawn after it in the same view lies on top.
+fn fill_area(mut v: ui.View<u8>, a: Area, color: ui.terminal.Srgb) {
+    let ink = ui.terminal.srgb_to_ui(color, 1.0)
+    let (right, bottom) = (a.x + a.w, a.y + a.h)
+    v.tris([
+        ui.engine.tri_solid(a.x, a.y, right, a.y, a.x, bottom, ink, 1.0, ui.engine.NO_CLIP, 0),
+        ui.engine.tri_solid(right, a.y, right, bottom, a.x, bottom, ink, 1.0, ui.engine.NO_CLIP, 0),
+    ])
 }

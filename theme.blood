@@ -1,0 +1,144 @@
+/// The built-in themes and the colours from the settings file.
+namespace vein
+
+/// Names in the `[colors]` table. The first sixteen are the terminal colours 0 to 15.
+priv const COLOR_NAMES: [str; 21] = [
+    "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
+    "bright_black", "bright_red", "bright_green", "bright_yellow", "bright_blue", "bright_magenta", "bright_cyan", "bright_white",
+    "background", "foreground", "cursor", "cursor_text", "selection",
+]
+priv const BACKGROUND: u64 = 16
+priv const CURSOR_TEXT: u64 = 19
+
+/// How much of the text colour is mixed into the background of selected text.
+priv const SELECTION_ALPHA: f32 = 0.25
+
+/// One colour from the `[colors]` table.
+@derive(Copy, Eq, Show)
+struct OwnColor {
+    /// Its place in `COLOR_NAMES`.
+    slot: u64
+    color: ui.terminal.Srgb
+}
+
+/// `colors` holds the background, the text, the cursor, the text under the cursor and then the
+/// sixteen terminal colours.
+priv struct Preset {
+    name: str
+    colors: str
+}
+
+/// Taken from github.com/mbadolato/iTerm2-Color-Schemes, which other terminals use as well.
+priv fn presets() -> Vec<Preset> { [
+    Preset { name: "catppuccin-latte", colors: "eff1f5 4c4f69 dc8a78 eff1f5 bcc0cc d20f39 40a02b df8e1d 1e66f5 ea76cb 179299 5c5f77 acb0be e7103f 46b02f e49931 3878f6 ef95d7 19a1a8 6c6f85" },
+    Preset { name: "catppuccin-mocha", colors: "1e1e2e cdd6f4 f5e0dc 1e1e2e 45475a f38ba8 a6e3a1 f9e2af 89b4fa f5c2e7 94e2d5 bac2de 585b70 f7aec2 c2ecbf fcd682 aeccfc f398da b1eae1 a6adc8" },
+    Preset { name: "dracula", colors: "282a36 f8f8f2 f8f8f2 282a36 21222c ff5555 50fa7b f1fa8c bd93f9 ff79c6 8be9fd f8f8f2 6272a4 ff6e6e 69ff94 ffffa5 d6acff ff92df a4ffff ffffff" },
+    Preset { name: "gruvbox-dark", colors: "282828 ebdbb2 ebdbb2 282828 282828 cc241d 98971a d79921 458588 b16286 689d6a a89984 928374 fb4934 b8bb26 fabd2f 83a598 d3869b 8ec07c ebdbb2" },
+    Preset { name: "gruvbox-light", colors: "fbf1c7 3c3836 3c3836 fbf1c7 fbf1c7 cc241d 98971a d79921 458588 b16286 689d6a 7c6f64 928374 9d0006 79740e b57614 076678 8f3f71 427b58 3c3836" },
+    Preset { name: "nord", colors: "2e3440 d8dee9 eceff4 282828 3b4252 bf616a a3be8c ebcb8b 81a1c1 b48ead 88c0d0 e5e9f0 596377 bf616a a3be8c ebcb8b 81a1c1 b48ead 8fbcbb eceff4" },
+    Preset { name: "solarized-dark", colors: "002b36 839496 839496 073642 073642 dc322f 859900 b58900 268bd2 d33682 2aa198 eee8d5 335e69 cb4b16 586e75 657b83 839496 6c71c4 93a1a1 fdf6e3" },
+    Preset { name: "solarized-light", colors: "fdf6e3 657b83 657b83 eee8d5 073642 dc322f 859900 b58900 268bd2 d33682 2aa198 bbb5a2 002b36 cb4b16 586e75 657b83 839496 6c71c4 93a1a1 fdf6e3" },
+    Preset { name: "tokyo-night", colors: "1a1b26 c0caf5 c0caf5 1a1b26 15161e f7768e 9ece6a e0af68 7aa2f7 bb9af7 7dcfff a9b1d6 414868 ff899d 9fe044 faba4a 8db0ff c7a9ff a4daff c0caf5" },
+] }
+
+/// Reads `rrggbb`.
+priv fn hex(text: str) -> Option<ui.terminal.Srgb> {
+    if text.len() != 6 { return .None }
+    let digits: [u32; 6] = [0; 6]
+    for i in 0..6 {
+        let c = text.byte(i)
+        digits[i] = if c >= 48 && c <= 57 {
+            c.to_u32() - 48
+        } else if c >= 97 && c <= 102 {
+            c.to_u32() - 87
+        } else if c >= 65 && c <= 70 {
+            c.to_u32() - 55
+        } else {
+            return .None
+        }
+    }
+    .Some(ui.terminal.Srgb {
+        r: (digits[0] * 16 + digits[1]).to_u8(),
+        g: (digits[2] * 16 + digits[3]).to_u8(),
+        b: (digits[4] * 16 + digits[5]).to_u8(),
+    })
+}
+
+/// Reads one line of the `[colors]` table. `.None` for a name that doesn't exist.
+fn color_slot(name: str) -> Option<u64> {
+    for i in 0..COLOR_NAMES.len {
+        if COLOR_NAMES[i] == name { return .Some(i) }
+    }
+    .None
+}
+
+fn parse_color(text: str) -> Option<ui.terminal.Srgb> {
+    if text.starts_with("#") { hex(text[1..text.len()].clone()) } else { .None }
+}
+
+fn is_light(c: ui.terminal.Srgb) -> bool {
+    let black = ui.terminal.Srgb { r: 0, g: 0, b: 0 }
+    let white = ui.terminal.Srgb { r: 255, g: 255, b: 255 }
+    ui.terminal.srgb_contrast_ratio(c, black) > ui.terminal.srgb_contrast_ratio(c, white)
+}
+
+fn kind_of(theme: ui.terminal.Theme) -> ui.terminal.ThemeKind {
+    if is_light(theme.bg) { .Light } else { .Dark }
+}
+
+fn theme_names() -> str {
+    let names = "dark, light"
+    for p in presets() { names.push(", ${p.name}") }
+    names
+}
+
+fn named_theme(name: str) -> Option<ui.terminal.Theme> {
+    if name == "dark" { return .Some(dark_theme()) }
+    if name == "light" { return .Some(ui.terminal.Theme.light()) }
+    for p in presets() {
+        if p.name != name { continue }
+        let c: Vec<ui.terminal.Srgb> = []
+        for word in p.colors.split(" ") {
+            let .Some(color) = hex(word) else { return .None }
+            c.push(color)
+        }
+        if c.len() != 20 { return .None }
+        let theme = ui.terminal.Theme.for_kind(if is_light(c[0]) { .Light } else { .Dark })
+        theme.bg = c[0]
+        theme.fg = c[1]
+        theme.cursor = c[2]
+        theme.cursor_text = c[3]
+        theme.selection_bg = c[1]
+        theme.selection_alpha = SELECTION_ALPHA
+        for i in 0..16 { theme.ansi[i] = c[4 + i] }
+        theme.link_color = theme.ansi[4]
+        return .Some(theme)
+    }
+    .None
+}
+
+/// The theme called `name` with the user's own colours on top.
+fn theme_with(name: str, own: Vec<OwnColor>) -> ui.terminal.Theme {
+    let theme = named_theme(name) ?? dark_theme()
+    let cursor_text_set = false
+    for o in own {
+        if o.slot == CURSOR_TEXT { cursor_text_set = true }
+    }
+    for o in own {
+        match o.slot {
+            BACKGROUND => {
+                theme.bg = o.color
+                if !cursor_text_set { theme.cursor_text = o.color }
+            }
+            17 => { theme.fg = o.color }
+            18 => { theme.cursor = o.color }
+            CURSOR_TEXT => { theme.cursor_text = o.color }
+            20 => {
+                theme.selection_bg = o.color
+                theme.selection_alpha = 1.0
+            }
+            n => { theme.ansi[n] = o.color }
+        }
+    }
+    theme
+}

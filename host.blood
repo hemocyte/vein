@@ -11,6 +11,9 @@ const FRAME_NS: u64 = 8_000_000
 /// screen can take it, so a letter typed during that wait misses the frame. Longer gaps keep the
 /// way free while another pane floods.
 const OTHER_FRAME_NS: u64 = 33_000_000
+/// The compositor never asks for a frame of a window that nobody can see. After this long `ui` gets
+/// the frame anyway, and leaves it out.
+const FRAME_WAIT_NS: u64 = 100_000_000
 /// How long a frame waits for the shell's answer to a key, so that the first frame shows the letter.
 priv const ECHO_NS: u64 = 3_000_000
 priv const IDLE_WAIT_MS: u64 = 2_000
@@ -23,6 +26,8 @@ struct Loop {
     open: bool = true
     first_frame: bool = true
     last_present_ns: u64 = 0
+    /// Set when a frame has to go out as soon as the compositor is ready for one.
+    urgent: bool = false
     /// Set while a key went to the shell and nothing has come back yet.
     echo_by_ns: Option<u64> = .None
     /// Set while output of panes without the focus waits because a key is being answered.
@@ -42,15 +47,26 @@ fn elapsed(from_ns: u64, to_ns: u64) -> u64 {
     if to_ns > from_ns { to_ns - from_ns } else { 0 }
 }
 
-/// When a waiting frame may be drawn, at least `gap_ns` after the last one. `echoed` says that the
-/// shell just answered a key.
-fn frame_at(last_present_ns: u64, gap_ns: u64, echo_by_ns: Option<u64>, echoed: bool) -> u64 {
-    if echoed { return 0 }
+/// When a waiting frame may be drawn, at least `gap_ns` after the last one. An urgent one shows what
+/// the user just did, such as a letter that the shell answered with.
+fn frame_at(last_present_ns: u64, gap_ns: u64, echo_by_ns: Option<u64>, urgent: bool) -> u64 {
+    if urgent { return 0 }
     let paced = last_present_ns.saturating_add(gap_ns)
     match echo_by_ns {
         .Some(by) => if by > paced { by } else { paced },
         .None => paced,
     }
+}
+
+/// See `frame_wait.c`.
+extern service FrameSys {
+    priv fn frame_waits() -> i32 = "vein_frame_waits"
+}
+
+/// Whether the compositor still has to show the last frame. `ui` would wait for that before it shows
+/// another one, and nothing gets read in that time.
+priv fn screen_is_busy(last_present_ns: u64, now_ns: u64) -> bool needs { FrameSys } {
+    FrameSys.frame_waits() != 0 && elapsed(last_present_ns, now_ns) < FRAME_WAIT_NS
 }
 
 /// Milliseconds the loop may sleep before `until`.
@@ -305,7 +321,7 @@ priv fn open_window(width: f32, height: f32) -> ui.Window needs { ui.WindowHost,
 
 /// `command` runs in the first tab, if there is one. Every other tab and split runs the shell.
 fn run(command: [str], login_shell: str) -> u8
-    needs { ui.WindowHost, pty.PtySys, std.sys.Fs, ui.terminal.KittyTransferSys, FolderSys, OpenSys, AreaSys, StartSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
+    needs { ui.WindowHost, pty.PtySys, std.sys.Fs, ui.terminal.KittyTransferSys, FolderSys, OpenSys, AreaSys, FrameSys, StartSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
 {
     let tracing = std.sys.Env.var("VEIN_TRACE") is .Some(_)
     trace(tracing, "start")
@@ -372,9 +388,12 @@ fn run(command: [str], login_shell: str) -> u8
         let before = std.sys.Clock.now()
         let until: u64 = if st.first_frame {
             before
+        } else if screen_is_busy(st.last_present_ns, before) {
+            // The answer of the compositor ends the sleep.
+            st.last_present_ns.saturating_add(FRAME_WAIT_NS)
         } else if needs_frame(app) || win.has_pending_submit() {
             // A pane reports an unpublished snapshot as an immediate timer, so only the frame decides.
-            frame_at(st.last_present_ns, frame_gap(app), st.echo_by_ns, false)
+            frame_at(st.last_present_ns, frame_gap(app), st.echo_by_ns, st.urgent)
         } else {
             next_due(app, st.last_hidden_ns, before)
         }
@@ -520,8 +539,12 @@ fn run(command: [str], login_shell: str) -> u8
 
         let echoed = got_output && (st.echo_by_ns is .Some(_))
         // Selecting, scrolling and changing panes involve no shell, so there is nothing to wait for.
-        let local = handled && !sent
-        if !st.first_frame && !local && now < frame_at(st.last_present_ns, frame_gap(app), st.echo_by_ns, echoed) { continue }
+        if echoed || (handled && !sent) { st.urgent = true }
+        if !st.first_frame {
+            if now < frame_at(st.last_present_ns, frame_gap(app), st.echo_by_ns, st.urgent) { continue }
+            if screen_is_busy(st.last_present_ns, now) { continue }
+        }
+        st.urgent = false
         st.echo_by_ns = .None
         share_pictures(mut app, mut win)
         for i in 0..app.panes.len() {

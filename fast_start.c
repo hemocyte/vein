@@ -198,6 +198,8 @@ void vein_start_begin(int32_t every_driver) {
 void vein_start_end(void) {
     if (veinCloseEarly) veinCloseEarly();
     if (reading) pthread_join(fonts, NULL);
+    // The pipelines are still being made, and Mesa reads variables for that. glibc never frees what it
+    // reads, so at worst it misses one for a moment, and those are only for debugging.
     if (selected) unsetenv(SELECT);
     if (no_layer) unsetenv(NO_LAYER);
     reading = selected = no_layer = false;

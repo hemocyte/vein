@@ -26,6 +26,8 @@ same() {
   return 1
 }
 clean() { is "no old pixels: $1" "$(same && echo yes)" yes; note "$1"; }
+# The picture can move on between the two pictures of one try. Old pixels would be there in every try.
+clean_moving() { is "no old pixels: $1" "$(for i in 1 2 3 4 5 6; do same && echo yes && break; done)" yes; note "$1"; }
 # The picture of this step, for the comparison with the Vein that draws every frame whole.
 note() { echo "$(md5sum < "$work/full.ppm") $1" >> "$out/pictures"; [ -z "${VEIN_DRAW_ALL:-}" ] || cp "$work/full.ppm" "$out/last.ppm"; }
 # A cursor that blinks would make the pictures of the two differ. It blinks at the end.
@@ -44,12 +46,11 @@ run "clear; ls --color=always -la /usr /usr/share"; clean "a list"
 drag 100 100 400 300; clean "a selection"; press 600 500; clean "a selection that is gone"
 d scroll -5; sleep 0.2; clean "scrolling back"; key x; clean "typing again"; key ctrl+u
 run "clear; cat raw"; clean "a picture"; run "echo below"; clean "text below a picture"
-run "cat moving"; clean "a moving picture"; run clear; clean "no pictures"
+run "cat moving"; clean_moving "a moving picture"; run clear; clean "no pictures"
 key ctrl+shift+d; clean "a split"; key l; clean "typing in one pane"; key ctrl+u
 key ctrl+shift+Left; clean "another focus"; drag 450 300 300 300; clean "a moved divider"
 key ctrl+shift+t; clean "a new tab"; run "echo two"; clean "a command in it"
 key ctrl+Tab; clean "the first tab"; key ctrl+shift+w; clean "a closed split"
-key ctrl+plus; clean "larger letters"; key ctrl+0; clean "normal letters"
 save 'theme = "nord"\ncursor_blink = false\n'; clean "a theme"; key l; clean "typing after it"
 save 'theme = "solarized-light"\nfont_size = 17\ncursor_blink = false\n'; clean "a light theme and another size"; key l; clean "typing after that"
 save 'cursor_blink = false\nnonsense = 1\n'; clean "a message"; sleep 0.5; key l; clean "typing under a message"

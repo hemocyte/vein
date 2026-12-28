@@ -1,0 +1,56 @@
+namespace vein
+
+// How `ui` reports modifiers: 1 is Ctrl on Linux and Cmd on a Mac, 8 is the other one.
+priv const PRIMARY: u32 = 1
+priv const SHIFT: u32 = 2
+priv const ALT: u32 = 4
+priv const SECONDARY: u32 = 8
+
+priv fn press(code: i32, mods: u32, platform: ui.terminal.HostPlatform) -> Option<Command> {
+    command_for(ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods, a: code, b: 0, t_ns: 0 }, platform)
+}
+
+test "Linux uses Ctrl+Shift" {
+    assert press(116, PRIMARY | SHIFT, .Other) == .Some(.NewTab)
+    assert press(119, PRIMARY | SHIFT, .Other) == .Some(.ClosePane)
+    assert press(100, PRIMARY | SHIFT, .Other) == .Some(.Split(.Beside))
+    assert press(101, PRIMARY | SHIFT, .Other) == .Some(.Split(.Below))
+    assert press(ui.engine.HOST_KEY_LEFT, PRIMARY | SHIFT, .Other) == .Some(.Focus(.Left))
+}
+
+test "Ctrl alone still belongs to the program" {
+    for code in [100i32, 101, 116, 119] { assert press(code, PRIMARY, .Other) is .None }
+    assert press(ui.engine.HOST_KEY_LEFT, PRIMARY, .Other) is .None
+}
+
+test "a Mac uses Cmd" {
+    assert press(116, PRIMARY, .MacOs) == .Some(.NewTab)
+    assert press(119, PRIMARY, .MacOs) == .Some(.ClosePane)
+    assert press(100, PRIMARY, .MacOs) == .Some(.Split(.Beside))
+    assert press(100, PRIMARY | SHIFT, .MacOs) == .Some(.Split(.Below))
+    assert press(ui.engine.HOST_KEY_UP, PRIMARY | ALT, .MacOs) == .Some(.Focus(.Up))
+    assert press(51, PRIMARY, .MacOs) == .Some(.GoToTab(2))
+    assert press(100, SECONDARY, .MacOs) is .None
+}
+
+test "Ctrl+Tab steps through the tabs on both" {
+    assert press(ui.engine.HOST_KEY_TAB, PRIMARY, .Other) == .Some(.NextTab)
+    assert press(ui.engine.HOST_KEY_TAB, PRIMARY | SHIFT, .Other) == .Some(.PreviousTab)
+    assert press(ui.engine.HOST_KEY_TAB, SECONDARY, .MacOs) == .Some(.NextTab)
+    assert press(ui.engine.HOST_KEY_TAB, 0, .Other) is .None
+}
+
+test "Alt with a digit picks a tab on Linux" {
+    let typed = ui.engine.HostEvent { kind: ui.engine.EV_TEXT, mods: ALT, a: 0, b: 50, t_ns: 0 }
+    assert command_for(typed, .Other) == .Some(.GoToTab(1))
+    assert command_for(ui.engine.HostEvent { mods: 0, ..typed }, .Other) is .None
+    assert command_for(ui.engine.HostEvent { b: 48, ..typed }, .Other) is .None
+}
+
+test "holding a shortcut down opens and closes only once" {
+    assert !repeats(.ClosePane)
+    assert !repeats(.NewTab)
+    assert !repeats(.Split(.Beside))
+    assert repeats(.Focus(.Left))
+    assert repeats(.NextTab)
+}

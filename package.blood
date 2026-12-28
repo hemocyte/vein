@@ -18,5 +18,9 @@ Package {
         Grant { via: ["ui.terminal", "http", "tls"], caps: [.Fs] }
         Grant { via: ["ui.terminal", "http", "tls.io"], caps: [.Fs, .Net] }
     ]
-    ffi: Ffi {}
+    ffi: Ffi {
+        symbols: ["vein_folder"]
+        linux: Link { c_sources: ["folder.c"], c_flags: ["-std=c11", "-Wall", "-Wextra"] }
+        macos: Link { c_sources: ["folder.c"], c_flags: ["-std=c11", "-Wall", "-Wextra"] }
+    }
 }

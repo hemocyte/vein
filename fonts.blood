@@ -11,10 +11,19 @@ priv fn bind_face(mut win: ui.Window, slot: u8, names: [str], weight: u8) -> u8 
     ui.FACE_MONO
 }
 
-fn bind_faces(mut win: ui.Window, mut pane: ui.terminal.PaneState) needs { ui.WindowHost } {
-    pane.bold_face = bind_face(mut win, ui.FACE_USER, ["SF Mono", "Menlo", "DejaVu Sans Mono"], 3)
-    pane.italic_face = bind_face(mut win, ui.FACE_USER + 1, ["SFMono-RegularItalic", "Menlo-Italic", "DejaVuSansMono-Oblique"], 0)
-    pane.bold_italic_face = bind_face(mut win, ui.FACE_USER + 2, ["SFMono-BoldItalic", "Menlo-BoldItalic", "DejaVuSansMono-BoldOblique"], 0)
+@derive(Copy)
+struct Faces {
+    bold: u8
+    italic: u8
+    bold_italic: u8
+}
+
+fn bind_faces(mut win: ui.Window) -> Faces needs { ui.WindowHost } {
+    Faces {
+        bold: bind_face(mut win, ui.FACE_USER, ["SF Mono", "Menlo", "DejaVu Sans Mono"], 3),
+        italic: bind_face(mut win, ui.FACE_USER + 1, ["SFMono-RegularItalic", "Menlo-Italic", "DejaVuSansMono-Oblique"], 0),
+        bold_italic: bind_face(mut win, ui.FACE_USER + 2, ["SFMono-BoldItalic", "Menlo-BoldItalic", "DejaVuSansMono-BoldOblique"], 0),
+    }
 }
 
 fn window_scale(win: ui.Window) -> f32 needs { ui.WindowHost } {

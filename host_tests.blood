@@ -13,13 +13,26 @@ test "a late frame is drawn at once" {
 }
 
 test "program output keeps its gap to the last frame" {
-    assert frame_at(100_000_000, .None, false) == 108_000_000
+    assert frame_at(100_000_000, FRAME_NS, .None, false) == 108_000_000
 }
 
 test "a key waits for the shell's answer before drawing" {
-    assert frame_at(100_000_000, .Some(203_000_000), false) == 203_000_000
+    assert frame_at(100_000_000, FRAME_NS, .Some(203_000_000), false) == 203_000_000
 }
 
 test "the shell's answer to a key is drawn at once" {
-    assert frame_at(100_000_000, .Some(103_000_000), true) == 0
+    assert frame_at(100_000_000, FRAME_NS, .Some(103_000_000), true) == 0
+}
+
+priv fn closing(mods: u32, platform: ui.terminal.HostPlatform) -> bool {
+    let quit = ui.engine.HostEvent { kind: ui.engine.EV_QUIT, mods: 0, a: 0, b: 0, t_ns: 0 }
+    quit_as_key(quit, mods, platform) is .None
+}
+
+test "Ctrl+Q goes to the program, and only other ways to quit close the window" {
+    let linux = ui.terminal.HostPlatform.Other
+    assert !closing(1, linux)
+    assert closing(3, linux)
+    assert closing(0, linux)
+    assert closing(1, .MacOs)
 }

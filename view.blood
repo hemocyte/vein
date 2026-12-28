@@ -1,0 +1,67 @@
+/// Draws the tab bar, the panes and the lines between them.
+namespace vein
+
+priv const FOCUS_MARK_H: f32 = 2.0
+priv const TAB_FONT_PT: f32 = 11.0
+priv const TAB_PAD: f32 = 12.0
+
+/// The number to jump to a tab with, and as much of its title as fits.
+fn tab_label(title: str, index: u64, width: f32, cell_w: f32) -> str {
+    let cells = std.f32.max(0.0, (width - TAB_PAD * 2.0) / cell_w).to_u64()
+    ui.tokens.fit("${index + 1} ${title}", cells, .Middle)
+}
+
+priv fn ink(alpha: f32) -> ui.Color { ui.Color.srgb(224, 228, 235, alpha) }
+
+priv fn draw_tabs(app: App, mut v: ui.View<u8>) {
+    let width = tab_width(app.width, app.tabs.len())
+    let cell_w = app.cell.cell_w * TAB_FONT_PT / FONT_SIZE_PT
+    for i in 0..app.tabs.len() {
+        let active = i == app.active
+        let at = ui.Rect.new(width * i.to_f32(), 0.0, width, TAB_BAR_H)
+        if active { let _ = v.paint_rect(ui.PaintRect { at, fill: ink(0.10) }) }
+        let title = match app.index_of(app.tabs[i].focused) {
+            .Some(p) => app.panes[p].title,
+            .None => "",
+        }
+        let _ = v.paint_text(tab_label(title, i, width, cell_w), ui.PaintText {
+            at: ui.Rect.new(at.x + TAB_PAD, (TAB_BAR_H - TAB_FONT_PT * 1.4) / 2.0, width - TAB_PAD, TAB_FONT_PT * 1.4),
+            color: ink(if active { 1.0 } else { 0.55 }),
+            font: ui.Font.sized(TAB_FONT_PT, ui.FACE_MONO),
+        })
+    }
+}
+
+fn draw(app: App, mut v: ui.View<u8>) {
+    // A Mac clears the window to transparent, so the space around the panes needs a colour there.
+    let ground = v.style(ui.Style { bg: if app.platform is .MacOs {
+        .Some(ui.Color.srgb(CLEAR_COLOR.r, CLEAR_COLOR.g, CLEAR_COLOR.b, 1.0))
+    } else {
+        .None
+    } })
+    v.stack("vein", ui.Box.fill().with_style(ground)) { mut v =>
+        if app.tabs.len() > 1 { draw_tabs(app, mut v) }
+        for d in app.layout.dividers {
+            let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(d.area.x, d.area.y, d.area.w, d.area.h), fill: ink(0.18) })
+        }
+        let clip = v.style(ui.Style { clip_children: true })
+        for p in app.layout.places {
+            let .Some(i) = app.index_of(p.pane) else { continue }
+            v.stack_ix(p.pane, ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: p.area.x, top: p.area.y } }) { mut v =>
+                v.stack("pane", ui.Box { style: clip, ..ui.Box.fixed(p.area.w, p.area.h) }) { mut v =>
+                    ui.terminal.view_pane(app.panes[i].state, mut v)
+                    if app.layout.places.len() > 1 && p.pane == app.focused() {
+                        v.rect("focus", ui.Box { style: v.style(ui.Style {
+                            bg: .Some(ui.Color.srgb(240, 82, 95, 1.0)),
+                        }), h: .Fixed { pt: FOCUS_MARK_H } })
+                        v.decorative()
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn on(mut _app: App, move _msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> {
+    move cmds
+}

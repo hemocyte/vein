@@ -1,0 +1,90 @@
+/// The program behind a pane and the connection to it.
+namespace vein
+
+priv const PATH_CAP: u64 = 4096
+
+extern service FolderSys {
+    priv fn folder(fd: i32, mut out: [u8]) -> i32 = "vein_folder"
+}
+
+struct Shell {
+    session: ui.terminal.LocalSession
+    watch: ui.FdWake
+    /// False once the program has ended. Its pane closes at the end of the loop pass.
+    alive: bool = true
+}
+
+/// Starts `program` in `folder`, or in Vein's own folder when that is empty.
+fn Shell.start(win: ui.Window, program: str, args: [str], folder: str, size: vt.GridSize) -> Option<Shell>
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc }
+{
+    let spawned: Option<ui.terminal.LocalSession> = try {
+        .Some(ui.terminal.LocalSession.spawn(program, args, folder, size)?)
+    } catch {
+        std.sys.IoError { .. } => .None,
+    }
+    let .Some(session) = move spawned else { return .None }
+    let wake: Option<ui.FdWake> = match session.wait_handle().as_raw_fd() {
+        .Some(fd) => win.watch_fd(fd),
+        .None => .None,
+    }
+    let .Some(watch) = move wake else {
+        let _ = session.kill_and_close()
+        return .None
+    }
+    .Some(Shell { session: move session, watch: move watch })
+}
+
+fn Shell.send(mut s: Shell, bytes: [u8]) needs { pty.PtySys, std.os.Libc } {
+    try {
+        let _ = s.session.send(bytes)?
+    } catch {
+        std.sys.IoError { .. } => { s.alive = false }
+    }
+}
+
+/// Sends what the program was not ready to take earlier.
+fn Shell.flush(mut s: Shell) needs { pty.PtySys, std.os.Libc } {
+    if !s.session.has_pending_tx() { return }
+    try {
+        let _ = s.session.flush_tx()?
+    } catch {
+        std.sys.IoError { .. } => { s.alive = false }
+    }
+}
+
+fn Shell.resize(mut s: Shell, size: vt.GridSize, pixels: Option<vt.PixelSize>) needs { pty.PtySys } {
+    try {
+        s.session.resize(size, pixels)?
+    } catch {
+        std.sys.IoError { .. } => { s.alive = false }
+    }
+}
+
+/// The folder of the program in front, or "" when it cannot be read.
+fn Shell.folder(s: Shell) -> str needs { FolderSys } {
+    let .Some(fd) = s.session.wait_handle().as_raw_fd() else { return "" }
+    let path = std.buf.filled<u8>(PATH_CAP, 0)
+    let n: i32 = {
+        let into = std.buf.slice_mut<u8>(mut path, 0, PATH_CAP)
+        FolderSys.folder(fd, mut into)
+    }
+    if n <= 0 { return "" }
+    // A program can only be started in a folder whose name is valid text.
+    let name: Option<str> = try {
+        .Some(std.text.from_utf8_slice(std.buf.slice<u8>(path, 0, n.to_u64()))?)
+    } catch {
+        std.Malformed { .. } => .None,
+    }
+    name ?? ""
+}
+
+fn Shell.stop(move s: Shell) needs { ui.WindowHost, pty.PtySys, std.os.Libc } {
+    let Shell { session, watch, .. } = move s
+    watch.close()
+    let _ = ui.terminal.LocalSession.kill_and_close(move session)
+}
+
+fn stop_all(move shells: Vec<Shell>) needs { ui.WindowHost, pty.PtySys, std.os.Libc } {
+    for s in move shells { s.stop() }
+}

@@ -1,0 +1,15 @@
+namespace vein
+
+test "a tab shows its number and title" {
+    assert tab_label("htop", 1, 220.0, 7.0) == "2 htop"
+}
+
+test "a long title is cut to the width of the tab" {
+    let label = tab_label("a very long title that can never fit in one small tab", 0, 94.0, 7.0)
+    assert label.len() < 20
+    assert label.starts_with("1 a")
+}
+
+test "a tab with no room shows nothing" {
+    assert tab_label("htop", 0, 10.0, 7.0) == ""
+}

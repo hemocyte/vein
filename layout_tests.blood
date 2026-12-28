@@ -1,0 +1,87 @@
+namespace vein
+
+priv const WINDOW: Area = Area { x: 0.0, y: 0.0, w: 801.0, h: 601.0 }
+
+/// Pane 1 on the left, 2 at the top right, 3 at the bottom right.
+priv fn three_panes() -> Tab {
+    let tab = Tab.new(1)
+    tab.split(.Beside, 2)
+    tab.split(.Below, 3)
+    tab
+}
+
+test "one pane fills the window" {
+    let l = Tab.new(7).layout(WINDOW)
+    assert l.places.len() == 1 && l.places[0] == Place { pane: 7, area: WINDOW }
+    assert l.dividers.is_empty()
+}
+
+test "splits halve the focused pane and focus the new one" {
+    let tab = three_panes()
+    let l = tab.layout(WINDOW)
+    assert tab.focused == 3
+    assert l.place_of(1) == .Some(Area { x: 0.0, y: 0.0, w: 400.0, h: 601.0 })
+    assert l.place_of(2) == .Some(Area { x: 401.0, y: 0.0, w: 400.0, h: 300.0 })
+    assert l.place_of(3) == .Some(Area { x: 401.0, y: 301.0, w: 400.0, h: 300.0 })
+}
+
+test "a closed pane gives its space and the focus to the other side" {
+    let tab = three_panes()
+    assert tab.remove(3)
+    assert tab.focused == 2
+    assert tab.layout(WINDOW).place_of(2) == .Some(Area { x: 401.0, y: 0.0, w: 400.0, h: 601.0 })
+    assert !tab.has(3)
+}
+
+test "closing the pane beside a split keeps the split" {
+    let tab = three_panes()
+    assert tab.remove(1)
+    let l = tab.layout(WINDOW)
+    assert tab.focused == 3 && l.places.len() == 2
+    assert l.place_of(3) == .Some(Area { x: 0.0, y: 301.0, w: 801.0, h: 300.0 })
+}
+
+test "the last pane cannot be taken out of its tab" {
+    let tab = Tab.new(1)
+    assert !tab.remove(1)
+    assert tab.has(1)
+}
+
+test "splitting and closing again and again does not grow the tree" {
+    let tab = Tab.new(1)
+    for i in 2..50 {
+        tab.split(.Beside, i)
+        assert tab.remove(i)
+    }
+    assert tab.nodes.len() == 3
+    assert tab.focused == 1
+}
+
+test "focus moves to the nearest pane on that side" {
+    let l = three_panes().layout(WINDOW)
+    assert l.neighbor(1, .Right) == .Some(2)
+    assert l.neighbor(2, .Left) == .Some(1)
+    assert l.neighbor(2, .Down) == .Some(3)
+    assert l.neighbor(3, .Up) == .Some(2)
+    assert l.neighbor(1, .Left) is .None
+    assert l.neighbor(3, .Down) is .None
+}
+
+test "a divider can be grabbed a little beside its line and follows the pointer" {
+    let tab = three_panes()
+    let .Some(line) = tab.layout(WINDOW).divider_at(397.0, 100.0) else { assert false; return }
+    tab.drag(line, 200.0, 100.0)
+    assert tab.layout(WINDOW).place_of(1) == .Some(Area { x: 0.0, y: 0.0, w: 200.0, h: 601.0 })
+    tab.drag(line, -500.0, 100.0)
+    assert tab.layout(WINDOW).place_of(1) == .Some(Area { x: 0.0, y: 0.0, w: 80.0, h: 601.0 })
+}
+
+test "the tab bar shows from two tabs on" {
+    assert panes_area(800.0, 600.0, 1) == Area { x: 0.0, y: 0.0, w: 800.0, h: 600.0 }
+    assert panes_area(800.0, 600.0, 2) == Area { x: 0.0, y: 28.0, w: 800.0, h: 572.0 }
+    assert tab_at(800.0, 1, 10.0, 10.0) is .None
+    assert tab_at(800.0, 2, 230.0, 10.0) == .Some(1)
+    assert tab_at(800.0, 2, 500.0, 10.0) is .None
+    assert tab_at(800.0, 10, 799.0, 10.0) == .Some(9)
+    assert tab_at(800.0, 2, 230.0, 40.0) is .None
+}

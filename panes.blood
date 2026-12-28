@@ -1,0 +1,301 @@
+/// The tabs and panes of the window, and everything that opens, closes, resizes or focuses them.
+/// Shells sit in a list of their own, because drawing may read the panes but never a shell.
+/// `panes[i]` always belongs to `shells[i]`.
+namespace vein
+
+/// Longer than the pause that a pane waits before it passes a new size on to its program.
+priv const SETTLE_NS: u64 = 100_000_000
+/// A split must leave both sides at least this big.
+priv const MIN_COLS: u64 = 10
+priv const MIN_ROWS: u64 = 3
+
+struct Pane {
+    id: u64
+    state: ui.terminal.PaneState
+    title: str
+    w: f32
+    h: f32
+}
+
+struct App {
+    platform: ui.terminal.HostPlatform
+    /// What new tabs and splits run.
+    program: str
+    cell: ui.terminal.CellMetrics
+    faces: Faces
+    color_emoji: bool
+    width: f32
+    height: f32
+    panes: Vec<Pane> = []
+    tabs: Vec<Tab> = []
+    active: u64 = 0
+    /// Of the active tab. The panes in it are the ones on screen.
+    layout: Layout = Layout {}
+    window_focused: bool = true
+    window_title: str = "Vein"
+    /// The pane that the pointer is over.
+    hovered: Option<u64> = .None
+    /// Set when something outside the panes changed, such as the tab bar.
+    redraw: bool = false
+    priv next_id: u64 = 1
+}
+
+priv fn take_at<T: ?Discard>(mut from: Vec<T>, i: u64) -> Option<T> {
+    try {
+        .Some(from.remove(i)?)
+    } catch {
+        std.NotFound { .. } => .None,
+    }
+}
+
+fn App.index_of(app: App, pane: u64) -> Option<u64> {
+    for i in 0..app.panes.len() {
+        if app.panes[i].id == pane { return .Some(i) }
+    }
+    .None
+}
+
+/// The pane that gets the keys, or 0 when no pane is left.
+fn App.focused(app: App) -> u64 {
+    if app.active < app.tabs.len() { app.tabs[app.active].focused } else { 0 }
+}
+
+fn App.shows(app: App, pane: u64) -> bool { app.layout.place_of(pane) is .Some(_) }
+
+priv fn App.take_id(mut app: App) -> u64 {
+    let id = app.next_id
+    app.next_id += 1
+    id
+}
+
+fn sends_bytes(actions: Vec<ui.terminal.PaneAction>) -> bool {
+    for a in actions {
+        if a is .SendBytes(_) { return true }
+    }
+    false
+}
+
+/// Carries out what pane `i` asked for.
+fn run_actions(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, move actions: Vec<ui.terminal.PaneAction>, now_ns: u64)
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc }
+{
+    for act in move actions {
+        match move act {
+            .SendBytes(bytes) => shells[i].send(bytes.view_of()),
+            .ResizePty { size, pixels } => shells[i].resize(size, pixels),
+            .CopyText(text) => {
+                let _ = win.clipboard_write(text)
+            }
+            .RequestPaste => {
+                if win.clipboard_read() is .Some(clip) {
+                    let more: Vec<ui.terminal.PaneAction> = []
+                    app.panes[i].state.handle_input(ui.terminal.PaneInput.Paste(clip), now_ns, mut more)
+                    for m in move more {
+                        if move m is .SendBytes(bytes) { shells[i].send(bytes.view_of()) }
+                    }
+                }
+            }
+            .TitleChanged(title) => {
+                if title != app.panes[i].title {
+                    app.panes[i].title = move title
+                    app.redraw = true
+                }
+            }
+            .Bell | .OpenLink(_) | .CwdChanged(_) | .OscExt(_) | .TmuxControl(_) => {}
+        }
+    }
+}
+
+/// Passes one input to pane `i`. Returns true when that sent something to its program.
+fn give_input(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, input: ui.terminal.PaneInput, now_ns: u64) -> bool
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc }
+{
+    let actions: Vec<ui.terminal.PaneAction> = []
+    app.panes[i].state.handle_input(input, now_ns, mut actions)
+    let sent = sends_bytes(actions)
+    run_actions(mut app, mut shells, win, i, move actions, now_ns)
+    sent
+}
+
+/// Gives every pane on screen its size and the focus it should have. With `settled` false, programs
+/// hear about the new size only once it stops changing, as while dragging.
+fn relayout(mut app: App, mut shells: Vec<Shell>, win: ui.Window, settled: bool, now_ns: u64)
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc }
+{
+    app.redraw = true
+    app.layout = if app.active < app.tabs.len() {
+        app.tabs[app.active].layout(panes_area(app.width, app.height, app.tabs.len()))
+    } else {
+        Layout {}
+    }
+    for n in 0..app.layout.places.len() {
+        let place = app.layout.places[n]
+        let .Some(i) = app.index_of(place.pane) else { continue }
+        app.panes[i].state.dirty = true
+        if app.panes[i].w == place.area.w && app.panes[i].h == place.area.h { continue }
+        app.panes[i].w = place.area.w
+        app.panes[i].h = place.area.h
+        let size = ui.terminal.PaneInput.Resize { width_pt: place.area.w, height_pt: place.area.h }
+        let _ = give_input(mut app, mut shells, win, i, size, now_ns)
+        if settled {
+            let actions: Vec<ui.terminal.PaneAction> = []
+            app.panes[i].state.tick(now_ns.saturating_add(SETTLE_NS), mut actions)
+            run_actions(mut app, mut shells, win, i, move actions, now_ns)
+        }
+    }
+    let focused = app.focused()
+    for i in 0..app.panes.len() {
+        let want = app.window_focused && app.panes[i].id == focused
+        if app.panes[i].state.focused != want {
+            let _ = give_input(mut app, mut shells, win, i, .Focus(want), now_ns)
+        }
+    }
+}
+
+priv fn short_name(program: str) -> str {
+    let parts = program.split("/")
+    if parts.is_empty() { program.clone() } else { parts[parts.len() - 1].clone() }
+}
+
+/// Starts a program for a pane that the layout already has room for.
+priv fn start_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64, program: str, args: [str], folder: str) -> bool
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc }
+{
+    let .Some(area) = app.layout.place_of(id) else { return false }
+    let size = app.cell.grid_for(area.w, area.h)
+    let .Some(shell) = Shell.start(win, program, args, folder, size) else { return false }
+    let state = ui.terminal.PaneState.new(size.rows, size.cols, .Dark)
+    state.set_custom_theme(dark_theme(), .Dark)
+    state.set_metrics(app.cell, FONT_SIZE_PT)
+    state.bold_face = app.faces.bold
+    state.italic_face = app.faces.italic
+    state.bold_italic_face = app.faces.bold_italic
+    state.color_emoji_icons = app.color_emoji
+    shells.push(move shell)
+    // A size of 0 makes the next layout pass the real one on.
+    app.panes.push(Pane { id, state: move state, title: short_name(program), w: 0.0, h: 0.0 })
+    true
+}
+
+priv fn current_folder(app: App, shells: Vec<Shell>) -> str needs { FolderSys } {
+    match app.index_of(app.focused()) {
+        .Some(i) => shells[i].folder(),
+        .None => "",
+    }
+}
+
+fn open_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, program: str, args: [str], now_ns: u64) -> bool
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc, FolderSys }
+{
+    let folder = current_folder(app, shells)
+    let before = app.active
+    let id = app.take_id()
+    app.tabs.push(Tab.new(id))
+    app.active = app.tabs.len() - 1
+    relayout(mut app, mut shells, win, true, now_ns)
+    let started = start_pane(mut app, mut shells, win, id, program, args, folder)
+    if !started {
+        let _ = take_at(mut app.tabs, app.active)
+        app.active = before
+    }
+    relayout(mut app, mut shells, win, true, now_ns)
+    started
+}
+
+/// Whether both halves of the focused pane would still be usable.
+priv fn has_room(app: App, cut: Cut) -> bool {
+    let .Some(area) = app.layout.place_of(app.focused()) else { return false }
+    let half = if cut == .Beside { Area { w: area.w / 2.0, ..area } } else { Area { h: area.h / 2.0, ..area } }
+    let size = app.cell.grid_for(half.w, half.h)
+    size.cols >= MIN_COLS && size.rows >= MIN_ROWS
+}
+
+priv fn split_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, cut: Cut, now_ns: u64)
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc, FolderSys }
+{
+    if !has_room(app, cut) { return }
+    let folder = current_folder(app, shells)
+    let program = app.program.clone()
+    let before = app.focused()
+    let id = app.take_id()
+    app.tabs[app.active].split(cut, id)
+    relayout(mut app, mut shells, win, true, now_ns)
+    if !start_pane(mut app, mut shells, win, id, program, [], folder) {
+        let _ = app.tabs[app.active].remove(id)
+        app.tabs[app.active].focused = before
+    }
+    relayout(mut app, mut shells, win, true, now_ns)
+}
+
+fn close_pane(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, pane: u64, now_ns: u64)
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc }
+{
+    let .Some(i) = app.index_of(pane) else { return }
+    for t in 0..app.tabs.len() {
+        if !app.tabs[t].has(pane) { continue }
+        if !app.tabs[t].remove(pane) {
+            let _ = take_at(mut app.tabs, t)
+            if app.active > t || (app.active == t && t == app.tabs.len()) {
+                app.active = app.active.saturating_sub(1)
+            }
+        }
+        break
+    }
+    if app.hovered == .Some(pane) { app.hovered = .None }
+    app.panes[i].state.release_gpu_media(mut win)
+    let _ = take_at(mut app.panes, i)
+    match take_at(mut shells, i) {
+        .Some(shell) => shell.stop(),
+        .None => {}
+    }
+    relayout(mut app, mut shells, win, true, now_ns)
+}
+
+fn focus_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, pane: u64, now_ns: u64)
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc }
+{
+    if pane == app.focused() || !app.shows(pane) { return }
+    app.tabs[app.active].focused = pane
+    relayout(mut app, mut shells, win, true, now_ns)
+}
+
+fn go_to_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, tab: u64, now_ns: u64)
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc }
+{
+    if tab == app.active || tab >= app.tabs.len() { return }
+    app.active = tab
+    relayout(mut app, mut shells, win, true, now_ns)
+}
+
+/// Returns false when there was nothing to do, so that the key can go to the program instead.
+fn run_command(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, command: Command, now_ns: u64) -> bool
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc, FolderSys }
+{
+    let tabs = app.tabs.len()
+    match command {
+        .NewTab => {
+            let program = app.program.clone()
+            let _ = open_tab(mut app, mut shells, win, program, [], now_ns)
+        }
+        .Split(cut) => split_pane(mut app, mut shells, win, cut, now_ns),
+        .ClosePane => {
+            let pane = app.focused()
+            close_pane(mut app, mut shells, mut win, pane, now_ns)
+        }
+        .Focus(side) => {
+            let .Some(pane) = app.layout.neighbor(app.focused(), side) else { return false }
+            focus_pane(mut app, mut shells, win, pane, now_ns)
+        }
+        .NextTab | .PreviousTab => {
+            if tabs < 2 { return false }
+            let step = if command == .NextTab { 1 } else { tabs - 1 }
+            let to = (app.active + step) % tabs
+            go_to_tab(mut app, mut shells, win, to, now_ns)
+        }
+        .GoToTab(tab) => {
+            if tabs < 2 || tab >= tabs { return false }
+            go_to_tab(mut app, mut shells, win, tab, now_ns)
+        }
+    }
+    true
+}

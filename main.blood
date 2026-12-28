@@ -2,14 +2,13 @@
 namespace vein
 
 priv fn launch() -> u8
-    needs { ui.WindowHost, pty.PtySys, ui.terminal.KittyTransferSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
+    needs { ui.WindowHost, pty.PtySys, ui.terminal.KittyTransferSys, FolderSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
 {
+    let named = std.sys.Env.var("SHELL") ?? ""
+    let shell = if named.trim().is_empty() { "/bin/sh" } else { named }
     match parse_args(std.os.args()) {
-        .Shell => {
-            let shell = std.sys.Env.var("SHELL") ?? ""
-            run(if shell.trim().is_empty() { "/bin/sh" } else { shell }, [])
-        }
-        .Command(words) => run(words[0], words[1..words.len()]),
+        .Shell => run(shell, [], shell),
+        .Command(words) => run(words[0], words[1..words.len()], shell),
         .Help => print(HELP),
         .Version => print("vein ${VERSION}\n"),
         .Bad(why) => {
@@ -37,6 +36,7 @@ pub fn main() -> u8 {
         std.os.Libc,
         pty.PtySys,
         ui.terminal.KittyTransferSys,
+        FolderSys,
         ui.WindowHost,
     } {
         std.sys.Process.ignore_sigpipe()

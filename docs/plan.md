@@ -68,10 +68,32 @@ Known gaps:
 
 - Emoji show as boxes on Linux. `ui` has no colour emoji there, in 0.0.25 either. The Mac side of `ui` does, and Vein turns it on.
 - Bold and italic look like normal text unless DejaVu Sans Mono is installed, because Vein asks for that font by name. With Liberation Mono put in its place in a test copy, both drew correctly.
-- With simulated keys, the first letter after start was lost in 1 of 8 runs. Alacritty lost it in 8 of 8 and foot in none. Check it with a real keyboard.
+- The first key of a brand new simulated keyboard can get lost, in Vein (1 of 20) and in foot (3 of 20). With one lasting keyboard no key was lost. Check it with a real keyboard.
+
+## Tabs and splits
+
+`layout.blood` works out where panes go and does nothing else, `panes.blood` opens, closes and focuses them, `keys.blood` has the shortcuts. Decisions:
+
+- Panes without the focus are not dimmed. `ui` dims with a rectangle over the pane, and a rectangle that size is what made typing slow before. A red line on top marks the focused pane, and the others have a hollow cursor.
+- Panes in hidden tabs still read their output, but Vein updates them at most four times a second.
+- `ui` closes the window on Ctrl+Q on Linux. Vein passes that key to the program and closes on Ctrl+Shift+Q. This only works under Wayland: `ui` does not report modifier keys under X11, so Ctrl+Q still closes there.
+- Holding a shortcut down repeats moving between panes and tabs, but opens or closes only one.
+
+Typing delay while the other pane prints without end, full screen at 60 Hz, medians of 60 key presses, all in rotating order:
+
+| | Typing delay, ms |
+|---|---|
+| First version | 37.6 |
+| Panes without the focus redrawn at most every 33 ms | 20.0 |
+| And their output waits up to 3 ms while a key is being answered | 15.7 |
+| Two separate foot windows, one printing | 12.0 |
+
+The first row comes from an earlier run than the others. `ui` builds a frame and then waits until the screen can take it, so a letter typed during that wait goes out one frame later. With an idle split, or with one pane, typing is as fast as before. Start time, memory and text speed did not change beyond the noise of the measurement.
+
+Not tried yet: a Mac, a real Ubuntu desktop, a real keyboard and mouse. On a Mac, `folder.c` has its own code to find the folder of a program.
 
 ## Next
 
 1. Decide how to report the changed area: a changed wgpu-native, or a renderer of our own that uses Vulkan directly.
 2. Run it on the Ubuntu desktop and the Mac. GNOME draws no title bar for `ui` windows under Wayland, so check whether the window can be moved and closed.
-3. Then tabs, splits, config, themes, links, images and ligatures.
+3. Then config, themes, links, images and ligatures.

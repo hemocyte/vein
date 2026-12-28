@@ -1,0 +1,253 @@
+/// Where tabs, panes and the lines between them sit in the window. No drawing and no I/O.
+namespace vein
+
+const TAB_BAR_H: f32 = 28.0
+priv const TAB_MAX_W: f32 = 220.0
+priv const DIVIDER: f32 = 1.0
+/// How far from a divider a click still grabs it.
+priv const GRAB: f32 = 4.0
+priv const MIN_SHARE: f32 = 0.1
+priv const MAX_SHARE: f32 = 0.9
+
+@derive(Copy, Eq, Show)
+struct Area {
+    x: f32
+    y: f32
+    w: f32
+    h: f32
+}
+
+fn Area.contains(a: Area, x: f32, y: f32) -> bool {
+    x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h
+}
+
+@derive(Copy, Eq, Show)
+enum Cut {
+    /// The new pane goes to the right.
+    Beside
+    /// The new pane goes underneath.
+    Below
+}
+
+@derive(Copy, Eq, Show)
+enum Side { Left, Right, Up, Down }
+
+@derive(Copy, Eq, Show)
+enum Node {
+    Pane(u64)
+    Split { cut: Cut, share: f32, first: u64, second: u64 }
+    /// Left behind by a closed pane, for the next split to use.
+    Free
+}
+
+/// One tab: a tree of splits with a pane at every end. The root is always node 0.
+struct Tab {
+    priv nodes: Vec<Node>
+    focused: u64
+}
+
+@derive(Copy, Eq, Show)
+struct Place {
+    pane: u64
+    area: Area
+}
+
+@derive(Copy, Eq, Show)
+struct Divider {
+    node: u64
+    cut: Cut
+    area: Area
+    /// The stretch that the two sides share, for turning a pointer position into a share.
+    from: f32
+    span: f32
+}
+
+struct Layout {
+    places: Vec<Place> = []
+    dividers: Vec<Divider> = []
+}
+
+fn Tab.new(pane: u64) -> Tab {
+    Tab { nodes: [Node.Pane(pane)], focused: pane }
+}
+
+priv fn Tab.node_of(t: Tab, pane: u64) -> Option<u64> {
+    for i in 0..t.nodes.len() {
+        if t.nodes[i] == Node.Pane(pane) { return .Some(i) }
+    }
+    .None
+}
+
+fn Tab.has(t: Tab, pane: u64) -> bool { t.node_of(pane) is .Some(_) }
+
+priv fn Tab.add(mut t: Tab, node: Node) -> u64 {
+    for i in 1..t.nodes.len() {
+        if t.nodes[i] == Node.Free {
+            t.nodes[i] = node
+            return i
+        }
+    }
+    t.nodes.push(node)
+    t.nodes.len() - 1
+}
+
+/// Splits the focused pane in half and focuses the new one.
+fn Tab.split(mut t: Tab, cut: Cut, pane: u64) {
+    let .Some(at) = t.node_of(t.focused) else { return }
+    let first = t.add(Node.Pane(t.focused))
+    let second = t.add(Node.Pane(pane))
+    t.nodes[at] = Node.Split { cut, share: 0.5, first, second }
+    t.focused = pane
+}
+
+priv fn Tab.first_pane(t: Tab, node: u64) -> u64 {
+    let at = node
+    loop {
+        match t.nodes[at] {
+            .Pane(pane) => return pane,
+            .Split { first, .. } => { at = first }
+            .Free => return t.focused,
+        }
+    }
+}
+
+/// Takes a pane out and gives its space to the other side of the split. Returns false for the
+/// last pane, which can only go together with its tab.
+fn Tab.remove(mut t: Tab, pane: u64) -> bool {
+    let .Some(gone) = t.node_of(pane) else { return true }
+    for at in 0..t.nodes.len() {
+        if t.nodes[at] is .Split { first, second, .. } {
+            if first == gone || second == gone {
+                let kept = if first == gone { second } else { first }
+                t.nodes[at] = t.nodes[kept]
+                t.nodes[kept] = .Free
+                t.nodes[gone] = .Free
+                if t.focused == pane { t.focused = t.first_pane(at) }
+                return true
+            }
+        }
+    }
+    false
+}
+
+/// Moves a divider so that it sits under the pointer.
+fn Tab.drag(mut t: Tab, divider: Divider, x: f32, y: f32) {
+    if divider.span <= 0.0 { return }
+    let at = if divider.cut == .Beside { x } else { y }
+    let share = std.f32.min(MAX_SHARE, std.f32.max(MIN_SHARE, (at - divider.from) / divider.span))
+    if t.nodes[divider.node] is .Split { cut, first, second, .. } {
+        t.nodes[divider.node] = Node.Split { cut, share, first, second }
+    }
+}
+
+/// Both sides of a split and the line between them, on whole points so that text stays sharp.
+priv fn cut_area(a: Area, cut: Cut, share: f32) -> (Area, Area, Area) {
+    let span = if cut == .Beside { a.w } else { a.h }
+    let room = std.f32.max(0.0, span - DIVIDER)
+    let first = std.f32.min(room, std.f32.round(room * share))
+    let rest = room - first
+    if cut == .Beside {
+        (
+            Area { w: first, ..a },
+            Area { x: a.x + first, w: DIVIDER, ..a },
+            Area { x: a.x + first + DIVIDER, w: rest, ..a },
+        )
+    } else {
+        (
+            Area { h: first, ..a },
+            Area { y: a.y + first, h: DIVIDER, ..a },
+            Area { y: a.y + first + DIVIDER, h: rest, ..a },
+        )
+    }
+}
+
+priv fn Tab.lay_out(t: Tab, node: u64, area: Area, mut into: Layout) {
+    match t.nodes[node] {
+        .Pane(pane) => into.places.push(Place { pane, area }),
+        .Split { cut, share, first, second } => {
+            let (a, line, b) = cut_area(area, cut, share)
+            let (from, span) = if cut == .Beside { (area.x, area.w) } else { (area.y, area.h) }
+            into.dividers.push(Divider { node, cut, area: line, from, span })
+            t.lay_out(first, a, mut into)
+            t.lay_out(second, b, mut into)
+        }
+        .Free => {}
+    }
+}
+
+fn Tab.layout(t: Tab, area: Area) -> Layout {
+    let out = Layout {}
+    t.lay_out(0, area, mut out)
+    out
+}
+
+/// The part of the window below the tab bar, which only shows with more than one tab.
+fn panes_area(width: f32, height: f32, tabs: u64) -> Area {
+    let top = if tabs > 1 { TAB_BAR_H } else { 0.0 }
+    Area { x: 0.0, y: top, w: width, h: std.f32.max(1.0, height - top) }
+}
+
+fn Layout.place_of(l: Layout, pane: u64) -> Option<Area> {
+    for p in l.places {
+        if p.pane == pane { return .Some(p.area) }
+    }
+    .None
+}
+
+fn Layout.pane_at(l: Layout, x: f32, y: f32) -> Option<Place> {
+    for p in l.places {
+        if p.area.contains(x, y) { return .Some(p) }
+    }
+    .None
+}
+
+fn Layout.divider_at(l: Layout, x: f32, y: f32) -> Option<Divider> {
+    for d in l.dividers {
+        let a = d.area
+        let near = if d.cut == .Beside {
+            Area { x: a.x - GRAB, w: a.w + GRAB * 2.0, ..a }
+        } else {
+            Area { y: a.y - GRAB, h: a.h + GRAB * 2.0, ..a }
+        }
+        if near.contains(x, y) { return .Some(d) }
+    }
+    .None
+}
+
+priv fn overlap(a_from: f32, a_len: f32, b_from: f32, b_len: f32) -> f32 {
+    std.f32.min(a_from + a_len, b_from + b_len) - std.f32.max(a_from, b_from)
+}
+
+/// The nearest pane on one side. Of several equally near ones, the one with the longest shared edge.
+fn Layout.neighbor(l: Layout, pane: u64, side: Side) -> Option<u64> {
+    let .Some(here) = l.place_of(pane) else { return .None }
+    let best: Option<u64> = .None
+    let best_gap: f32 = 0.0
+    let best_edge: f32 = 0.0
+    for p in l.places {
+        let a = p.area
+        let (gap, edge) = match side {
+            .Left => (here.x - (a.x + a.w), overlap(here.y, here.h, a.y, a.h)),
+            .Right => (a.x - (here.x + here.w), overlap(here.y, here.h, a.y, a.h)),
+            .Up => (here.y - (a.y + a.h), overlap(here.x, here.w, a.x, a.w)),
+            .Down => (a.y - (here.y + here.h), overlap(here.x, here.w, a.x, a.w)),
+        }
+        if p.pane == pane || gap < 0.0 || edge <= 0.0 { continue }
+        if best is .None || gap < best_gap || (gap == best_gap && edge > best_edge) {
+            best = .Some(p.pane)
+            best_gap = gap
+            best_edge = edge
+        }
+    }
+    best
+}
+
+fn tab_width(width: f32, tabs: u64) -> f32 {
+    std.f32.min(TAB_MAX_W, width / std.f32.max(1.0, tabs.to_f32()))
+}
+
+fn tab_at(width: f32, tabs: u64, x: f32, y: f32) -> Option<u64> {
+    if tabs < 2 || y < 0.0 || y >= TAB_BAR_H || x < 0.0 { return .None }
+    let i = (x / tab_width(width, tabs)).to_u64()
+    if i < tabs { .Some(i) } else { .None }
+}

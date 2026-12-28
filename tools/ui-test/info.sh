@@ -84,6 +84,9 @@ while [ $((SECONDS - since)) -lt 13 ]; do sleep 0.5; done; run true; sleep 0.3; 
 project again main Cargo.toml; touch again/hang; run "cd ~/again"; sleep 1.4; is "an engine hangs again" "$(hanging)" 1
 key ctrl+shift+q; sleep 0.5; is "and ends with the window" "$(hanging) $(kill -0 $app 2>/dev/null && echo open)" "0 "
 is "nothing on standard error" "$(cat "$out/errors")" ""
-kill $app 2>/dev/null; wait $app 2>/dev/null; pkill -x -f "sleep $hang"
+
+"$vein" 2>> "$out/errors" & app=$!; sleep 1.2; run "cd ~/stuck"; sleep 1.4; is "an engine hangs in a new window" "$(hanging)" 1
+kill -9 $app; wait $app 2>/dev/null; sleep 0.3; is "and ends when Vein is killed" "$(hanging)" 0; is "with its watcher" "$(pgrep -c -f '^/bin/sh -c exec 3<&0; . read')" 0
+kill $app 2>/dev/null; pkill -x -f "sleep $hang"
 exec {DRIVE[1]}>&-
 exit $failed

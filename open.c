@@ -18,8 +18,8 @@
 #define environ (*_NSGetEnviron())
 #endif
 
-// `out` gets what it prints. -1 for nobody. `folder` may be NULL.
-static pid_t start(char *const argv[], int out, const char *folder) {
+// It reads from `in`, and `out` gets what it prints. -1 for nothing. `folder` may be NULL.
+static pid_t start(char *const argv[], int in, int out, const char *folder) {
     posix_spawn_file_actions_t files;
     posix_spawnattr_t attr;
     if (posix_spawn_file_actions_init(&files) != 0) return 0;
@@ -28,7 +28,8 @@ static pid_t start(char *const argv[], int out, const char *folder) {
         return 0;
     }
     int bad = 0;
-    bad |= posix_spawn_file_actions_addopen(&files, 0, "/dev/null", O_RDONLY, 0);
+    if (in >= 0) bad |= posix_spawn_file_actions_adddup2(&files, in, 0);
+    else bad |= posix_spawn_file_actions_addopen(&files, 0, "/dev/null", O_RDONLY, 0);
     if (out >= 0) bad |= posix_spawn_file_actions_adddup2(&files, out, 1);
     else bad |= posix_spawn_file_actions_addopen(&files, 1, "/dev/null", O_WRONLY, 0);
     if (folder) bad |= posix_spawn_file_actions_addchdir_np(&files, folder);
@@ -64,13 +65,13 @@ int32_t vein_open(int32_t how, const uint8_t *text, size_t len) {
     char *flag = how == 1 ? "-t" : "-R";
     char *plain[] = { "/usr/bin/open", what, NULL };
     char *file[] = { "/usr/bin/open", flag, what, NULL };
-    pid_t pid = start(how == 0 ? plain : file, -1, NULL);
+    pid_t pid = start(how == 0 ? plain : file, -1, -1, NULL);
 #else
     (void)how;
     char *xdg[] = { "xdg-open", what, NULL };
     char *gio[] = { "gio", "open", what, NULL };
-    pid_t pid = start(xdg, -1, NULL);
-    if (!pid) pid = start(gio, -1, NULL);
+    pid_t pid = start(xdg, -1, -1, NULL);
+    if (!pid) pid = start(gio, -1, -1, NULL);
 #endif
     free(what);
     return (int32_t)pid;
@@ -94,8 +95,12 @@ int32_t vein_is_this_host(const uint8_t *name, size_t len) {
 }
 
 // The program that is being asked, and the end of what it printed. One at a time.
-static struct { pid_t pid; int fd; time_t since; size_t len; uint8_t printed[4096]; } asked;
+static struct { pid_t pid; int fd, alive; time_t since; size_t len; uint8_t printed[4096]; } asked;
 enum { PATIENCE = 10 };
+
+// Input 0 is a pipe that only Vein holds open. It closes when Vein is done with the question, and also when
+// Vein crashes or gets killed. The watcher then ends the whole group, so an engine that hangs never stays.
+static char WATCHED[] = "exec 3<&0; { read -r x; kill -9 0; } <&3 3<&- >/dev/null & exec \"$@\" </dev/null 3<&-";
 
 static time_t seconds(void) {
     struct timespec t;
@@ -106,22 +111,32 @@ static time_t seconds(void) {
 // Starts a program with one or two arguments in a folder. 1, or 0 when that doesn't work.
 int32_t vein_ask(const uint8_t *program, size_t program_len, const uint8_t *first, size_t first_len, const uint8_t *second, size_t second_len, const uint8_t *folder, size_t folder_len) {
     if (asked.pid) return 0;
-    int ends[2];
+    int ends[2], life[2];
     if (pipe(ends) != 0) return 0;
-    fcntl(ends[0], F_SETFD, FD_CLOEXEC);
-    fcntl(ends[1], F_SETFD, FD_CLOEXEC);
+    if (pipe(life) != 0) {
+        close(ends[0]);
+        close(ends[1]);
+        return 0;
+    }
+    for (int i = 0; i < 2; i++) {
+        fcntl(ends[i], F_SETFD, FD_CLOEXEC);
+        fcntl(life[i], F_SETFD, FD_CLOEXEC);
+    }
     fcntl(ends[0], F_SETFL, O_NONBLOCK);
-    char *argv[] = { strndup((const char *)program, program_len), strndup((const char *)first, first_len), second_len ? strndup((const char *)second, second_len) : NULL, NULL };
+    char *argv[] = { "/bin/sh", "-c", WATCHED, "vein", strndup((const char *)program, program_len), strndup((const char *)first, first_len), second_len ? strndup((const char *)second, second_len) : NULL, NULL };
     char *in = strndup((const char *)folder, folder_len);
-    if (argv[0] && argv[1] && in) asked.pid = start(argv, ends[1], in);
-    for (int i = 0; i < 3; i++) free(argv[i]);
+    if (argv[4] && argv[5] && in) asked.pid = start(argv, life[0], ends[1], in);
+    for (int i = 4; i < 7; i++) free(argv[i]);
     free(in);
     close(ends[1]);
+    close(life[0]);
     if (!asked.pid) {
         close(ends[0]);
+        close(life[1]);
         return 0;
     }
     asked.fd = ends[0];
+    asked.alive = life[1];
     asked.len = 0;
     asked.since = seconds();
     return 1;
@@ -147,6 +162,7 @@ void vein_give_up(void) {
     kill(-asked.pid, SIGKILL);
     waitpid(asked.pid, NULL, 0);
     close(asked.fd);
+    close(asked.alive);
     asked.pid = 0;
 }
 
@@ -162,6 +178,7 @@ int32_t vein_answer(uint8_t *out, size_t cap) {
     }
     listen_to_it();
     close(asked.fd);
+    close(asked.alive);
     asked.pid = 0;
     const size_t n = asked.len < cap ? asked.len : cap;
     memcpy(out, asked.printed, n);

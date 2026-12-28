@@ -20,7 +20,7 @@ Package {
         Grant { via: ["ui.terminal", "http", "tls.io"], caps: [.Fs, .Net] }
     ]
     ffi: Ffi {
-        symbols: ["vein_clear_to", "vein_draw_emoji", "vein_folder", "vein_font_face", "vein_frame_waits", "vein_open", "vein_opened", "vein_program", "vein_read", "vein_read_end", "vein_read_waits", "vein_is_this_host", "vein_key_presses", "vein_changed_rows", "vein_changed_rows_done", "vein_next_image", "vein_rows_to_draw", "vein_sign_is_emoji", "vein_start_begin", "vein_start_end", "vein_window_bare", "vein_window_hide", "vein_window_move", "vein_window_point", "vein_window_resize", "vein_window_sides", "vein_window_zoom"]
+        symbols: ["vein_answer", "vein_ask", "vein_clear_to", "vein_draw_emoji", "vein_folder", "vein_font_face", "vein_frame_waits", "vein_open", "vein_opened", "vein_program", "vein_program_file", "vein_read", "vein_read_end", "vein_read_waits", "vein_give_up", "vein_is_this_host", "vein_key_presses", "vein_changed_rows", "vein_changed_rows_done", "vein_next_image", "vein_rows_to_draw", "vein_sign_is_emoji", "vein_start_begin", "vein_start_end", "vein_window_bare", "vein_window_hide", "vein_window_move", "vein_window_point", "vein_window_resize", "vein_window_sides", "vein_window_zoom"]
         linux: Link { c_sources: ["changed_area.c", "clear_color.c", "dead_keys.c", "emoji.c", "fast_start.c", "folder.c", "frame_wait.c", "open.c", "read_ahead.c", "signs.c", "window_frame.c"], c_flags: ["-std=c11", "-Wall", "-Wextra", "-I/usr/include/freetype2", "-I/usr/include/harfbuzz"] }
         macos: Link { c_sources: ["changed_area.c", "clear_color.c", "dead_keys.c", "emoji.c", "fast_start.c", "folder.c", "frame_wait.c", "open.c", "read_ahead.c", "signs.c", "window_frame.c"], c_flags: ["-std=c11", "-Wall", "-Wextra"] }
     }

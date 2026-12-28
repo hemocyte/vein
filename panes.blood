@@ -25,8 +25,19 @@ struct Pane {
     /// The folder and the branch when Vein last looked. The folder outlives the shell.
     folder: str = ""
     branch: str = ""
+    engine: Option<EngineAt> = .None
     /// Set when it printed something since then.
     printed: bool = false
+}
+
+/// The sidebar on its way to being open or closed.
+@derive(Copy, Eq, Show)
+struct Slide {
+    from: f32
+    /// How wide it is now.
+    width: f32
+    /// When its first frame was drawn, which can take a while when the panes have a lot of text.
+    began_ns: Option<u64>
 }
 
 struct App {
@@ -52,6 +63,8 @@ struct App {
     /// Never a sleeping tab. As large as the number of tabs when none is awake.
     active: u64 = 0
     sidebar: bool = false
+    /// Set while the sidebar opens or closes.
+    slide: Option<Slide> = .None
     /// The width of the sidebar that the user chose. A narrow window shows less of it.
     side_width: f32 = SIDEBAR_W
     /// How far the list in the sidebar is scrolled.
@@ -68,12 +81,13 @@ struct App {
     priv looked_ns: u64 = 0
     /// Set when the branches of all tabs have to be read, also of those where nothing was printed.
     priv every_branch: bool = false
-    /// Of the active tab. The panes in it are the ones on screen.
+    /// Of the active tab, with the sidebar as wide as it is now. The panes in it are the ones on screen.
     layout: Layout = Layout {}
     window_focused: bool = true
     window_title: str = "Vein"
     /// The link that was just clicked.
     clicked: Option<Clicked> = .None
+    versions: Vec<Version> = []
     /// What went wrong with a link, or "". It covers the bottom line until `message_until_ns`.
     message: str = ""
     message_until_ns: u64 = 0
@@ -108,7 +122,25 @@ fn App.focused(app: App) -> u64 {
     if app.active < app.tabs.len() { app.tabs[app.active].focused } else { 0 }
 }
 
-fn App.side(app: App) -> f32 { if app.sidebar { sidebar_width(app.side_width, app.width) } else { 0.0 } }
+/// How much of the sidebar shows, from nothing to all of it.
+fn App.side(app: App) -> f32 {
+    match app.slide {
+        .Some(s) => s.width,
+        .None => if app.sidebar { app.side_full() } else { 0.0 },
+    }
+}
+
+/// The width of the whole sidebar, also while it is closed.
+fn App.side_full(app: App) -> f32 { sidebar_width(app.side_width, app.width) }
+
+/// The part of a pane on screen where its program is.
+fn App.text_area(app: App, pane: Area) -> Area { text_area(pane, app.config.info_bar) }
+
+/// The panes in front, next to a sidebar that takes `side`.
+priv fn App.layout_beside(app: App, side: f32) -> Layout {
+    if app.none_awake() { return Layout {} }
+    app.tabs[app.active].layout(panes_area(app.width, app.height, side, !app.notice.is_empty()))
+}
 
 /// The tabs as rows in the sidebar.
 fn App.rows(app: App) -> Rows {
@@ -225,20 +257,19 @@ fn relayout(mut app: App, mut shells: Vec<Shell>, win: ui.Window, settled: bool,
     needs { ui.WindowHost, pty.PtySys, std.os.Libc }
 {
     app.redraw = true
-    app.layout = if app.active < app.tabs.len() {
-        app.tabs[app.active].layout(panes_area(app.width, app.height, app.side(), !app.notice.is_empty()))
-    } else {
-        Layout {}
-    }
+    app.layout = app.layout_beside(app.side())
+    // While the sidebar moves, the panes have the size that fits next to all of it. So their programs hear
+    // of one new size and no text is cut off.
+    let fit = if app.slide is .Some(_) { app.layout_beside(app.side_full()) } else { app.layout.clone() }
     app.scroll = app.rows().clamp(app.scroll)
-    for n in 0..app.layout.places.len() {
-        let place = app.layout.places[n]
+    for place in fit.places {
         let .Some(i) = app.index_of(place.pane) else { continue }
+        let area = app.text_area(place.area)
         app.panes[i].state.dirty = true
-        if app.panes[i].w == place.area.w && app.panes[i].h == place.area.h { continue }
-        app.panes[i].w = place.area.w
-        app.panes[i].h = place.area.h
-        let size = ui.terminal.PaneInput.Resize { width_pt: place.area.w, height_pt: place.area.h }
+        if app.panes[i].w == area.w && app.panes[i].h == area.h { continue }
+        app.panes[i].w = area.w
+        app.panes[i].h = area.h
+        let size = ui.terminal.PaneInput.Resize { width_pt: area.w, height_pt: area.h }
         let _ = give_input(mut app, mut shells, win, i, size, now_ns)
         if settled {
             let actions: Vec<ui.terminal.PaneAction> = []
@@ -318,9 +349,10 @@ fn App.program(app: App) -> str {
 
 /// Starts a program for a pane that the layout already has room for.
 priv fn start_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64, program: str, args: [str], folder: str) -> bool
-    needs { ui.WindowHost, pty.PtySys, std.os.Libc }
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc, std.sys.Fs }
 {
-    let .Some(area) = app.layout.place_of(id) else { return false }
+    let .Some(place) = app.layout.place_of(id) else { return false }
+    let area = app.text_area(place)
     let size = app.cell.grid_for(area.w, area.h)
     let .Some(shell) = Shell.start(win, program, args, folder, size) else { return false }
     let state = ui.terminal.PaneState.with_scrollback(size.rows, size.cols, .Dark, app.config.scrollback, app.platform)
@@ -332,7 +364,13 @@ priv fn start_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64
     set_up(mut state, app)
     shells.push(move shell)
     // A size of 0 makes the next layout pass the real one on.
-    app.panes.push(Pane { id, state: move state, title: short_name(program), w: 0.0, h: 0.0, folder: folder.clone() })
+    let pane = Pane { id, state: move state, title: short_name(program), w: 0.0, h: 0.0, folder: folder.clone() }
+    if app.config.info_bar {
+        pane.branch = branch_of(folder)
+        pane.engine = project_engine(folder, app.home)
+        if pane.engine is .Some(found) { want_version(mut app, found, 0) }
+    }
+    app.panes.push(move pane)
     true
 }
 
@@ -350,10 +388,18 @@ priv fn show_tab(mut app: App, tab: u64, now_ns: u64) {
     if app.naming.tab != app.tabs[tab].id { app.naming = Naming {} }
     app.tabs[tab].unseen = false
     app.scroll = app.rows().reveal(app.scroll, tab)
+    if app.config.info_bar {
+        // What happened in it while it was hidden doesn't show in its panes yet. A new tab has none so far.
+        for i in 0..app.panes.len() {
+            if !app.tabs[tab].has(app.panes[i].id) { continue }
+            app.panes[i].printed = true
+            app.look_at_ns = std.num.min(app.look_at_ns, now_ns)
+        }
+    }
 }
 
 fn open_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, program: str, args: [str], now_ns: u64) -> bool
-    needs { ui.WindowHost, pty.PtySys, std.os.Libc, FolderSys }
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc, FolderSys, std.sys.Fs }
 {
     let folder = current_folder(app, shells)
     let before = app.active
@@ -375,12 +421,13 @@ fn open_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, program: str, 
 priv fn has_room(app: App, cut: Cut) -> bool {
     let .Some(area) = app.layout.place_of(app.focused()) else { return false }
     let half = if cut == .Beside { Area { w: (area.w - GAP) / 2.0, ..area } } else { Area { h: (area.h - GAP) / 2.0, ..area } }
-    let size = app.cell.grid_for(half.w, half.h)
+    let text = app.text_area(half)
+    let size = app.cell.grid_for(text.w, text.h)
     size.cols >= MIN_COLS && size.rows >= MIN_ROWS
 }
 
 priv fn split_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, cut: Cut, now_ns: u64)
-    needs { ui.WindowHost, pty.PtySys, std.os.Libc, FolderSys }
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc, FolderSys, std.sys.Fs }
 {
     if !has_room(app, cut) { return }
     let folder = current_folder(app, shells)
@@ -570,6 +617,8 @@ fn toggle_pin(mut app: App, tab: u64, now_ns: u64) needs { std.sys.Clock } {
 fn toggle_sidebar(mut app: App, mut shells: Vec<Shell>, win: ui.Window, now_ns: u64)
     needs { ui.WindowHost, pty.PtySys, std.os.Libc }
 {
+    let from = app.side()
+    app.slide = .Some(Slide { from, width: from, began_ns: .None })
     app.sidebar = !app.sidebar
     app.side_hover = .None
     app.unsaved = true
@@ -578,8 +627,29 @@ fn toggle_sidebar(mut app: App, mut shells: Vec<Shell>, win: ui.Window, now_ns: 
     relayout(mut app, mut shells, win, true, now_ns)
 }
 
+/// Moves the sidebar on to where it should be at `now_ns`. Call it before drawing a frame.
+fn slide_on(mut app: App, mut shells: Vec<Shell>, win: ui.Window, now_ns: u64) needs { ui.WindowHost, pty.PtySys, std.os.Libc } {
+    let .Some(slide) = app.slide else { return }
+    // One frame ahead, because the first one would look like the one before it.
+    let began = slide.began_ns ?? now_ns.saturating_sub(FRAME_NS)
+    match slide_width(slide.from, if app.sidebar { app.side_full() } else { 0.0 }, elapsed(began, now_ns)) {
+        .Some(width) => {
+            app.slide = .Some(Slide { width, began_ns: .Some(began), ..slide })
+            app.layout = app.layout_beside(width)
+            app.redraw = true
+        }
+        .None => {
+            app.slide = .None
+            relayout(mut app, mut shells, win, true, now_ns)
+        }
+    }
+}
+
+/// Whether the branch of the panes in this tab shows anywhere.
+priv fn App.shows_branch(app: App, tab: u64) -> bool { app.sidebar || (app.config.info_bar && tab == app.active) }
+
 /// Whether anything uses the folder of a pane in this tab.
-priv fn App.wants_folder(app: App, tab: u64) -> bool { app.sidebar || app.tabs[tab].is_pinned() }
+priv fn App.wants_folder(app: App, tab: u64) -> bool { app.shows_branch(tab) || app.tabs[tab].is_pinned() }
 
 /// Reads every folder and branch again at `at_ns`.
 fn look_everywhere(mut app: App, at_ns: u64) {
@@ -600,7 +670,7 @@ fn note_output(mut app: App, i: u64, now_ns: u64) {
     if app.sidebar { app.redraw = true }
 }
 
-/// Reads the folder, and for the sidebar also the branch, of every pane that printed something.
+/// Reads the folder, and where it shows also the branch and the engine, of every pane that printed something.
 fn look_at_folders(mut app: App, shells: Vec<Shell>, now_ns: u64) needs { FolderSys, std.sys.Fs } {
     app.look_at_ns = std.u64.MAX
     app.looked_ns = now_ns
@@ -615,15 +685,34 @@ fn look_at_folders(mut app: App, shells: Vec<Shell>, now_ns: u64) needs { Folder
             app.redraw = true
             if app.tabs[t].is_pinned() { app.unsaved = true }
         }
-        if !app.sidebar { continue }
+        if !app.shows_branch(t) { continue }
+        if app.config.info_bar {
+            // Rust and Go programs run under their own names, so mostly the files of the project tell.
+            let file = shells[i].program_file()
+            let found: Option<EngineAt> = match engine_running(file) {
+                .Some(engine) => .Some(EngineAt { engine, at: file, running: true }),
+                .None => project_engine(app.panes[i].folder, app.home),
+            }
+            if found is .Some(f) { want_version(mut app, f, now_ns) }
+            if found != app.panes[i].engine {
+                app.panes[i].engine = move found
+                app.redraw = true
+            }
+        }
         let branch = branch_of(app.panes[i].folder)
         if branch != app.panes[i].branch { app.every_branch = true }
     }
-    if !app.sidebar || !app.every_branch { return }
-    // Other tabs may be in the repository whose branch just changed.
+    if !app.every_branch { return }
+    // Other panes may be in the repository whose branch just changed.
     app.every_branch = false
+    for p in mut app.panes {
+        let branch = branch_of(p.folder)
+        if branch == p.branch { continue }
+        p.branch = move branch
+        app.redraw = true
+    }
+    if !app.sidebar { return }
     app.redraw = true
-    for p in mut app.panes { p.branch = branch_of(p.folder) }
     for t in mut app.tabs {
         for b in mut t.beds { b.branch = branch_of(b.folder) }
     }

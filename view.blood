@@ -10,6 +10,9 @@ const ROW_TEXT_X: f32 = MARGIN + 12.0
 priv const LINE: f32 = 1.4
 priv const ROW_CORNER: f32 = 8.0
 priv const DOT: f32 = 10.0
+/// How wide the sign for a branch is, and the room around it.
+priv const BRANCH_W: f32 = 9.0
+priv const INFO_GAP: f32 = 16.0
 
 priv fn ink(app: App, alpha: f32) -> ui.Color { ui.terminal.srgb_to_ui(app.chrome.ink, alpha) }
 
@@ -19,9 +22,13 @@ priv fn cells_in(app: App, width: f32, pt: f32) -> u64 {
 }
 
 priv fn write(app: App, text: str, x: f32, y: f32, width: f32, pt: f32, alpha: f32, mut v: ui.View<u8>) {
+    write_in(app, text, x, y, width, pt, ink(app, alpha), mut v)
+}
+
+priv fn write_in(app: App, text: str, x: f32, y: f32, width: f32, pt: f32, color: ui.Color, mut v: ui.View<u8>) {
     let _ = v.paint_text(text, ui.PaintText {
         at: ui.Rect.new(x, y, width, pt * LINE),
-        color: ink(app, alpha),
+        color,
         font: ui.Font.sized(pt, app.faces.regular),
     })
 }
@@ -147,7 +154,7 @@ priv fn draw_buttons(app: App, mut v: ui.View<u8>) {
 }
 
 priv fn draw_sidebar(app: App, mut v: ui.View<u8>) {
-    let (width, top) = (app.side(), rows_from(app.bare))
+    let (width, top) = (app.side_full(), rows_from(app.bare))
     if app.bare { v.stack("buttons", ui.Box.fill()) { mut v => draw_buttons(app, mut v) } }
     let clip = v.style(ui.Style { clip_children: true })
     let rows = app.rows()
@@ -181,6 +188,44 @@ priv fn draw_bar(app: App, text: str, mut v: ui.View<u8>) {
     write(app, ui.tokens.fit(text, cells_in(app, room, FONT_PT), .Right), PAD, y + (BAR_H - FONT_PT * LINE) / 2.0, room, FONT_PT, 1.0, mut v)
 }
 
+/// The sign for a branch: a line between two dots, and a third dot beside it.
+priv fn draw_branch(x: f32, y: f32, color: ui.Color, mut v: ui.View<u8>) {
+    for (dx, dy) in [(0.0f32, 0.0f32), (0.0, 8.0), (6.0, 1.0)] {
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x + dx, y + dy, 3.0, 3.0), fill: color, radius: 1.5 })
+    }
+    for at in [ui.Rect.new(x + 1.0, y + 3.0, 1.0, 5.0), ui.Rect.new(x + 7.0, y + 4.0, 1.0, 2.0), ui.Rect.new(x + 2.0, y + 6.0, 6.0, 1.0)] {
+        let _ = v.paint_rect(ui.PaintRect { at, fill: color })
+    }
+}
+
+/// The engine and the branch of pane `i`, at the bottom of its `area`.
+priv fn draw_info(app: App, i: u64, area: Area, mut v: ui.View<u8>) {
+    let top = area.y + area.h - INFO_H
+    let y = top + (INFO_H - SMALL_PT * LINE) / 2.0
+    let x = area.x + PAD
+    // Its width doesn't change while the sidebar moves, so a long name keeps its form.
+    let end = area.x + app.panes[i].w - PAD
+    let cell = app.cell.cell_w * SMALL_PT / app.font_size()
+    let quiet = ui.terminal.srgb_to_ui(app.chrome.info_ink, 1.0)
+    if app.panes[i].engine is .Some(found) {
+        let color = ui.terminal.ensure_min_contrast(found.engine.color(), app.chrome.info, 4.5)
+        let name = found.engine.name()
+        write_in(app, name, x, y, end - x, SMALL_PT, ui.terminal.srgb_to_ui(color, 1.0), mut v)
+        x += name.len.to_f32() * cell
+        let version = app.version_of(found)
+        if !version.is_empty() && cells_in(app, end - x, SMALL_PT) > version.len {
+            write_in(app, version, x + cell, y, end - x, SMALL_PT, quiet, mut v)
+            x += (version.len + 1).to_f32() * cell
+        }
+        x = std.f32.ceil(x) + INFO_GAP
+    }
+    let from = x + BRANCH_W + 5.0
+    let cells = cells_in(app, end - from, SMALL_PT)
+    if app.panes[i].branch.is_empty() || cells < 2 { return }
+    draw_branch(x, top + 7.0, quiet, mut v)
+    write_in(app, ui.tokens.fit(app.panes[i].branch, cells, .Middle), from, y, end - from, SMALL_PT, quiet, mut v)
+}
+
 /// Everything around the panels, or the whole window when it isn't cleared to their colour.
 priv fn ground_areas(app: App) -> Vec<Area> {
     let whole = Area { x: 0.0, y: 0.0, w: app.width, h: app.height }
@@ -201,10 +246,21 @@ fn draw(app: App, mut v: ui.View<u8>) {
             let .Some(i) = app.index_of(p.pane) else { continue }
             let color = pane_background(app.panes[i].state)
             let edge: Option<ui.terminal.Srgb> = if several && p.pane == app.focused() { .Some(app.chrome.edge) } else { .None }
-            panels.push(Panel { area: p.area, color, filled: !app.cleared || color != app.theme.bg, edge })
+            let info: Option<ui.terminal.Srgb> = if app.text_area(p.area) == p.area { .None } else { .Some(app.chrome.info) }
+            panels.push(Panel { area: p.area, color, filled: !app.cleared || color != app.theme.bg, edge, info })
         }
         draw_panels(mut v, panels, app.chrome.ground)
-        if app.sidebar { draw_sidebar(app, mut v) }
+        v.stack("infos", ui.Box.fill()) { mut v =>
+            for p in app.layout.places {
+                let .Some(i) = app.index_of(p.pane) else { continue }
+                if app.text_area(p.area) != p.area { draw_info(app, i, p.area, mut v) }
+            }
+        }
+        // While it opens or closes, the edge of the panes moves over it.
+        if app.side() > 0.0 {
+            let edge = v.style(ui.Style { clip_children: true })
+            v.stack("side", ui.Box { style: edge, ..ui.Box.fixed(app.side(), app.height) }) { mut v => draw_sidebar(app, mut v) }
+        }
         if !app.notice.is_empty() {
             v.stack("notice", ui.Box.fill()) { mut v => draw_bar(app, app.notice, mut v) }
         }
@@ -212,7 +268,7 @@ fn draw(app: App, mut v: ui.View<u8>) {
         for p in app.layout.places {
             let .Some(i) = app.index_of(p.pane) else { continue }
             v.stack_ix(p.pane, ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: p.area.x, top: p.area.y } }) { mut v =>
-                v.stack("pane", ui.Box { style: clip, ..ui.Box.fixed(p.area.w, p.area.h) }) { mut v =>
+                v.stack("pane", ui.Box { style: clip, ..ui.Box.fixed(p.area.w, app.text_area(p.area).h) }) { mut v =>
                     ui.terminal.view_pane(app.panes[i].state, mut v)
                 }
             }

@@ -96,3 +96,15 @@ test "a long folder keeps its end and a long branch leaves room for it" {
     assert place.contains("vein · feature")
     assert row_place("/usr/share", "main", "/home/me", 0) == ""
 }
+
+test "the sidebar slides from one width to the other and stops there" {
+    assert slide_width(0.0, 220.0, 0) == .Some(0.0)
+    let last: f32 = 0.0
+    for n in 1..13 {
+        let .Some(width) = slide_width(0.0, 220.0, n * 10_000_000) else { assert false; return }
+        assert width >= last && width <= 220.0
+        last = width
+    }
+    assert last > 210.0
+    assert slide_width(220.0, 0.0, 13 * 10_000_000) == .None
+}

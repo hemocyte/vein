@@ -42,13 +42,16 @@ for i in $(seq "${STEPS:-120}"); do echo >&7; sleep 0.05; same; note "random ste
 is "no old pixels in $steps steps" $bad 0
 exec 7>&-; sleep 0.3
 
+# The bar that shows how far one scrolled fades out after a second. The two pictures must not catch it.
 run "clear; ls --color=always -la /usr /usr/share"; clean "a list"
 drag 100 100 400 300; clean "a selection"; press 600 500; clean "a selection that is gone"
-d scroll -5; sleep 0.2; clean "scrolling back"; key x; clean "typing again"; key ctrl+u
+d scroll -5; sleep 0.2; clean "scrolling back"; key x; sleep 1.2; clean "typing again"; key ctrl+u
 run "clear; cat raw"; clean "a picture"; run "echo below"; clean "text below a picture"
 printf '🙂 one\n🇩🇰 two\n🐿 three ✔ 中\n' > smile; run "clear; cat smile"; clean "emoji"; key l; clean "typing below emoji"; key ctrl+u
 run "seq 60; cat smile"; clean "emoji that scrolled"; drag 100 500 300 560; clean "emoji selected"; press 600 300
 run "cat moving"; clean_moving "a moving picture"; run clear; clean "no pictures"
+run "mkdir -p proj/.git; touch proj/Cargo.toml; echo 'ref: refs/heads/one' > proj/.git/HEAD; cd proj"; sleep 1.3; clean "an engine and a branch"
+run "echo 'ref: refs/heads/another' > .git/HEAD"; sleep 1.3; clean "another branch"; key l; clean "typing above them"; key ctrl+u; run "cd ..; clear"; sleep 1.3; clean "no engine and no branch"
 key ctrl+shift+d; clean "a split"; key l; clean "typing in one pane"; key ctrl+u
 key ctrl+shift+Left; clean "another focus"; drag 450 300 300 300; clean "a moved divider"
 key ctrl+shift+Right; clean "the focus on the other side"; key ctrl+shift+e; clean "a split below"; drag 600 300 600 400; clean "a moved gap below"

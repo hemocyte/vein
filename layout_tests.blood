@@ -103,3 +103,11 @@ test "outside of the window there is no side" {
     assert side_at(800.0, 600.0, -1.0, -1.0) == 0
     assert side_at(800.0, 600.0, 800.0, 300.0) == 0
 }
+
+test "a pane has a line at the bottom, unless it is low" {
+    let pane = Area { x: 8.0, y: 8.0, w: 400.0, h: 300.0 }
+    assert text_area(pane, true) == Area { h: 300.0 - INFO_H, ..pane }
+    assert text_area(pane, false) == pane
+    let low = Area { h: 60.0, ..pane }
+    assert text_area(low, true) == low
+}

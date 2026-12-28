@@ -1,0 +1,78 @@
+/// Which engine a folder's project runs on, for the line at the bottom of a pane.
+namespace vein
+
+@derive(Copy, Eq, Show)
+enum Engine { Node, Bun, Blood, Rust, Go }
+
+fn Engine.name(e: Engine) -> str {
+    match e {
+        .Node => "node",
+        .Bun => "bun",
+        .Blood => "blood",
+        .Rust => "rust",
+        .Go => "go",
+    }
+}
+
+/// An engine, and where it was found: a project's folder, or the file of the program with `running`.
+@derive(Eq, Show)
+struct EngineAt {
+    engine: Engine
+    at: str
+    running: bool = false
+}
+
+/// The colour that each one uses for itself. Bun's own cream looks like plain text, so it gets the pink of
+/// its cheeks.
+fn Engine.color(e: Engine) -> ui.terminal.Srgb {
+    match e {
+        .Node => ui.terminal.Srgb { r: 0x5F, g: 0xA0, b: 0x4E },
+        .Bun => ui.terminal.Srgb { r: 0xF4, g: 0x72, b: 0xB6 },
+        .Blood => ui.terminal.Srgb { r: 0xFF, g: 0x41, b: 0x57 },
+        .Rust => ui.terminal.Srgb { r: 0xDE, g: 0xA5, b: 0x84 },
+        .Go => ui.terminal.Srgb { r: 0x00, g: 0xAD, b: 0xD8 },
+    }
+}
+
+/// The engine that a program file belongs to. `npm` and `vite` are node here, because node runs them.
+fn engine_running(file: str) -> Option<Engine> {
+    let parts = file.split("/")
+    if parts.is_empty() { return .None }
+    match parts[parts.len() - 1].split(" ")[0] {
+        "node" | "nodejs" => .Some(.Node),
+        "bun" | "bunx" => .Some(.Bun),
+        "blood" => .Some(.Blood),
+        "cargo" | "rustc" => .Some(.Rust),
+        "go" => .Some(.Go),
+        _ => .None,
+    }
+}
+
+/// The files that give a project away. Tools of other languages often need a `package.json` too, so that
+/// one comes last.
+priv const MARKS: [(str, Engine); 7] = [
+    ("package.blood", .Blood), ("Cargo.toml", .Rust), ("go.mod", .Go),
+    ("bun.lock", .Bun), ("bun.lockb", .Bun), ("bunfig.toml", .Bun), ("package.json", .Node),
+]
+
+/// The engine of the project that `folder` is in. The nearest one counts, up to the top of the Git
+/// repository. The home folder doesn't count, because a stray file there would mark everything below it.
+fn project_engine(folder: str, home: str) -> Option<EngineAt> needs { std.sys.Fs } {
+    if !folder.starts_with("/") { return .None }
+    let at = folder.clone()
+    let node: Option<EngineAt> = .None
+    for _ in 0..MAX_UP {
+        if at == "/" || at == home { break }
+        for (file, engine) in MARKS {
+            // A part of a larger project has its own `package.json`, but the lock file is at the top.
+            if node is .Some(_) && engine != .Bun { continue }
+            if kind_at("${at}/${file}") is .None { continue }
+            let found = EngineAt { engine, at: at.clone() }
+            if engine != .Node { return .Some(move found) }
+            node = .Some(move found)
+        }
+        if kind_at("${at}/.git") is .Some(_) { break }
+        at = parent_folder(at)
+    }
+    move node
+}

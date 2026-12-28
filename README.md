@@ -96,6 +96,14 @@ Programs can show pictures with the Kitty protocol or with Sixel, for example `c
 
 Each pane keeps up to 256 MB of pictures, counted unpacked, and drops the oldest first. One pane can show at most 176 different pictures at once, and panes side by side share that number.
 
+## The line at the bottom of a pane
+
+It shows the engine of the project you are in, with its version, and the Git branch. Vein knows Blood, Bun, Go, Node and Rust, each in its own colour. It looks for `package.blood`, `bun.lock`, `go.mod`, `package.json` or `Cargo.toml`, from the pane's folder up to the top of the repository. While a program such as `npm` or `cargo` runs, the line shows the engine that runs it instead.
+
+The version is the one that a new pane in that folder would get. Vein asks your shell for it in the background, so it follows tools such as fnm, nvm and rustup. After `fnm use` in a pane, the line keeps the old version until Node runs there. It asks again after ten minutes. When a file such as `rust-toolchain.toml` names a path instead of a version, Vein doesn't ask, because that would start a program of the project's choice.
+
+`info_bar = false` turns the line off. A low pane doesn't have it.
+
 ## Settings
 
 Vein reads `~/.config/vein/config.toml`, on a Mac too, or `$XDG_CONFIG_HOME/vein/config.toml` when that is set. The file is optional and Vein never writes to it. [docs/config.toml](docs/config.toml) lists every setting with its default.
@@ -123,7 +131,7 @@ There are twelve themes: `moss`, which is the default, `dark`, `light`, `catppuc
 
 Signs such as `->` and `!=` join into one when the font has ligatures, as Fira Code, JetBrains Mono and Cascadia Code do. Ubuntu has them as `fonts-firacode`, `fonts-jetbrains-mono` and `fonts-cascadia-code`. There is no setting to turn ligatures off. Pick a font without them instead, such as JetBrains Mono NL or Cascadia Mono.
 
-A saved change shows within about a second. The font, the theme, the shortcuts, `cursor_blink`, `copy_on_select` and `option_as_alt` change in every open pane. `shell` and `scrollback` count for new tabs and splits, `columns` and `rows` for new windows.
+A saved change shows within about a second. The font, the theme, the shortcuts, `info_bar`, `cursor_blink`, `copy_on_select` and `option_as_alt` change in every open pane. `shell` and `scrollback` count for new tabs and splits, `columns` and `rows` for new windows.
 
 When something in the file is wrong, a bar at the bottom of the window says what, and Vein keeps the settings it had. At start it uses the settings that are fine.
 
@@ -142,14 +150,14 @@ VEIN_SIZE=800x600 tools/bench/bench.sh latency 1
 
 Run `tools/bench/get-sway.sh` once first. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. The benchmark only works on Linux, so there is nothing to measure the Mac with yet. `VEIN_TRACE=1` makes Vein print when its window, fonts and first frame were ready.
 
-`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, `sidebar.sh` pins tabs and starts Vein again, `names.sh` names tabs, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, `images.sh` shows pictures, `ligatures.sh` compares a font with its twin without ligatures, `fonts.sh` looks at bold and italic in several fonts, `emoji.sh` reads the colours of emoji off the screen, `signs.sh` looks for signs that the font lacks, `keyboard.sh` types on a Danish keyboard, `keys.sh` presses shortcuts from the settings, `search.sh` searches, `dragging.sh` drags tabs and the edge of the sidebar, `install.sh` installs Vein in an empty home folder and starts it from there, `changed.sh` looks for old pixels that stay on the screen, also against a Vein that draws every frame whole (`VEIN_DRAW_ALL=1`), `start.sh` checks which graphics drivers get loaded, and `buttons.sh` presses the window buttons and drags the edges. With `VEIN_OWN_BUTTONS=1`, `sidebar.sh`, `dragging.sh`, `names.sh` and `changed.sh` test the sidebar with the window buttons. Each takes about a minute or less:
+`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, `sidebar.sh` pins tabs and starts Vein again, `names.sh` names tabs, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, `images.sh` shows pictures, `ligatures.sh` compares a font with its twin without ligatures, `fonts.sh` looks at bold and italic in several fonts, `emoji.sh` reads the colours of emoji off the screen, `signs.sh` looks for signs that the font lacks, `keyboard.sh` types on a Danish keyboard, `keys.sh` presses shortcuts from the settings, `info.sh` looks at the line at the bottom of a pane and at the sidebar while it moves, `search.sh` searches, `dragging.sh` drags tabs and the edge of the sidebar, `install.sh` installs Vein in an empty home folder and starts it from there, `changed.sh` looks for old pixels that stay on the screen, also against a Vein that draws every frame whole (`VEIN_DRAW_ALL=1`), `start.sh` checks which graphics drivers get loaded, and `buttons.sh` presses the window buttons and drags the edges. With `VEIN_OWN_BUTTONS=1`, `sidebar.sh`, `dragging.sh`, `names.sh`, `info.sh` and `changed.sh` test the sidebar with the window buttons. Each takes about a minute or less:
 
 ```sh
 tools/ui-test/build.sh
 VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/tabs.sh
 ```
 
-The others start the same way: `sidebar.sh`, `dragging.sh`, `names.sh`, `closing.sh`, `keyboard.sh`, `search.sh`, `config.sh`, `themes.sh`, `fonts.sh`, `ligatures.sh`, `emoji.sh`, `signs.sh`, `keys.sh`, `links.sh`, `images.sh`, `changed.sh`, `start.sh`, `buttons.sh` and `install.sh`.
+The others start the same way: `sidebar.sh`, `dragging.sh`, `names.sh`, `closing.sh`, `keyboard.sh`, `search.sh`, `config.sh`, `themes.sh`, `fonts.sh`, `ligatures.sh`, `emoji.sh`, `signs.sh`, `keys.sh`, `info.sh`, `links.sh`, `images.sh`, `changed.sh`, `start.sh`, `buttons.sh` and `install.sh`.
 
 `gnome.py` moves, resizes and enlarges Vein in GNOME's own window manager. `get-mutter.sh` unpacks that in `~/.cache/vein-tools` without installing it:
 

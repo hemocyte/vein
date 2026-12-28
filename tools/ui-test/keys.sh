@@ -15,9 +15,9 @@ gets() { rm -f got; run "stty -echo -icanon -isig -ixon -iexten; head -c 1 > got
 
 printf '[keys]\nnew_tab = "alt+t"\nsplit_beside = "f9"\ncopy = "alt+c"\npaste = "shift+insert"\nsearch = "ctrl+slash"\n' > "$conf"
 "$vein" 2>> "$out/errors" & app=$!; sleep 1.2
-shot wrong; differs "a wrong name shows a message" "$(pixel 100 580)" "$(pixel 100 300)"
+shot wrong; differs "a wrong name shows a message" "$(pixel 4 590)" "$(pixel 4 300)"
 save '[keys]\nnew_tab = "alt+t"\nsplit_beside = "f9"\ncopy = "alt+c"\npaste = "shift+insert"\nsearch = "ctrl+/"\ngo_to_tab = "ctrl"\nclose_window = "alt+f4"\nsidebar = ""\n[colors]\ncursor = "#ff0000"\n'
-is "the message is gone" "$(pixel 100 580)" "$(pixel 100 300)"
+is "the message is gone" "$(pixel 4 590)" "$(pixel 4 300)"
 key alt+t; is "a tab with Alt+T" "$(shells)" 2
 gets "the usual one goes to the program" 14 ctrl+shift+t; is "and opens nothing" "$(shells)" 2
 key F9; is "a split with F9" "$(shells)" 3; key ctrl+shift+w; is "what isn't in the file stays" "$(shells)" 2

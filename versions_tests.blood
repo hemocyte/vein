@@ -1,0 +1,26 @@
+namespace vein
+
+test "the version comes out of what an engine prints" {
+    assert version_in("vein-version v24.19.0\n") == "24.19.0"
+    assert version_in("vein-version blood 0.0.25 (store vintage #e480e909)\n") == "0.0.25"
+    assert version_in("vein-version rustc 1.99.0-nightly (8bab26f4f 2026-07-14)\n") == "1.99.0-nightly"
+    assert version_in("vein-version go version go1.27.4 linux/amd64\n") == "1.27.4"
+    assert version_in("1.5.0\n") == "1.5.0"
+}
+
+test "what the user's settings print is no version" {
+    assert version_in("Welcome to zsh 5.9\nvein-version v24.19.0\n") == "24.19.0"
+    assert version_in("Welcome to zsh 5.9\nvein-version \nbye 3\n") == ""
+    assert version_in("") == ""
+}
+
+test "a project can name a version but no program" {
+    assert !names_a_path("[toolchain]\nchannel = \"1.93\"\ncomponents = [\"clippy\"]\n")
+    assert !names_a_path("# see https://example.com/path\n22\n")
+    assert !names_a_path("lts/iron\n")
+    assert names_a_path("[toolchain]\npath = \"/tmp/x\"\n")
+    assert names_a_path("[toolchain]\n\"p\\u0061th\" = \"x\"\n")
+    assert names_a_path("/tmp/x")
+    assert names_a_path("nodejs path:/tmp/x\n")
+    assert names_a_path("lts/../../x")
+}

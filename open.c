@@ -1,4 +1,4 @@
-// Starts the system's opener for a link, and tells how that went without ever waiting for it.
+// Starts the system's opener for a link, and asks a program for something. Vein never waits for either.
 #if defined(__linux__)
 #define _GNU_SOURCE
 #endif
@@ -11,13 +11,15 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 #if defined(__APPLE__)
 #include <crt_externs.h>
 #define environ (*_NSGetEnviron())
 #endif
 
-static pid_t start(char *const argv[]) {
+// `out` gets what it prints. -1 for nobody. `folder` may be NULL.
+static pid_t start(char *const argv[], int out, const char *folder) {
     posix_spawn_file_actions_t files;
     posix_spawnattr_t attr;
     if (posix_spawn_file_actions_init(&files) != 0) return 0;
@@ -27,7 +29,9 @@ static pid_t start(char *const argv[]) {
     }
     int bad = 0;
     bad |= posix_spawn_file_actions_addopen(&files, 0, "/dev/null", O_RDONLY, 0);
-    bad |= posix_spawn_file_actions_addopen(&files, 1, "/dev/null", O_WRONLY, 0);
+    if (out >= 0) bad |= posix_spawn_file_actions_adddup2(&files, out, 1);
+    else bad |= posix_spawn_file_actions_addopen(&files, 1, "/dev/null", O_WRONLY, 0);
+    if (folder) bad |= posix_spawn_file_actions_addchdir_np(&files, folder);
     bad |= posix_spawn_file_actions_addopen(&files, 2, "/dev/null", O_WRONLY, 0);
     // The opened program must outlive Vein and get none of its files. Vein ignores SIGPIPE, which
     // a new program would inherit.
@@ -60,13 +64,13 @@ int32_t vein_open(int32_t how, const uint8_t *text, size_t len) {
     char *flag = how == 1 ? "-t" : "-R";
     char *plain[] = { "/usr/bin/open", what, NULL };
     char *file[] = { "/usr/bin/open", flag, what, NULL };
-    pid_t pid = start(how == 0 ? plain : file);
+    pid_t pid = start(how == 0 ? plain : file, -1, NULL);
 #else
     (void)how;
     char *xdg[] = { "xdg-open", what, NULL };
     char *gio[] = { "gio", "open", what, NULL };
-    pid_t pid = start(xdg);
-    if (!pid) pid = start(gio);
+    pid_t pid = start(xdg, -1, NULL);
+    if (!pid) pid = start(gio, -1, NULL);
 #endif
     free(what);
     return (int32_t)pid;
@@ -87,4 +91,79 @@ int32_t vein_is_this_host(const uint8_t *name, size_t len) {
     if (gethostname(own, sizeof own) != 0) return 0;
     own[sizeof own - 1] = '\0';
     return strlen(own) == len && strncasecmp(own, (const char *)name, len) == 0;
+}
+
+// The program that is being asked, and the end of what it printed. One at a time.
+static struct { pid_t pid; int fd; time_t since; size_t len; uint8_t printed[4096]; } asked;
+enum { PATIENCE = 10 };
+
+static time_t seconds(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec;
+}
+
+// Starts a program with one or two arguments in a folder. 1, or 0 when that doesn't work.
+int32_t vein_ask(const uint8_t *program, size_t program_len, const uint8_t *first, size_t first_len, const uint8_t *second, size_t second_len, const uint8_t *folder, size_t folder_len) {
+    if (asked.pid) return 0;
+    int ends[2];
+    if (pipe(ends) != 0) return 0;
+    fcntl(ends[0], F_SETFD, FD_CLOEXEC);
+    fcntl(ends[1], F_SETFD, FD_CLOEXEC);
+    fcntl(ends[0], F_SETFL, O_NONBLOCK);
+    char *argv[] = { strndup((const char *)program, program_len), strndup((const char *)first, first_len), second_len ? strndup((const char *)second, second_len) : NULL, NULL };
+    char *in = strndup((const char *)folder, folder_len);
+    if (argv[0] && argv[1] && in) asked.pid = start(argv, ends[1], in);
+    for (int i = 0; i < 3; i++) free(argv[i]);
+    free(in);
+    close(ends[1]);
+    if (!asked.pid) {
+        close(ends[0]);
+        return 0;
+    }
+    asked.fd = ends[0];
+    asked.len = 0;
+    asked.since = seconds();
+    return 1;
+}
+
+// Keeps the end when it is a lot.
+static void listen_to_it(void) {
+    for (;;) {
+        if (asked.len == sizeof asked.printed) {
+            asked.len /= 2;
+            memmove(asked.printed, asked.printed + asked.len, asked.len);
+        }
+        const ssize_t n = read(asked.fd, asked.printed + asked.len, sizeof asked.printed - asked.len);
+        if (n <= 0) return;
+        asked.len += (size_t)n;
+    }
+}
+
+// Ends the program that is being asked, if there is one.
+void vein_give_up(void) {
+    if (!asked.pid) return;
+    // It started a session, so this reaches what it started too.
+    kill(-asked.pid, SIGKILL);
+    waitpid(asked.pid, NULL, 0);
+    close(asked.fd);
+    asked.pid = 0;
+}
+
+// What the program printed, once it has ended. -1 until then. One that takes too long gets ended.
+int32_t vein_answer(uint8_t *out, size_t cap) {
+    if (!asked.pid) return 0;
+    listen_to_it();
+    const pid_t got = waitpid(asked.pid, NULL, WNOHANG);
+    if (got == 0 || (got < 0 && errno == EINTR)) {
+        if (seconds() - asked.since < PATIENCE) return -1;
+        vein_give_up();
+        return 0;
+    }
+    listen_to_it();
+    close(asked.fd);
+    asked.pid = 0;
+    const size_t n = asked.len < cap ? asked.len : cap;
+    memcpy(out, asked.printed, n);
+    return (int32_t)n;
 }

@@ -398,3 +398,36 @@ The last row grows because that text has signs the font lacks, and Vein now open
 | Hindi, Thai, Chinese, runes and symbols, boxes before | 2.80 | 2.84 |
 | Single emoji | 2.50 | 2.56 |
 | Letters such as æ and é | 2.90 | 2.91 |
+
+## Line with the engine and the branch
+
+`engine.blood` finds the engine, `versions.blood` its version, and `view.blood` draws the line. Decisions:
+
+- The files of the project tell the engine, because Rust and Go programs run under their own names. Only when the program in front is an engine itself does that one count. Vein looks at its file and not at its name, so `npm` is Node.
+- The home folder doesn't count. Otherwise a stray `package.json` there would mark every folder below it.
+- The line is there without a project too. Otherwise the pane would change its size with every `cd`.
+- The user's shell gives the version, with `-ic` in the project's folder. Only its settings know which tools it has, and fnm chooses the version for each folder there. That took 0.09 seconds here, in the background, one question at a time and ten seconds at most. Vein ends an engine that hangs, also when its window closes. Only when a signal or a crash ends Vein in those ten seconds does such an engine stay behind. The answer counts for ten minutes.
+- `rustc` and `go` may not download a version for this. Other tools, such as Volta, might.
+- A project must not get a program of its own started because the user opens its folder. rustup runs whatever `path` in `rust-toolchain.toml` points at, tried with 1.29.0, and asdf has something like it. So Vein reads the files with versions first, and doesn't ask when one of them could name a path. Blood takes only a version there.
+- The folder, the engine and the branch are read as for the sidebar, 0.1 seconds after a pane printed something and at most once a second. This now happens for the panes on screen also when the sidebar is hidden. So a folder on a network drive that doesn't answer can hold Vein up there too.
+- The colours are those that the engines use, made darker or lighter where they would be hard to read. Bun's own cream looks like plain text, so it gets pink.
+- A click on the line focuses the pane. Its program hears nothing of the pointer there, except scrolling.
+
+## Moving sidebar
+
+The sidebar opens and closes in 0.13 seconds, fast at first. `slide_on` in `panes.blood` moves it before each frame.
+
+- The rows stay in place, and the edge of the panes moves over them.
+- The panes have the size that fits next to the whole sidebar all the time that it moves. Their programs hear of one new size, at the start when it opens and at the end when it closes, and no text is cut off.
+- There is no setting for it, and it doesn't follow the desktop's setting for less movement.
+
+Medians before and after both, two copies of each in alternating order:
+
+| | Before | After |
+|---|---|---|
+| Start, ms | 23.5, 23.3 | 23.5, 23.5 |
+| Typing delay, full screen, ms | 2.09, 2.11 | 2.09, 2.15 |
+| Plain text, MB/s | 313, 305 | 321, 312 |
+| Coloured text alone, ten rounds, MB/s | 168, 171 | 168, 171 |
+| Unicode text, MB/s | 187, 193 | 194, 189 |
+| Memory, MB | 22.2, 22.3 | 22.7, 22.6 |

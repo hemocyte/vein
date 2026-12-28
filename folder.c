@@ -41,6 +41,24 @@ int32_t vein_folder(int32_t fd, uint8_t *out, size_t cap) {
     return (int32_t)(n ? n : folder_of(tcgetsid(fd), (char *)out, cap));
 }
 
+// The file of the program in front of a terminal, which can be the shell. 0 when it can't be read.
+int32_t vein_program_file(int32_t fd, uint8_t *out, size_t cap) {
+    if (fd < 0 || cap < 2) return 0;
+    const pid_t front = tcgetpgrp(fd);
+    if (front <= 0) return 0;
+#if defined(__linux__)
+    char link[32];
+    snprintf(link, sizeof link, "/proc/%d/exe", (int)front);
+    const ssize_t n = readlink(link, (char *)out, cap);
+    return n > 0 && (size_t)n < cap ? (int32_t)n : 0;
+#elif defined(__APPLE__)
+    const int n = proc_pidpath(front, out, (uint32_t)cap);
+    return n > 0 ? n : 0;
+#else
+    return 0;
+#endif
+}
+
 // The name of the program that the shell of a terminal is running, or -1 while the shell itself is in
 // front. 0 when the name can't be read.
 int32_t vein_program(int32_t fd, uint8_t *out, size_t cap) {

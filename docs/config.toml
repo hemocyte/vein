@@ -21,6 +21,9 @@ rows = 30
 # Lines to keep above the screen, up to 1000000. New tabs and splits use it.
 scrollback = 10000
 
+# The line at the bottom of every pane, with the engine of the project and the Git branch.
+info_bar = true
+
 cursor_blink = true
 
 # Copy text as soon as you select it.

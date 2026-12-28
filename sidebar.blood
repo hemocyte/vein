@@ -55,6 +55,17 @@ fn sidebar_width(width: f32, window: f32) -> f32 {
     std.f32.round(std.f32.min(std.f32.max(SIDEBAR_MIN, std.f32.min(SIDEBAR_MAX, wanted)), window * SIDEBAR_SHARE))
 }
 
+/// How long the sidebar takes to open or close.
+priv const SLIDE_NS: u64 = 130_000_000
+
+/// The width of a sidebar that went from `from` to `to` for `since_ns`, or `.None` when it is there. Fast at
+/// first and slower towards the end.
+fn slide_width(from: f32, to: f32, since_ns: u64) -> Option<f32> {
+    if since_ns >= SLIDE_NS { return .None }
+    let left = 1.0 - since_ns.to_f32() / SLIDE_NS.to_f32()
+    .Some(std.f32.round(to + (from - to) * left * left * left))
+}
+
 /// Where the rows start. `buttons` says that the window buttons are above them.
 fn rows_from(buttons: bool) -> f32 { if buttons { BUTTONS_H } else { TOP_H } }
 

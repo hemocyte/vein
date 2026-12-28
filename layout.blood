@@ -3,6 +3,10 @@ namespace vein
 
 /// The line at the bottom that shows a message.
 const BAR_H: f32 = 28.0
+/// The line at the bottom of a pane with the engine and the branch. The round corners have to fit in it.
+const INFO_H: f32 = 24.0
+/// A lower pane doesn't have it.
+priv const INFO_FROM_H: f32 = 96.0
 /// The ground that shows between the panels. An even number stays sharp on a screen at 150%.
 const GAP: f32 = 8.0
 /// And around them.
@@ -228,6 +232,11 @@ fn panes_area(width: f32, height: f32, side: f32, notice: bool) -> Area {
     let left = side + MARGIN
     let bottom = MARGIN + (if notice { BAR_H } else { 0.0 })
     Area { x: left, y: MARGIN, w: std.f32.max(1.0, width - left - MARGIN), h: std.f32.max(1.0, height - MARGIN - bottom) }
+}
+
+/// The part of a pane where its program is. `info` says whether panes have a line at the bottom.
+fn text_area(pane: Area, info: bool) -> Area {
+    if info && pane.h >= INFO_FROM_H { Area { h: pane.h - INFO_H, ..pane } } else { pane }
 }
 
 /// The side of the window at a place in its margin, or the sum of two in a corner. 0 anywhere else.

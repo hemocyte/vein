@@ -18,6 +18,8 @@ struct Config {
     columns: u64 = 100
     rows: u64 = 30
     scrollback: u64 = 10_000
+    /// The line with the engine and the branch at the bottom of every pane.
+    info_bar: bool = true
     cursor_blink: bool = true
     copy_on_select: bool = false
     /// Only means something on a Mac.
@@ -78,6 +80,10 @@ priv fn set(mut c: Config, key: str, value: toml.Value) -> str {
         "scrollback" => {
             let .Some(n) = whole(value, 0, 1_000_000) else { return "scrollback must be a whole number from 0 to 1000000" }
             c.scrollback = n
+        }
+        "info_bar" => {
+            let .Bool { v } = value else { return "info_bar must be true or false" }
+            c.info_bar = v
         }
         "cursor_blink" => {
             let .Bool { v } = value else { return "cursor_blink must be true or false" }

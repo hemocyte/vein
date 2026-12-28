@@ -48,7 +48,7 @@ fn App.name_area(app: App) -> Option<Area> {
     let .Some(tab) = app.naming_row() else { return .None }
     let y = app.rows().top(tab) - app.scroll
     if y < 0.0 { return .None }
-    .Some(Area { x: ROW_TEXT_X, y: rows_from(app.bare) + y + FIELD_TOP, w: app.side() - ROW_TEXT_X - PAD, h: FIELD_H })
+    .Some(Area { x: ROW_TEXT_X, y: rows_from(app.bare) + y + FIELD_TOP, w: app.side_full() - ROW_TEXT_X - PAD, h: FIELD_H })
 }
 
 /// The box around that text.

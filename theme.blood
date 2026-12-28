@@ -156,6 +156,9 @@ struct Chrome {
     /// Around the pane with the focus.
     edge: ui.terminal.Srgb
     ink: ui.terminal.Srgb
+    /// The line at the bottom of a pane, and the text in it.
+    info: ui.terminal.Srgb
+    info_ink: ui.terminal.Srgb
     /// The mark for new output.
     mark: ui.terminal.Srgb
 }
@@ -188,12 +191,15 @@ fn chrome_for(theme: ui.terminal.Theme) -> Chrome {
         (toned(bg, black, 45), toned(bg, fg, 5))
     }
     let (easier, harder) = if is_light(bg) { (row, ground) } else { (ground, row) }
+    let info = toned(bg, theme.cursor, 9)
     Chrome {
         ground,
         row,
         hover: toned(ground, row, 50),
         edge: toned(bg, theme.cursor, 45),
         ink: readable(fg, easier, harder, 4.5),
+        info,
+        info_ink: ui.terminal.ensure_min_contrast(toned(info, fg, 75), info, 4.5),
         mark: readable(theme.cursor, easier, harder, 3.0),
     }
 }

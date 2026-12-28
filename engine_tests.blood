@@ -1,0 +1,19 @@
+namespace vein
+
+test "a program file tells its engine" {
+    assert engine_running("/home/me/.local/share/fnm/node") == .Some(.Node)
+    assert engine_running("/usr/bin/bun") == .Some(.Bun)
+    assert engine_running("/opt/blood/blood") == .Some(.Blood)
+    assert engine_running("/x/toolchains/stable/bin/cargo") == .Some(.Rust)
+    assert engine_running("/usr/local/go/bin/go") == .Some(.Go)
+}
+
+test "a program that was replaced while it runs still counts" {
+    assert engine_running("/usr/bin/node (deleted)") == .Some(.Node)
+}
+
+test "other programs have no engine" {
+    assert engine_running("") == .None
+    assert engine_running("/usr/bin/zsh") == .None
+    assert engine_running("/home/node/vim") == .None
+}

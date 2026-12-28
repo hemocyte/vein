@@ -289,7 +289,7 @@ priv fn hover_sidebar(mut app: App, st: Loop) {
         let button: Option<WindowButton> = if app.bare && st.ptr_x < app.side() { button_at(st.ptr_x, st.ptr_y) } else { .None }
         match button {
             .Some(b) => .Some(.Button(b)),
-            .None => app.rows().hit(app.side(), app.scroll, st.ptr_x, st.ptr_y - rows_from(app.bare)),
+            .None => if st.ptr_x < app.side() { app.rows().hit(app.side_full(), app.scroll, st.ptr_x, st.ptr_y - rows_from(app.bare)) } else { .None },
         }
     } else {
         .None
@@ -430,8 +430,10 @@ priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev:
             return false
         }
     }
-    let under: Option<u64> = match app.layout.pane_at(st.ptr_x, st.ptr_y) {
-        .Some(p) => .Some(p.pane),
+    // The program knows nothing of the line below it, so there only scrolling reaches it.
+    let over = app.layout.pane_at(st.ptr_x, st.ptr_y)
+    let under: Option<u64> = match over {
+        .Some(p) => if ev.kind == ui.engine.EV_SCROLL || app.text_area(p.area).contains(st.ptr_x, st.ptr_y) { .Some(p.pane) } else { .None },
         .None => .None,
     }
     if app.hovered != under {
@@ -442,6 +444,7 @@ priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev:
     let target: Option<u64> = if st.held is .Some(_) { st.held } else if ev.kind == ui.engine.EV_UP { .None } else { under }
     if ev.kind == ui.engine.EV_UP { st.held = .None }
     let .Some(pane) = target else {
+        if ev.kind == ui.engine.EV_DOWN && over is .Some(p) { focus_pane(mut app, mut shells, win, p.pane, now_ns) }
         // The ground above the panels is what one moves a window without a title bar by. On the other
         // sides a selection that starts next to the text would move it, out of full size too.
         if ev.kind == ui.engine.EV_DOWN && app.bare && st.ptr_y < MARGIN && ui.engine.button_from_mods(ev.mods) is .Left { FrameSys.move_along() }
@@ -532,7 +535,7 @@ priv fn next_due(app: App, last_hidden_ns: u64, now_ns: u64) -> u64 {
 priv fn changed(p: Pane) -> bool { p.state.dirty || p.state.has_pending_snapshot() }
 
 priv fn needs_frame(app: App) -> bool {
-    if app.redraw { return true }
+    if app.redraw || app.slide is .Some(_) { return true }
     for p in app.panes {
         if app.shows(p.id) && changed(p) { return true }
     }
@@ -540,7 +543,7 @@ priv fn needs_frame(app: App) -> bool {
 }
 
 priv fn frame_gap(app: App) -> u64 {
-    if app.redraw { return FRAME_NS }
+    if app.redraw || app.slide is .Some(_) { return FRAME_NS }
     match app.index_of(app.focused()) {
         .Some(i) => if changed(app.panes[i]) { FRAME_NS } else { OTHER_FRAME_NS },
         .None => FRAME_NS,
@@ -576,7 +579,7 @@ priv fn open_window(width: f32, height: f32) -> ui.Window needs { ui.WindowHost,
 
 /// `command` runs in the first tab, if there is one. Every other tab and split runs the shell.
 fn run(command: [str], login_shell: str) -> u8
-    needs { ui.WindowHost, pty.PtySys, std.sys.Fs, ui.terminal.KittyTransferSys, FaceSys, FolderSys, OpenSys, AreaSys, EmojiSys, FrameSys, ReadSys, StartSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
+    needs { ui.WindowHost, pty.PtySys, std.sys.Fs, ui.terminal.KittyTransferSys, FaceSys, FolderSys, OpenSys, AskSys, AreaSys, EmojiSys, FrameSys, ReadSys, StartSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
 {
     let tracing = std.sys.Env.var("VEIN_TRACE") is .Some(_)
     trace(tracing, "start")
@@ -587,7 +590,8 @@ fn run(command: [str], login_shell: str) -> u8
     let (file, found) = ConfigFile.open(path, std.sys.Clock.now())
     let (cols, rows) = (found.config.columns.to_f32(), found.config.rows.to_f32())
     let base = ui.terminal.CellMetrics.default_mono()
-    let win = open_window(cols * base.cell_w + base.pad_x * 2.0 + MARGIN * 2.0, rows * base.cell_h + base.pad_y * 2.0 + MARGIN * 2.0)
+    let below = if found.config.info_bar { INFO_H } else { 0.0 }
+    let win = open_window(cols * base.cell_w + base.pad_x * 2.0 + MARGIN * 2.0, rows * base.cell_h + base.pad_y * 2.0 + below + MARGIN * 2.0)
     if !win.is_open() {
         warn("could not open a window")
         return 1
@@ -617,7 +621,7 @@ fn run(command: [str], login_shell: str) -> u8
     let width: f32 = std.f32.ceil(cols * cell.cell_w + cell.pad_x * 2.0) + MARGIN * 2.0
     // The sidebar comes on top of the columns from the settings.
     if app.sidebar { width += sidebar_width(app.side_width, std.f32.MAX) }
-    let height: f32 = std.f32.ceil(rows * cell.cell_h + cell.pad_y * 2.0) + MARGIN * 2.0
+    let height: f32 = std.f32.ceil(rows * cell.cell_h + cell.pad_y * 2.0) + below + MARGIN * 2.0
     win.set_logical_size(width.to_u32(), height.to_u32())
     app.width = width
     app.height = height
@@ -664,6 +668,7 @@ fn run(command: [str], login_shell: str) -> u8
         }
         until = std.num.min(until, std.num.min(file.next_check_ns, app.look_at_ns))
         if app.unsaved { until = std.num.min(until, save_at_ns) }
+        if app.asks() { until = std.num.min(until, before.saturating_add(ANSWER_NS)) }
         if !app.message.is_empty() { until = std.num.min(until, app.message_until_ns) }
         let sending = false
         let more = false
@@ -743,7 +748,7 @@ fn run(command: [str], login_shell: str) -> u8
             let .Some(i) = app.index_of(app.focused()) else { continue }
             if ev.kind == ui.engine.EV_FOCUS || ev.kind == ui.engine.EV_BLUR {
                 app.window_focused = ev.kind == ui.engine.EV_FOCUS
-                if app.window_focused && app.sidebar { look_everywhere(mut app, now) }
+                if app.window_focused && (app.sidebar || app.config.info_bar) { look_everywhere(mut app, now) }
                 st.drag = .None
                 st.held = .None
             }
@@ -829,6 +834,7 @@ fn run(command: [str], login_shell: str) -> u8
         if app.none_awake() { break }
 
         if now >= app.look_at_ns { look_at_folders(mut app, shells, now) }
+        if !st.first_frame { ask_versions(mut app, now) }
         if app.unsaved && now >= save_at_ns {
             match pins.save(app.to_save()) {
                 .Done => { app.unsaved = false }
@@ -858,6 +864,7 @@ fn run(command: [str], login_shell: str) -> u8
         }
         st.urgent = false
         st.echo_by_ns = .None
+        slide_on(mut app, mut shells, win, now)
         share_pictures(mut app, mut win)
         for i in 0..app.panes.len() {
             if !app.shows(app.panes[i].id) { continue }
@@ -890,7 +897,7 @@ fn run(command: [str], login_shell: str) -> u8
             st.last_present_ns = std.sys.Clock.now()
             if st.first_frame {
                 trace(tracing, "first-frame")
-                if app.sidebar { look_everywhere(mut app, st.last_present_ns.saturating_add(LOOK_AFTER_NS)) }
+                if app.sidebar || app.config.info_bar { look_everywhere(mut app, st.last_present_ns.saturating_add(LOOK_AFTER_NS)) }
             }
             st.first_frame = false
         }
@@ -905,6 +912,7 @@ fn run(command: [str], login_shell: str) -> u8
         std.sys.Clock.sleep(std.time.nanos(SAVE_AGAIN_NS))
     }
     for i in 0..app.panes.len() { app.panes[i].state.release_gpu_media(mut win) }
+    AskSys.give_up()
     scene.close()
     win.close()
     stop_all(move shells)

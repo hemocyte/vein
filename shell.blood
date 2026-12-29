@@ -47,16 +47,29 @@ priv const LEAVE_NS: u64 = 2_000_000_000
 /// How often Vein looks whether it has.
 const LEAVE_LOOK_NS: u64 = 5_000_000
 
+/// A program that runs already, and that no window looks after yet.
+struct Started {
+    priv session: ui.terminal.LocalSession
+}
+
 /// Starts `program` in `folder`, or in Vein's own folder when that is empty.
-fn Shell.start(win: ui.Window, program: str, args: [str], folder: str, size: vt.GridSize) -> Option<Shell>
-    needs { ui.WindowHost, pty.PtySys, std.os.Libc }
-{
-    let spawned: Option<ui.terminal.LocalSession> = try {
-        .Some(ui.terminal.LocalSession.spawn_with_env(program, args, folder, size, [("TERM_PROGRAM", "vein"), ("TERM_PROGRAM_VERSION", VERSION)], .None, OTHER_TERMINALS.to_vec())?)
+fn start_program(program: str, args: [str], folder: str, size: vt.GridSize) -> Option<Started> needs { pty.PtySys, std.os.Libc } {
+    try {
+        .Some(Started { session: ui.terminal.LocalSession.spawn_with_env(program, args, folder, size, [("TERM_PROGRAM", "vein"), ("TERM_PROGRAM_VERSION", VERSION)], .None, OTHER_TERMINALS.to_vec())? })
     } catch {
         std.sys.IoError { .. } => .None,
     }
-    let .Some(session) = move spawned else { return .None }
+}
+
+/// Ends a program that gets no window.
+fn Started.give_up(move s: Started) needs { pty.PtySys, std.os.Libc } {
+    let Started { session } = move s
+    let _ = ui.terminal.LocalSession.kill_and_close(move session)
+}
+
+/// Lets `win` wake up when the program prints something.
+fn Shell.of(win: ui.Window, move started: Started) -> Option<Shell> needs { ui.WindowHost, pty.PtySys, std.os.Libc } {
+    let Started { session } = move started
     let fd = session.wait_handle().as_raw_fd() ?? -1
     let .Some(watch) = win.watch_fd(fd) else {
         let _ = session.kill_and_close()

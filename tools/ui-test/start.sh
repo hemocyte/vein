@@ -35,5 +35,30 @@ is "a wrong guess finds no driver" "$(grep -c 'no Vulkan graphics adapter' "$out
 is "and still opens a window" "$([ -s "$work/env" ] && echo yes)" yes
 is "with all drivers to choose from" "$([ "$(loaded vulkan_lvp)$(loaded 'vulkan_(intel|radeon|nouveau)')" != 00 ] && echo yes)" yes
 stop
+
+# The shell starts before the window and before the graphics drivers, so nothing of theirs may reach it.
+cat > shell <<END
+#!/bin/bash
+echo \$\$ > $work/pid
+env > $work/env
+for f in /proc/\$\$/fd/*; do readlink \$f; done | grep -v -e /dev/pts/ -e "$work/shell" > $work/files
+sleep 9
+END
+rm -f "$work/env"
+"$vein" 2> "$out/errors" & app=$!; opened
+is "one shell starts" "$(shells)" 1
+# What this script has open, everything that it starts gets.
+is "it gets no file of Vein" "$(grep -vxF "$(for f in /proc/$$/fd/*; do readlink "$f"; done)" "$work/files")" ""
+is "nor Vein's choice of drivers" "$(grep -cE 'VK_|NODEVICE_SELECT|ANV_DEBUG' "$work/env")" 0
+is "and is told the terminal" "$(grep -cE '^(TERM_PROGRAM=vein|TERM=)' "$work/env")" 2
+is "nothing on standard error" "$(cat "$out/errors")" ""
+stop
+rm -f "$work/pid" "$work/env"
+env -u WAYLAND_DISPLAY -u DISPLAY "$vein" 2> "$out/errors"
+is "without a desktop Vein ends" $? 1
+is "the shell had started" "$([ -s "$work/pid" ] && echo yes)" yes
+is "and is gone" "$(kill -0 "$(cat "$work/pid")" 2>&1 | grep -c 'No such process')" 1
+env -u WAYLAND_DISPLAY -u DISPLAY "$vein" -e touch "$work/ran" 2> "$out/errors"
+is "a command doesn't run without a window" "$([ -e "$work/ran" ] || echo no)" no
 exec {DRIVE[1]}>&-
 exit $failed

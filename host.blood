@@ -601,6 +601,9 @@ priv fn tick_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, 
 
 /// See `fast_start.c`, which chooses the graphics drivers.
 extern service StartSys {
+    /// Lets the next program that starts go first, and begins right after it.
+    priv fn after_program() = "vein_start_after_program"
+    /// Does nothing when that program has started.
     priv fn begin(every_driver: i32) = "vein_start_begin"
     priv fn end() = "vein_start_end"
 }
@@ -623,19 +626,26 @@ fn run(command: [str], login_shell: str) -> u8
 {
     let tracing = std.sys.Env.var("VEIN_TRACE") is .Some(_)
     trace(tracing, "start")
-    StartSys.begin(0)
     let home = std.sys.Env.var("HOME") ?? ""
     // The system names every folder without links, and Vein compares them with this one.
     let real_home: str = try { std.sys.Fs.resolve(home)? } catch { std.sys.IoError { .. } => home.clone() }
     let path = config_path(std.sys.Env.var("XDG_CONFIG_HOME") ?? "", home)
     let (pins, saved, pins_wrong) = PinFile.open(pins_path(std.sys.Env.var("XDG_STATE_HOME") ?? "", home))
     let (file, found) = ConfigFile.open(path, std.sys.Clock.now())
+    // The shell needs longer than the window, so it starts first. It gets the size that the first pane is made
+    // for. A command from the user has to wait for the window, because it must not run without one.
+    let early: Option<Started> = if command.len > 0 { .None } else {
+        StartSys.after_program()
+        start_program(if found.config.shell.is_empty() { login_shell } else { found.config.shell }, [], "", vt.GridSize { rows: found.config.rows, cols: found.config.columns })
+    }
+    StartSys.begin(0)
     let (cols, rows) = (found.config.columns.to_f32(), found.config.rows.to_f32())
     let base = ui.terminal.CellMetrics.default_mono()
     let below = if found.config.info_bar { INFO_H } else { 0.0 }
     let win = open_window(cols * base.cell_w + base.pad_x * 2.0 + MARGIN * 2.0, rows * base.cell_h + base.pad_y * 2.0 + below + MARGIN * 2.0)
     if !win.is_open() {
         warn("could not open a window")
+        if move early is .Some(started) { started.give_up() }
         return 1
     }
     trace(tracing, "window")
@@ -673,7 +683,7 @@ fn run(command: [str], login_shell: str) -> u8
     trace(tracing, "fonts")
     let program = if command.len > 0 { command[0].clone() } else { app.program() }
     let args: [str] = if command.len > 1 { command[1..command.len] } else { [] }
-    if !open_tab(mut app, mut shells, win, program, args, std.sys.Clock.now()) {
+    if !open_tab(mut app, mut shells, win, program, args, std.sys.Clock.now(), move early) {
         warn("could not start ${program}")
         win.close()
         stop_all(move shells, move leaving)

@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #define SELECT "VK_LOADER_DRIVERS_SELECT"
 #define NO_LAYER "NODEVICE_SELECT"
@@ -280,10 +281,15 @@ HIDDEN void vulkan_opened(void);
 
 static pthread_t fonts;
 static bool reading, selected, no_layer, no_slab;
+static bool with_next_program, begun;
 
 // Call this as early as possible, and before the window opens. `every_driver` is for when the chosen
 // ones didn't work.
 void vein_start_begin(int32_t every_driver) {
+    // The next program that starts has done this already.
+    if (begun && !every_driver) return;
+    begun = true;
+    with_next_program = false;
     int cards;
     const char *files = fitting_drivers(&cards);
     if (every_driver || drivers_are_chosen()) files = NULL;
@@ -300,6 +306,20 @@ void vein_start_begin(int32_t every_driver) {
     vulkan_open();
 }
 
+// Lets the next program start before everything else, without holding the rest up. The start of a program
+// ends by waiting for it, so `vein_start_begin` happens before that wait. It can't happen before the program
+// itself: that would get Vein's variables, and files that the Vulkan loader leaves open.
+void vein_start_after_program(void) { with_next_program = true; }
+
+// This one replaces the function of the C library for Vein's own code.
+HIDDEN pid_t fork(void) {
+    static pid_t (*_Atomic real_fork)(void);
+    if (!real_fork) real_fork = (pid_t (*)(void))dlsym(RTLD_NEXT, "fork");
+    const pid_t child = real_fork();
+    if (child > 0 && with_next_program) vein_start_begin(0);
+    return child;
+}
+
 // Call this once the window is open, so that programs started in Vein don't get the variables.
 void vein_start_end(void) {
     vulkan_opened();
@@ -313,6 +333,7 @@ void vein_start_end(void) {
 }
 #else
 void vein_start_begin(int32_t every_driver) { (void)every_driver; }
+void vein_start_after_program(void) {}
 void vein_start_end(void) {}
 void vein_fonts_again(void) {}
 int32_t vein_font_face(const uint8_t *family, size_t len, int32_t style, uint8_t *out, size_t cap) { (void)family; (void)len; (void)style; (void)out; (void)cap; return 0; }

@@ -404,14 +404,22 @@ fn App.program(app: App) -> str {
     if app.config.shell.is_empty() { app.login_shell.clone() } else { app.config.shell.clone() }
 }
 
-/// Starts a program for a pane that the layout already has room for.
-priv fn start_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64, program: str, args: [str], folder: str) -> bool
+/// Starts a program for a pane that the layout already has room for, or takes `early`, which runs already.
+priv fn start_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64, program: str, args: [str], folder: str, move early: Option<Started> = .None) -> bool
     needs { ui.WindowHost, pty.PtySys, std.os.Libc, std.sys.Fs }
 {
-    let .Some(place) = app.layout.place_of(id) else { return false }
+    let .Some(place) = app.layout.place_of(id) else {
+        if move early is .Some(started) { started.give_up() }
+        return false
+    }
     let area = app.text_area(place)
     let size = app.cell.grid_for(area.w, area.h)
-    let .Some(shell) = Shell.start(win, program, args, folder, size) else { return false }
+    let running: Option<Started> = match move early {
+        .Some(started) => .Some(move started),
+        .None => start_program(program, args, folder, size),
+    }
+    let .Some(started) = move running else { return false }
+    let .Some(shell) = Shell.of(win, move started) else { return false }
     let state = ui.terminal.PaneState.with_scrollback(size.rows, size.cols, .Dark, app.config.scrollback, app.platform)
     state.set_custom_theme(app.theme.clone(), kind_of(app.theme))
     // `draw` fills in the background.
@@ -460,7 +468,7 @@ priv fn show_tab(mut app: App, tab: u64, now_ns: u64) {
     }
 }
 
-fn open_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, program: str, args: [str], now_ns: u64) -> bool
+fn open_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, program: str, args: [str], now_ns: u64, move early: Option<Started> = .None) -> bool
     needs { ui.WindowHost, pty.PtySys, std.os.Libc, FolderSys, std.sys.Fs }
 {
     let folder = current_folder(app, shells)
@@ -470,7 +478,7 @@ fn open_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, program: str, 
     let tab = app.tabs.len() - 1
     show_tab(mut app, tab, now_ns)
     relayout(mut app, mut shells, win, true, now_ns)
-    let started = start_pane(mut app, mut shells, win, id, program, args, folder)
+    let started = start_pane(mut app, mut shells, win, id, program, args, folder, move early)
     if !started {
         let _ = take_at(mut app.tabs, app.active)
         app.active = before

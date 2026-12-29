@@ -66,6 +66,8 @@ A new text size counts for every tab until Vein closes. For good, set `font_size
 
 A dead key types its own sign when the next key can't be combined with it. So on a Danish keyboard `~` and then `/` gives `~/`, without the space bar.
 
+Programs can copy text too, such as vim and tmux over ssh, but only in the pane you are using. A message tells you when one does.
+
 A click focuses a pane, and dragging the gap between two panes resizes them. New tabs and splits start in the folder of the pane you were in.
 
 A shortcut with nothing to do goes to the program: Alt+3 with two tabs, or Ctrl+Shift+Left in the leftmost pane.
@@ -98,15 +100,15 @@ Vein passes a link to `xdg-open`, or `gio` when that is missing, and to `open` o
 
 ## Pictures
 
-Programs can show pictures with the Kitty protocol or with Sixel, for example `chafa photo.jpg`. Moving pictures work with Kitty. iTerm2's own format does not work, so `imgcat` shows nothing.
+Programs can show pictures with the Kitty protocol or with Sixel, for example `chafa photo.jpg`. Moving pictures work with Kitty. A program has to send the picture itself, not the path of a file, because otherwise text from another computer could find out which files you have. iTerm2's own format does not work, so `imgcat` shows nothing.
 
 Each pane keeps up to 256 MB of pictures, counted unpacked, and drops the oldest first. One pane can show at most 176 different pictures at once, and panes side by side share that number.
 
 ## The line at the bottom of a pane
 
-It shows the engine of the project you are in, with its version, and the Git branch. Vein knows Blood, Bun, Go, Node and Rust, each in its own colour. It looks for `package.blood`, `Cargo.toml`, `go.mod`, `bun.lock`, `bun.lockb`, `bunfig.toml` or `package.json`, from the pane's folder up to the top of the repository. Your home folder itself doesn't count. While a program such as `npm` or `cargo` runs, the line shows the engine that runs it instead.
+It shows the engine of the project you are in, with its version, and the Git branch. Vein knows Blood, Bun, Go, Node and Rust, each in its own colour. It looks for `package.blood`, `Cargo.toml`, `go.mod`, `bun.lock`, `bun.lockb`, `bunfig.toml` or `package.json`, from the pane's folder up to the top of the repository. Your home folder itself doesn't count. While a program such as `npm` or `cargo` runs, the line shows its engine instead.
 
-The version is the one that a new pane in that folder would get. Vein asks your shell for it in the background, so it follows tools such as fnm, nvm and rustup. After `fnm use` in a pane, the line keeps the old version until Node runs there. It asks again after ten minutes. When a file such as `rust-toolchain.toml` names a path instead of a version, Vein doesn't ask, because that would start a program of the project's choice.
+The version is the one that a new pane in that folder would get. Vein asks your shell for it in the background, so it follows tools such as fnm, nvm and rustup. After `fnm use` in a pane, the line keeps the old version, and shows none while Node runs there. Vein never starts the running program itself to ask. It asks again after ten minutes. When a file such as `rust-toolchain.toml` names a path instead of a version, Vein doesn't ask, because that would start a program of the project's choice.
 
 `info_bar = false` turns the line off. A low pane doesn't have it.
 
@@ -143,7 +145,7 @@ When something in the file is wrong, a bar at the bottom of the window says what
 
 ## Work on it
 
-`tools/test.sh` runs the tests of the C files and the unit tests, after `tools/build.sh`. GitHub does both after every push that changes more than Markdown files. That is on Ubuntu, and on a Mac only for `main` or by hand, because minutes on a Mac cost ten times as much. Ubuntu also runs `blood check` and `blood lint`. It can't run the window tests below. `package.blood` pins Blood 0.0.25; `blood toolchain install 0.0.25` gets it.
+`tools/test.sh` runs the tests of the C files and the unit tests, after `tools/build.sh`. GitHub does both after every push that changes more than Markdown files. That is on Ubuntu, and on a Mac only for `main` or by hand, because minutes on a Mac cost ten times as much. Ubuntu also runs `blood check` and `blood lint`. Six of the window tests below run there too, without a graphics card. `package.blood` pins Blood 0.0.25; `blood toolchain install 0.0.25` gets it.
 
 `tools/bench/bench.sh` compares Vein with Alacritty and foot in a display without a screen:
 
@@ -156,14 +158,19 @@ VEIN_SIZE=800x600 tools/bench/bench.sh latency 1
 
 Run `tools/bench/get-sway.sh` once first. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. The benchmark only works on Linux, so there is nothing to measure the Mac with yet. `VEIN_TRACE=1` makes Vein print when its window, fonts and first frame were ready.
 
-`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, `ending.sh` how shells end with their panes, `sidebar.sh` pins tabs and starts Vein again, `names.sh` names tabs, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, `images.sh` shows pictures, `ligatures.sh` compares a font with its twin without ligatures, `fonts.sh` looks at bold and italic in several fonts, `emoji.sh` reads the colours of emoji off the screen, `signs.sh` looks for signs that the font lacks, `keyboard.sh` types on a Danish keyboard, `keys.sh` presses shortcuts from the settings, `info.sh` looks at the line at the bottom of a pane and at the sidebar while it moves, `search.sh` searches, `dragging.sh` drags tabs and the edge of the sidebar, `install.sh` installs Vein in an empty home folder and starts it from there, `changed.sh` looks for old pixels that stay on the screen, also against a Vein that draws every frame whole (`VEIN_DRAW_ALL=1`), `start.sh` checks which graphics drivers get loaded, and `buttons.sh` presses the window buttons and drags the edges. With `VEIN_OWN_BUTTONS=1`, `sidebar.sh`, `dragging.sh`, `names.sh`, `info.sh` and `changed.sh` test the sidebar with the window buttons. They need `tools/bench/get-sway.sh` once and `jq`, and `gnome.py` needs `python3-gi`. Each takes about a minute or less, with empty settings instead of yours, unless `VEIN_CONFIG_HOME` names a folder:
+`tools/ui-test/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, `ending.sh` how shells end with their panes, `sidebar.sh` pins tabs and starts Vein again, `names.sh` names tabs, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, `images.sh` shows pictures, `ligatures.sh` compares a font with its twin without ligatures, `fonts.sh` looks at bold and italic in several fonts, `emoji.sh` reads the colours of emoji off the screen, `signs.sh` looks for signs that the font lacks, `keyboard.sh` types on a Danish keyboard, `keys.sh` presses shortcuts from the settings, `info.sh` looks at the line at the bottom of a pane and at the sidebar while it moves, `search.sh` searches, `clipboard.sh` copies from programs in all kinds of panes, `dragging.sh` drags tabs and the edge of the sidebar, `install.sh` installs Vein in an empty home folder and starts it from there, `changed.sh` looks for old pixels that stay on the screen, also against a Vein that draws every frame whole (`VEIN_DRAW_ALL=1`), `start.sh` checks which graphics drivers get loaded, and `buttons.sh` presses the window buttons and drags the edges. With `VEIN_OWN_BUTTONS=1`, `sidebar.sh`, `dragging.sh`, `names.sh`, `info.sh` and `changed.sh` test the sidebar with the window buttons. They need `tools/bench/get-sway.sh` once and `jq`, and `gnome.py` needs `python3-gi`. Each takes about a minute or less, with empty settings instead of yours, unless `VEIN_CONFIG_HOME` names a folder:
+
+```sh
+tools/ui-test/all.sh                 # all of them, four at a time
+tools/ui-test/all.sh tabs sidebar    # some of them
+```
+
+`VEIN_SOFTWARE=1` lets the processor draw instead of the graphics card, and `start.sh` fails then. To give a script a different Vein, or the seed of `changed.sh`, start it by itself:
 
 ```sh
 tools/ui-test/build.sh
-VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/tabs.sh
+VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/tabs.sh path/to/vein
 ```
-
-The others start the same way: `sidebar.sh`, `dragging.sh`, `names.sh`, `closing.sh`, `ending.sh`, `keyboard.sh`, `search.sh`, `config.sh`, `themes.sh`, `fonts.sh`, `ligatures.sh`, `emoji.sh`, `signs.sh`, `keys.sh`, `info.sh`, `links.sh`, `images.sh`, `changed.sh`, `start.sh`, `buttons.sh` and `install.sh`.
 
 `gnome.py` moves, resizes and enlarges Vein in GNOME's own window manager. `get-mutter.sh` unpacks that in `~/.cache/vein-tools` without installing it:
 

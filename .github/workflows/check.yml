@@ -1,4 +1,5 @@
-# Builds Vein and runs the unit tests. The window tests need a graphics card, so they only run by hand.
+# Builds Vein and runs the unit tests, and on Ubuntu some of the window tests. The processor draws for those,
+# because these computers have no graphics card.
 name: check
 on:
   push:
@@ -38,6 +39,12 @@ jobs:
       - run: clang --version && tools/build.sh   # Vein needs Clang 19 or newer
       - run: blood check && blood lint
       - run: tools/test.sh
+      # compositor.sh uses the unpacked sway. Installing it as well brings the libraries it needs.
+      - run: |
+          sudo apt-get install -y -q --no-install-recommends sway grim jq fonts-liberation
+          sudo install -d -m 700 -o "$USER" "/run/user/$(id -u)"
+          tools/bench/get-sway.sh
+      - run: JOBS=2 tools/ui-test/all.sh tabs sidebar closing names dragging config
   # Minutes on a Mac count ten times, so this runs only for main and by hand.
   mac:
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'

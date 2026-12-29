@@ -92,6 +92,8 @@ bool vulkan_is_lost(void);
 // vulkan_draw.c.
 extern struct WGPUTextureImpl vulkan_window_texture;
 void vulkan_forget_drawing(void);
+// Only for the thread that opens the graphics card.
+void vulkan_draw_ahead(void);
 // The number of the last work that the graphics card got, and of the last that it finished.
 uint64_t vulkan_sent(void);
 uint64_t vulkan_done(void);

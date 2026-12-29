@@ -35,6 +35,9 @@ static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t moved = PTHREAD_COND_INITIALIZER;
 static pthread_t thread;
 static bool threaded, in_use;
+// The thread draws ahead. Nobody else uses the device yet, and nobody hears about what doesn't work: the
+// first frame does the same again then.
+static _Thread_local bool ahead;
 
 // The cards that can draw, the fast ones first.
 static VkPhysicalDevice cards[8];
@@ -57,7 +60,7 @@ static bool wait_until(int wanted) {
     return step >= wanted;
 }
 
-bool vulkan_has_device(void) { return wait_until(HAS_DEVICE); }
+bool vulkan_has_device(void) { return ahead || wait_until(HAS_DEVICE); }
 
 VkPipeline vulkan_pipeline(int which) {
     return wait_until(HAS_DEVICE + 1 + which) ? vk.pipelines[which] : VK_NULL_HANDLE;
@@ -328,6 +331,9 @@ static void *open_all(void *again) {
             reached(HAS_CARDS);
         }
         if (card_count && open_device() && make_layouts()) {
+            ahead = true;
+            vulkan_draw_ahead();
+            ahead = false;
             reached(HAS_DEVICE);
             make_pipelines();
         }
@@ -419,6 +425,7 @@ void vulkan_failed(WGPUErrorType type, const char *what) {
 
 bool vulkan_worked(VkResult answer, const char *what) {
     if (answer >= VK_SUCCESS) return true;
+    if (ahead) return false;
     if (answer == VK_ERROR_OUT_OF_HOST_MEMORY || answer == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
         vulkan_failed(WGPUErrorType_OutOfMemory, what);
     } else if (!lost) {

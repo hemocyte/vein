@@ -404,6 +404,7 @@ static void copy_rows(struct WGPUTextureImpl *texture, const struct Place *from,
 // The glyphs. `ui` thinks that there are 2048 rows of them, and nearly always the first 256 are enough.
 // ui_shader.wgsl gets a line that asks how many there are, see tools/build-shader.sh.
 static struct WGPUTextureImpl glyphs = { .is_glyphs = true };
+static bool no_glyphs;       // Nothing was written to it yet.
 
 // A larger or a new texture for the glyphs, with zeros where nothing was written.
 static bool renew_glyphs(uint32_t rows, bool keep) {
@@ -424,7 +425,14 @@ static bool renew_glyphs(uint32_t rows, bool keep) {
     change_layout(&made, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     drop_image(&old);
     glyphs = made;
+    no_glyphs = !keep;
     return true;
+}
+
+// The first work that the graphics card gets is the texture for the glyphs. The system finds memory for the
+// driver then, which takes most of a millisecond, so this happens before `ui` asks for the first frame.
+void vulkan_draw_ahead(void) {
+    if (renew_glyphs(FIRST_ROWS, false)) send();
 }
 
 // `ui` keeps its own copy of the glyphs, 4 MB, and clears it twice while Vein starts. Clearing it the usual
@@ -482,11 +490,12 @@ void wgpuQueueWriteTexture(WGPUQueue queue, WGPUTexelCopyTextureInfo const *to, 
     if (all) rows = rows_with_glyphs(data, rows, width);
     uint32_t height = all || !glyphs.image ? FIRST_ROWS : glyphs.height;
     while (height < top + rows) height *= 2;
-    if ((all || height != glyphs.height) && !renew_glyphs(height, !all)) return;
+    if ((all && !no_glyphs) || height != glyphs.height) if (!renew_glyphs(height, !all)) return;
     struct Place place;
     uint8_t *bytes = rows ? take_place((VkDeviceSize)rows * width, false, &place) : NULL;
     if (!bytes) return;
     memcpy(bytes, data, (size_t)rows * width);
+    no_glyphs = false;
     copy_rows(&glyphs, &place, top, rows, width);
 }
 

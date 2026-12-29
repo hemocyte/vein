@@ -30,9 +30,9 @@ key ctrl+shift+w; sleep 0.2; is "goes with its answer" "$(shells) $(pixel 4 590)
 
 # 4 MB fit in the queue of a program that doesn't read, and only raw, as the kernel drops overlong lines. printf can set a clipboard of 12 KB.
 run 'printf "\e]52;c;%s\a" "$(head -c 12000 /dev/zero | tr "\0" x | base64 -w0)"'
-run "stty raw -echo; sleep $mine"; bar=$(pixel 4 590); for _ in $(seq 400); do d key ctrl+shift+v; done; sleep 0.5; shot paste
+run "stty raw -echo; sleep $mine"; bar=$(part "8,574 500x24"); for _ in $(seq 400); do d key ctrl+shift+v; done; sleep 0.5; shot paste
 is "a paste that doesn't fit ends no program" "$(left) $(shells)" "1 1"
-differs "and there is a message about it" "$(pixel 4 590)" "$bar"
+differs "and there is a message about it" "$(part "8,574 500x24")" "$bar"
 kill -9 $app; wait $app 2>/dev/null; is "a killed Vein takes its programs along" "$(soon left 0)" 0
 
 rm -f history; open; run "echo with the window"; key ctrl+shift+t; run "echo in a second tab"; key ctrl+shift+q; wait $app 2>/dev/null

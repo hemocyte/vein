@@ -45,6 +45,13 @@ run "cd ~/rust"; sleep 1.4
 run "echo 'ref: refs/heads/other' > .git/HEAD"; sleep 1.2; changed=$(line); differs "a checkout shows" "$changed" "$main"
 run "../node/node -c 'echo; sleep 2; true'"; sleep 1.2; is "a program of an engine counts more than the project" "$(engine)" node; shot running
 sleep 1.6; is "until it ends" "$(engine)$(line)" "rust$changed"
+# Three programs called node: the one of the shell, a link to it, and another file.
+printf '#include <stdio.h>\n#include <string.h>\n#include <unistd.h>\nint main(int n, char **a) { if (n > 1 && !strcmp(a[1], "--version")) { FILE *f = fopen("%s/started", "a"); fprintf(f, "%%s\\n", a[0]); fclose(f); puts("v7.8.9"); } else { puts(""); sleep(2); } }\n' "$work" > node.c
+mkdir real other; clang -o real/node node.c && cp real/node other/node; rm bin/node; ln -s ../real/node bin/node; project web main package.json
+run "cd ~/web"; sleep 1.4; web=$(version); differs "Node has a version" "$web" "$known"
+run "node"; sleep 1.2; is "also while the same file runs" "$(engine) $(version)" "node $web"; sleep 1.5
+run "../other/node"; sleep 1.2; differs "but not while another file does" "$(version)" "$web"; is "which keeps its name" "$(engine)" node; shot other; sleep 1.5
+is "and which Vein never starts" "$(sort -u started)" node; run "cd ~/rust"; sleep 1.4
 
 key ctrl+shift+d; is "a split starts with the line of its folder" "$(engine)" rust
 left=$(grim -g "16,570 100x20" -t ppm - | md5sum); is "the same in both" "$(grim -g "462,570 100x20" -t ppm - | md5sum)" "$left"; shot split

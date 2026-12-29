@@ -14,6 +14,15 @@ test "what the user's settings print is no version" {
     assert version_in("") == ""
 }
 
+test "the shell says which file it would start" {
+    assert file_in("Welcome\nvein-file /home/me/bin/node\nvein-version v24.19.0\n") == "/home/me/bin/node"
+    assert version_in("vein-file /home/me/node-22/bin/node\nvein-version v24.19.0\n") == "24.19.0"
+    // A function, nothing at all, and an engine without the question.
+    assert file_in("vein-file node\nvein-version v24.19.0\n") == ""
+    assert file_in("vein-file vein-version v24.19.0\n") == ""
+    assert file_in("vein-version go version go1.27.4 linux/amd64\n") == ""
+}
+
 test "a project can name a version but no program" {
     assert !names_a_path("[toolchain]\nchannel = \"1.93\"\ncomponents = [\"clippy\"]\n")
     assert !names_a_path("# see https://example.com/path\n22\n")

@@ -228,6 +228,26 @@ fn run_actions(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, mov
     }
 }
 
+/// Carries out what the output of pane `i` asked for. Only the program that the user is looking at may change
+/// the clipboard, or any text that gets printed could put a command there for the next paste.
+fn run_output(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, move actions: Vec<ui.terminal.PaneAction>, now_ns: u64)
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc }
+{
+    let in_use = app.window_focused && app.panes[i].id == app.focused()
+    let allowed: Vec<ui.terminal.PaneAction> = []
+    for act in move actions {
+        if act is .CopyText(_) {
+            // It never takes the place of another message, such as the question before closing.
+            if app.message.is_empty() {
+                show_message(mut app, if in_use { "a program copied text to the clipboard" } else { "a program wanted to copy text, which only works in the pane you use" }, now_ns)
+            }
+            if !in_use { continue }
+        }
+        allowed.push(move act)
+    }
+    run_actions(mut app, mut shells, win, i, move allowed, now_ns)
+}
+
 /// What the open search looks for, and whether capitals matter.
 priv fn searched(state: ui.terminal.PaneState) -> Option<(str, bool)> {
     match state.overlay {
@@ -290,7 +310,7 @@ fn relayout(mut app: App, mut shells: Vec<Shell>, win: ui.Window, settled: bool,
         if settled {
             let actions: Vec<ui.terminal.PaneAction> = []
             app.panes[i].state.tick(now_ns.saturating_add(SETTLE_NS), mut actions)
-            run_actions(mut app, mut shells, win, i, move actions, now_ns)
+            run_output(mut app, mut shells, win, i, move actions, now_ns)
         }
     }
     let focused = app.focused()
@@ -718,9 +738,13 @@ fn look_at_folders(mut app: App, shells: Vec<Shell>, now_ns: u64) needs { Folder
         if app.config.info_bar && t == app.active {
             // Rust and Go programs run under their own names, so mostly the files of the project tell.
             let file = shells[i].program_file()
+            let here = project_engine(app.panes[i].folder, app.home)
             let found: Option<EngineAt> = match engine_running(file) {
-                .Some(engine) => .Some(EngineAt { engine, at: file, running: true }),
-                .None => project_engine(app.panes[i].folder, app.home),
+                .Some(engine) => {
+                    let at = if here is .Some(project) && project.engine == engine { project.at.clone() } else { app.panes[i].folder.clone() }
+                    .Some(EngineAt { engine, at, file })
+                }
+                .None => here,
             }
             if found is .Some(f) { want_version(mut app, f, now_ns) }
             if found != app.panes[i].engine {

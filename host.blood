@@ -206,7 +206,7 @@ priv fn read_shell(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64,
         any = true
         let actions: Vec<ui.terminal.PaneAction> = []
         app.panes[i].state.feed_local_deferred(std.buf.slice<u8>(rx, 0, n), now, limits, mut actions)
-        run_actions(mut app, mut shells, win, i, announce_sixel(move actions), now)
+        run_output(mut app, mut shells, win, i, announce_sixel(move actions), now)
         now = std.sys.Clock.now()
     }
     any
@@ -584,7 +584,7 @@ priv fn tick_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, 
     app.panes[i].state.flush_snapshot()
     let actions: Vec<ui.terminal.PaneAction> = []
     app.panes[i].state.tick(now_ns, mut actions)
-    run_actions(mut app, mut shells, win, i, move actions, now_ns)
+    run_output(mut app, mut shells, win, i, move actions, now_ns)
 }
 
 /// See `fast_start.c`, which chooses the graphics drivers.
@@ -672,7 +672,8 @@ fn run(command: [str], login_shell: str) -> u8
 
     let scene: ui.Scene<u8> = ui.Scene.open<u8>(512, width, height)
     scene.prefer(.Instant)
-    let limits = ui.terminal.KittyTransferLimits.local_with_tmpdir(std.sys.Env.var("TMPDIR"))
+    // Pictures come as data only. With a path, text from another computer could find out which files are here.
+    let limits = ui.terminal.KittyTransferLimits.none()
     let tracker = ui.terminal.InputTracker.new()
     let rx = std.buf.filled<u8>(READ_BYTES, 0)
     let ime = std.buf.filled<u8>(IME_CAP, 0)

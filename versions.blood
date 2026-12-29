@@ -1,6 +1,7 @@
 /// Which version of an engine a project gets. Tools such as fnm and rustup give every folder its own, and
 /// only the user's shell knows them all. So Vein asks that shell in the project's folder, in the
-/// background and one at a time.
+/// background and one at a time. It never starts the program that runs in a pane to ask that one, because
+/// a program in a sandbox can be a file that must not run outside it.
 namespace vein
 
 /// See `open.c`.
@@ -15,6 +16,8 @@ extern service AskSys {
 
 /// The shell prints this before the version, because the user's settings may print something too.
 priv const MARK: str = "vein-version "
+/// And this before the file that it would start.
+priv const FILE_MARK: str = "vein-file "
 priv const ANSWER_CAP: u64 = 4096
 /// The most letters of a version that show.
 priv const VERSION_LETTERS: u64 = 24
@@ -28,6 +31,8 @@ enum Asking { Waiting, Asked, Done }
 
 struct Version {
     of: EngineAt
+    /// The file that the shell starts for it, for Node and Bun.
+    file: str = ""
     text: str = ""
     asking: Asking = .Waiting
     since_ns: u64 = 0
@@ -47,6 +52,20 @@ fn version_in(printed: str) -> str {
     }
     printed[start..end].clone()
 }
+
+/// The file that the shell would start, or "" when that is something else, such as a function.
+fn file_in(printed: str) -> str {
+    let from: u64 = try { std.text.rfind(printed, FILE_MARK)? + FILE_MARK.len } catch { std.NotFound { .. } => printed.len }
+    let end = from
+    while end < printed.len && printed.byte(end) != 10 { end += 1 }
+    let line = printed[from..end].trim().clone()
+    if line.starts_with("/") { line } else { "" }
+}
+
+/// Whether the version that the shell gives is only right for the file it would start. `fnm use` changes the
+/// Node of one pane, for example. `rustc`, `go` and `blood` can be started by another file than the one that
+/// then runs, so for those there is nothing to compare.
+priv fn has_one_file(engine: Engine) -> bool { engine == .Node || engine == .Bun }
 
 /// None of these may download anything, which `rustc` and `go` do for a project that wants another version.
 priv fn command_of(engine: Engine) -> str {
@@ -102,14 +121,14 @@ fn may_ask_in(folder: str, home: str) -> bool needs { std.sys.Fs } {
 }
 
 priv fn App.version_at(app: App, of: EngineAt) -> Option<u64> {
-    for i in 0..app.versions.len() { if app.versions[i].of == of { return .Some(i) } }
+    for i in 0..app.versions.len() { if app.versions[i].of.engine == of.engine && app.versions[i].of.at == of.at { return .Some(i) } }
     .None
 }
 
 /// The version to show, or "" while nobody knows it.
 fn App.version_of(app: App, of: EngineAt) -> str {
     match app.version_at(of) {
-        .Some(i) => app.versions[i].text.clone(),
+        .Some(i) => if !of.file.is_empty() && has_one_file(of.engine) && of.file != app.versions[i].file { "" } else { app.versions[i].text.clone() },
         .None => "",
     }
 }
@@ -141,24 +160,25 @@ fn ask_versions(mut app: App, now_ns: u64) needs { AskSys, std.sys.Fs } {
         if n < 0 { return }
         let bytes = std.bytes.Bytes.new()
         for at in 0..n.to_u64() { bytes.push_byte(out.get(at)) }
-        let text = version_in(bytes.into_str_lossy())
+        let printed = bytes.into_str_lossy()
+        let text = version_in(printed)
+        let link = file_in(printed)
+        let file: str = try { std.sys.Fs.resolve(link)? } catch { std.sys.IoError { .. } => link.clone() }
         app.versions[i].asking = .Done
         app.versions[i].since_ns = now_ns
-        if text != app.versions[i].text {
+        if text != app.versions[i].text || file != app.versions[i].file {
             app.versions[i].text = move text
+            app.versions[i].file = move file
             app.redraw = true
         }
     }
     for i in 0..app.versions.len() {
         if app.versions[i].asking != .Waiting { continue }
         let of = app.versions[i].of.clone()
-        let (program, first, second, folder) = if of.running {
-            (of.at.clone(), if of.engine == .Go { "version" } else { "--version" }, "", "/")
-        } else {
-            // As in a new pane, where the shell isn't a login shell either.
-            (app.program(), "-ic", "printf '${MARK}'; ${command_of(of.engine)}", of.at.clone())
-        }
-        let started = (of.running || may_ask_in(of.at, app.home)) && AskSys.ask(std.bytes.of_str(program).view_of(), std.bytes.of_str(first).view_of(), std.bytes.of_str(second).view_of(), std.bytes.of_str(folder).view_of()) != 0
+        let which = if has_one_file(of.engine) { "printf '${FILE_MARK}'; command -v ${of.engine.name()}; " } else { "" }
+        let question = "${which}printf '${MARK}'; ${command_of(of.engine)}"
+        // As in a new pane, where the shell isn't a login shell either.
+        let started = may_ask_in(of.at, app.home) && AskSys.ask(std.bytes.of_str(app.program()).view_of(), std.bytes.of_str("-ic").view_of(), std.bytes.of_str(question).view_of(), std.bytes.of_str(of.at).view_of()) != 0
         app.versions[i].asking = if started { .Asked } else { .Done }
         app.versions[i].since_ns = now_ns
         if started { return }

@@ -26,6 +26,10 @@ run "less $work/shell"; is "less covers pictures" "$(pixel 100 300)" $ground
 key q; sleep 0.2; is "and they come back after it" "$(pixel 100 350)" 00ff00
 run clear; is "clear removes them" "$(pixel 100 100)" $ground
 
+show file; is "no picture comes from a file" "$(pixel 100 50)" $ground
+asks() { answer "\e_Gi=31,s=1,v=1,a=q,t=$1,f=24;$(printf %s "$2" | base64 -w0)\e\\\\" K; }
+there=$(asks f "$work/photo.png"); gone=$(asks f "$work/nothing.png"); is "and Vein doesn't tell which files exist" "$there" "$gone"
+echo "      it says $there"
 show "photo photo" 1.5
 is "two photos of 12 megapixels" "$(pixel 100 100)$(pixel 100 400)" 0000ff0000ff; shot photos
 show many 0.5; shot many

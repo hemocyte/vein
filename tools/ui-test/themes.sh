@@ -3,7 +3,7 @@
 source "$(dirname "$0")/lib.sh"
 export XDG_CONFIG_HOME=$work/conf; conf=$XDG_CONFIG_HOME/vein/config.toml; mkdir -p "$(dirname "$conf")"
 save() { printf '%b' "$1" > "$conf"; sleep 1.5; }
-"$vein" 2>> "$out/errors" & app=$!; sleep 1
+"$vein" 2>> "$out/errors" & app=$!; opened
 
 is "the default background" "$(pixel 700 500)" 171e1b
 # A line of red cells, and one row further down nothing.
@@ -30,7 +30,7 @@ save 'theme = "nope"\n'; shot unknown
 is "an unknown theme changes nothing" "$(pixel 200 500)" 102030
 rm "$conf"; sleep 1.5; is "the default is back" "$(pixel 200 500)" 171e1b
 kill $app; wait $app 2>/dev/null
-echo 'theme = "gruvbox-light"' > "$conf"; "$vein" 2>> "$out/errors" & app=$!; sleep 1
+echo 'theme = "gruvbox-light"' > "$conf"; "$vein" 2>> "$out/errors" & app=$!; opened
 is "a theme from the start" "$(pixel 700 500)" fbf1c7
 kill $app; wait $app 2>/dev/null
 finish

@@ -12,7 +12,7 @@ project() { mkdir -p "$1/.git" "$1/deep/er"; echo "ref: refs/heads/$2" > "$1/.gi
 project node main package.json; project bun main bun.lock; project blood main package.blood; project rust main Cargo.toml; project go main go.mod; project none main README
 touch bun/package.json bun/deep/package.json rust/package.json package.json   # the last one is in the home folder
 echo "rustc 1.2.3 (abc 2026)" > rust/version; mkdir plain; cp "$(command -v bash)" node/node
-"$vein" 2>> "$out/errors" & app=$!; sleep 1.2
+"$vein" 2>> "$out/errors" & app=$!; opened
 
 # The colours of the letters in the first words of the line, most common first, without the background.
 engine() { grim -g "16,572 34x14" -t ppm - | python3 -c 'import sys
@@ -88,7 +88,7 @@ project again main Cargo.toml; touch again/hang; run "cd ~/again"; sleep 1.4; is
 key ctrl+shift+q; sleep 0.5; is "and ends with the window" "$(hanging) $(kill -0 $app 2>/dev/null && echo open)" "0 "
 is "nothing on standard error" "$(cat "$out/errors")" ""
 
-"$vein" 2>> "$out/errors" & app=$!; sleep 1.2; run "cd ~/stuck"; sleep 1.4; is "an engine hangs in a new window" "$(hanging)" 1
+"$vein" 2>> "$out/errors" & app=$!; opened; run "cd ~/stuck"; sleep 1.4; is "an engine hangs in a new window" "$(hanging)" 1
 watchers() { pgrep -c -f "^/bin/sh -c exec 3<&0; .*$work/"; }; is "and has a watcher" "$(watchers)" 1
 kill -9 $app; wait $app 2>/dev/null; sleep 0.3; is "and ends when Vein is killed" "$(hanging)" 0; is "with its watcher" "$(watchers)" 0
 kill $app 2>/dev/null; pkill -x -f "sleep $hang"

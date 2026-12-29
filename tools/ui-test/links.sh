@@ -12,7 +12,7 @@ echo "\$#:\$1" >> $work/opened
 [ ! -e $work/fail ]
 END
 chmod +x "$work/bin/xdg-open"
-start() { env PATH="$1" SHELL="$work/shell" "$vein" 2>> "$out/errors" & app=$!; sleep 1.2; }
+start() { env PATH="$1" SHELL="$work/shell" "$vein" 2>> "$out/errors" & app=$!; opened; }
 quit() { kill $app 2>/dev/null; wait $app 2>/dev/null; }
 
 # Clears the window and prints $1, for printf, on the first line.

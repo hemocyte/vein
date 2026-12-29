@@ -12,7 +12,7 @@ start() {
   # `ui` itself looks in the sans-serif font too, so that is one without these signs.
   { echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>'; printf '<dir>%s</dir>' "$@"
     printf '<cachedir>%s/cache</cachedir><match target="pattern"><edit name="family" mode="append" binding="strong"><string>JetBrains Mono</string></edit></match></fontconfig>' "$work"; } > "$FONTCONFIG_FILE"
-  "$vein" 2>> "$out/errors" & app=$!; sleep 1.2
+  "$vein" 2>> "$out/errors" & app=$!; opened
   local grid; grid=$(ask "stty size"); cw=$(awk -v c="${grid#* }" 'BEGIN{print 880/c}'); ch=$(awk -v r="${grid% *}" 'BEGIN{print 580/r}')
 }
 stop() { kill $app; wait $app 2>/dev/null; }

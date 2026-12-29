@@ -3,11 +3,12 @@
 set -u
 root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}"); failed=0
 work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); printf '#!/bin/bash\nPS1="$ " exec bash --norc --noprofile -i\n' > "$work/shell"; chmod +x "$work/shell"; export SHELL=$work/shell
+opened() { for _ in $(seq 200); do swaymsg -t get_tree | grep -q "\"pid\": $app," && break; sleep 0.05; done; sleep 0.8; }
 # try NAME open|closed COMMAND...   "close" is the close button of the desktop, the rest goes to drive
 try() {
   local name=$1 want=$2 app got; shift 2
   # Every window starts without a sidebar.
-  XDG_STATE_HOME=$(mktemp -d "$XDG_RUNTIME_DIR/state.XXX") "$vein" & app=$!; sleep 0.8
+  XDG_STATE_HOME=$(mktemp -d "$XDG_RUNTIME_DIR/state.XXX") "$vein" & app=$!; opened
   { for c in "$@"; do [ "$c" = close ] && { sleep 0.5; swaymsg -q '[title=".*"] kill'; } || echo "$c"; done; sleep 0.3; } | "$root/build/ui-test/drive" > /dev/null
   sleep 0.3; got=$(kill -0 $app 2>/dev/null && echo open || echo closed)
   if [ "$got" = "$want" ]; then echo "ok    $name"; else echo "FAIL  $name: $got"; failed=1; fi
@@ -39,7 +40,7 @@ try "but not for a pane without a program" closed "${busy[@]}" "key ctrl+shift+t
 try "a program that ended is no reason" closed "type sleep 0.1" "key Return" "sleep 500" "key ctrl+shift+q"
 try "a program in the background neither" closed "type sleep 100 &" "key Return" "sleep 300" "key ctrl+shift+q"
 # The desktop can go away without asking, and nobody can answer a question then. Only the last try can do this.
-"$vein" & app=$!; sleep 0.8; { for c in "${busy[@]}"; do echo "$c"; done; sleep 0.3; } | "$root/build/ui-test/drive" > /dev/null
+"$vein" & app=$!; opened; { for c in "${busy[@]}"; do echo "$c"; done; sleep 0.3; } | "$root/build/ui-test/drive" > /dev/null
 kill "$(pgrep -x -P "$PPID" sway)"; for _ in $(seq 30); do kill -0 $app 2>/dev/null || break; sleep 0.1; done
 if kill -0 $app 2>/dev/null; then echo "FAIL  the desktop goes away: still there"; kill $app; failed=1; else echo "ok    the desktop goes away"; fi
 exit $failed

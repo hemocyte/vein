@@ -28,7 +28,7 @@ clean_moving() { is "no old pixels: $1" "$(for i in 1 2 3 4 5 6; do same && echo
 note() { echo "$(md5sum < "$work/full.ppm") $1" >> "$out/pictures"; [ -z "${VEIN_DRAW_ALL:-}" ] || cp "$work/full.ppm" "$out/last.ppm"; }
 # A cursor that blinks would make the pictures of the two differ. It blinks at the end.
 save 'cursor_blink = false\n'
-WAYLAND_DEBUG=1 HOME=$work "$vein" 2> "$out/calls" & app=$!; sleep 1.2
+WAYLAND_DEBUG=1 HOME=$work "$vein" 2> "$out/calls" & app=$!; opened
 
 redraw; clean "at the start"
 key l; clean "typing"; key s; key Return; clean "a command"

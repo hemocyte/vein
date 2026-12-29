@@ -4,7 +4,7 @@
 export VEIN_LAYOUT=dk
 source "$(dirname "$0")/lib.sh"
 export HOME=$work XDG_STATE_HOME=$work/state LANG=C.UTF-8
-"$vein" 2>> "$out/errors" & app=$!; sleep 1
+"$vein" 2>> "$out/errors" & app=$!; opened
 # types WHAT EXPECTED COMMAND...   what a program without line editing gets from the keys of COMMAND.
 types() {
   local what=$1 want=$2; shift 2; rm -f got

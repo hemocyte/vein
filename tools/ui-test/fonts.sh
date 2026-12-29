@@ -17,7 +17,7 @@ start() {
     printf '<cachedir>%s/cache</cachedir><match target="pattern"><test name="family"><string>monospace</string></test>' "$work"
     printf '<edit name="family" mode="prepend" binding="strong"><string>%s</string></edit></match></fontconfig>' "$mono"; } > "$FONTCONFIG_FILE"
   { [ -z "$chosen" ] || echo "font = \"$chosen\""; echo 'font_size = 20'; } > "$XDG_CONFIG_HOME/vein/config.toml"
-  "$vein" 2>> "$out/errors" & app=$!; sleep 1.2
+  "$vein" 2>> "$out/errors" & app=$!; opened
   run "stty size > size"; rows=$(cut -d' ' -f1 size); high=$((568 / rows))
   run "clear; tput civis; printf 'magnify\n\e[1mmagnify\n\e[0;3mmagnify\n\e[0;1;3mmagnify\e[0m\n\n'"; shot "$name"
   for i in 0 1 2 3; do grim -t ppm -g "18,$((16 + high * i)) 110x$high" "$out/$name-$i.ppm"; done

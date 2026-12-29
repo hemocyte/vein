@@ -6,7 +6,7 @@
 source "$(dirname "$0")/lib.sh"
 mkdir "$work/sub"
 "$vein" 2> "$out/errors" & app=$!
-sleep 1.2
+opened
 
 run "cd sub"; left=$(ask tty); whole=$(ask "stty size")
 is "one shell at start" "$(shells)" 1

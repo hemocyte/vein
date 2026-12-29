@@ -4,7 +4,7 @@
 # VEIN_OWN_BUTTONS=1 asks for them. Run it like tabs.sh. Needs jq.
 source "$(dirname "$0")/lib.sh"
 export HOME=$work
-open() { WAYLAND_DEBUG=1 VEIN_OWN_BUTTONS=1 "$vein" 2> "$out/calls" & app=$!; sleep 1; }
+open() { WAYLAND_DEBUG=1 VEIN_OWN_BUTTONS=1 "$vein" 2> "$out/calls" & app=$!; opened; }
 # A drag that waits after the press, because the compositor has to hear from Vein before the window moves.
 pull() { d move "$1" "$2"; d down; sleep 0.1; for i in 1 2 3 4; do d move $(($1 + ($3 - $1) * i / 4)) $(($2 + ($4 - $2) * i / 4)); sleep 0.03; done; d up; sleep 0.3; }
 where() { swaymsg -t get_tree | jq -r '.. | objects | select(.pid? == '$app') | "\(.rect.x) \(.rect.y)"' | head -1; }
@@ -48,7 +48,7 @@ d move 600 400; sleep 0.2; is "and the usual one elsewhere" "$(grep -oE 'set_sha
 pull 1088 738 140 130; small=$(box); is "it can't get too small" "${small#* * }" "240 140"
 kill $app; wait $app 2>/dev/null
 
-WAYLAND_DEBUG=1 "$vein" 2> "$out/calls" & app=$!; sleep 1
+WAYLAND_DEBUG=1 "$vein" 2> "$out/calls" & app=$!; opened
 key ctrl+shift+s; shot none; pull 450 6 550 56; pull 899 300 850 300; pull 100 400 160 440
 is "with a title bar the ground moves nothing" "$(where) $(asked move)$(asked resize)" "0 0 00"
 press 24 20; is "and there are no buttons" "$(ask echo\ ok)" ok

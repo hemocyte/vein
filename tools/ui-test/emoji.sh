@@ -3,7 +3,7 @@
 # font, such as Ubuntu's fonts-noto-color-emoji.
 source "$(dirname "$0")/lib.sh"
 export XDG_CONFIG_HOME=$work/conf; mkdir -p "$XDG_CONFIG_HOME/vein"; echo 'font_size = 20' > "$XDG_CONFIG_HOME/vein/config.toml"
-"$vein" 2>> "$out/errors" & app=$!; sleep 1.2
+"$vein" 2>> "$out/errors" & app=$!; opened
 grid=$(ask "stty size"); cw=$(awk -v c="${grid#* }" 'BEGIN{print 880/c}'); ch=$(awk -v r="${grid% *}" 'BEGIN{print 580/r}')
 # show TEXT   a page with this text from the first cell on, without a cursor
 show() { printf '%b' "$1" > page; run "clear; tput civis; cat page; sleep 0.4; read -rsn1"; }

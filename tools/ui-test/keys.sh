@@ -9,7 +9,7 @@ title() { sleep 0.2; swaymsg -t get_tree | jq -r '.. | objects | select(.pid? ==
 gets() { rm -f got; run "stty -echo -icanon -isig -ixon -iexten; head -c 1 > got; stty sane"; d key "$3"; sleep 0.3; is "$1" "$(od -An -tx1 < got | tr -d ' \n')" "$2"; }
 
 printf '[keys]\nnew_tab = "alt+t"\nsplit_beside = "f9"\ncopy = "alt+c"\npaste = "shift+insert"\nsearch = "ctrl+slash"\n' > "$conf"
-"$vein" 2>> "$out/errors" & app=$!; sleep 1.2
+"$vein" 2>> "$out/errors" & app=$!; opened
 shot wrong; differs "a wrong name shows a message" "$(pixel 4 590)" "$(pixel 4 300)"
 save '[keys]\nnew_tab = "alt+t"\nsplit_beside = "f9"\ncopy = "alt+c"\npaste = "shift+insert"\nsearch = "ctrl+/"\ngo_to_tab = "ctrl"\nclose_window = "alt+f4"\nsidebar = ""\n[colors]\ncursor = "#ff0000"\n'
 is "the message is gone" "$(pixel 4 590)" "$(pixel 4 300)"

@@ -42,7 +42,7 @@ is "another tab may close meanwhile" "$(window)" "still here"
 key alt+2; run "sleep 0.7; exit"; twice 2; d type "gone"; sleep 0.9; is "the tab itself may close too" "$(window) $(ask echo\ ok)" "still here ok"
 
 # The pane learns of the focus in the sidebar, and of nothing while the name has it.
-run "stty -icanon -echo; printf '\e[?1004h'; cat -v > focus"; twice 1; d type "wi"; "$vein" 2>> "$out/errors" & other=$!; sleep 1
+run "stty -icanon -echo; printf '\e[?1004h'; cat -v > focus"; twice 1; d type "wi"; "$vein" 2>> "$out/errors" & other=$!; sleep 1.5
 swaymsg -q '[pid='$app'] focus'; sleep 0.3; was=$(tail -c 3 focus); d type "de"; key Return; sleep 0.2
 is "a name goes on after another window had the focus" "$(window) $was $(tail -c 3 focus)" "wide [[O [[I"; kill $other; wait $other 2>/dev/null
 key ctrl+c; run "stty sane; printf '\e[?1004l'"; call "still here"

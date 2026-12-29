@@ -2,7 +2,7 @@
 # Searches in what was printed. Run it like tabs.sh.
 source "$(dirname "$0")/lib.sh"
 export HOME=$work
-"$vein" 2>> "$out/errors" & app=$!; sleep 1
+"$vein" 2>> "$out/errors" & app=$!; opened
 # A picture of the text, without the search field.
 text() { shot "$1"; grim -g "0,60 ${2:-900}x540" -t ppm - | md5sum; }
 

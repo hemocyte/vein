@@ -6,7 +6,7 @@ show() { run "clear; cat $1"; sleep "${2:-0.3}"; }
 # What a program gets when it sends $1, up to the letter $2.
 answer() { ask "printf '$1'; read -rs -d $2 -t 1 x; printf '%q' \"\$x\""; }
 ground=171e1b
-KITTY_WINDOW_ID=1 VTE_VERSION=7000 "$vein" 2>> "$out/errors" & app=$!; sleep 1.2
+KITTY_WINDOW_ID=1 VTE_VERSION=7000 "$vein" 2>> "$out/errors" & app=$!; opened
 
 is "programs hear that Vein draws Sixel" "$(answer '\e[c' c)" "$'\\E[?62;4;22'"
 is "and Kitty pictures" "$(answer '\e_Gi=31,s=1,v=1,a=q,f=24;AAAA\e\\\\' K)" "$'\\E_Gi=31;O'"

@@ -35,7 +35,10 @@ shells() { pgrep -c -P $app; }
 shot() { grim -g "0,0 900x600" "$out/$1.png"; }
 is() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: got '$2', expected '$3'"; failed=1; fi; }
 differs() { if [ -n "$2" ] && [ "$2" != "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: '$2' is not different"; failed=1; fi; }
-open() { "$vein" 2>> "$out/errors" & app=$!; sleep 1; }
+# Waits until the window of $app is there, ten seconds at most, and then for the shell and the first frames.
+# The first start on a slow computer can take seconds, and keys pressed before that are lost.
+opened() { for _ in $(seq 200); do swaymsg -t get_tree | grep -q "\"pid\": $app," && break; sleep 0.05; done; sleep 1; }
+open() { "$vein" 2>> "$out/errors" & app=$!; opened; }
 quit() { key ctrl+shift+q; wait $app 2>/dev/null; }
 # What the title bar says.
 window() { sleep 0.1; swaymsg -t get_tree | jq -r '.. | objects | select(.pid? == '$app') | .name' | head -1; }

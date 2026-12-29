@@ -32,7 +32,7 @@ line() {
 sum() { md5sum < "$out/$1.ppm"; }
 
 printf 'font = "JetBrains Mono"\nfont_size = 16\n' > "$conf"
-"$vein" 2>> "$out/errors" & app=$!; sleep 1.2
+"$vein" 2>> "$out/errors" & app=$!; opened
 page "JetBrains Mono" with; page "JetBrains Mono NL" without
 differs "signs join" "$(sum with-0)" "$(sum without-0)"
 differs "in bold" "$(sum with-4)" "$(sum without-4)"

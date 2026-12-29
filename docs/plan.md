@@ -139,7 +139,7 @@ Not tried: old pixels under GNOME's compositor, an AMD or Nvidia card, a real X1
 
 **Our own layer on Vulkan.** `ui` draws through wgpu-native, a large library in Rust. Vein has none of it. `vulkan_open.c`, `vulkan_draw.c` and `vulkan_window.c` have the 62 functions of it that `ui` calls, and do only what `ui` needs. Until 29 December 2026 Vein was built with wgpu-native and twelve patches, 2,500 lines, which did the same things from the outside.
 
-- `tools/clang` keeps the linker from looking for wgpu-native. The two header files still go to `/usr/local/include`, because `ui` reads them and Blood 0.0.25 doesn't let it read headers from Vein's folder.
+- `ui` still asks the linker for wgpu-native. `tools/clang` lets it find an empty one, `tools/no-wgpu/libwgpu_native.a`. The two header files still go to `/usr/local/include`, because `ui` reads them and Blood 0.0.25 doesn't let it read headers from Vein's folder.
 - The shader of `ui` is compiled ahead of time, into `ui_shader.spv`. `tools/build-shader.sh` makes it again, and only that needs Rust. `ui_shader.wgsl` is the text it came from. `tools/test.sh` fails when only one of the two files changed, and `start.sh` when the text isn't the one in `ui`.
 - When `ui` has another shader than Vein, Vein says so and opens no window. Before, it compiled the one of `ui` instead. That needs a compiler in the program, and it can only happen after a new Blood version.
 - The layer knows how `ui` draws: one pass per frame, six pipelines, one texture with glyphs. A new version of `ui` that calls another function doesn't link. One that uses a known function in a new way can draw wrongly, and `changed.sh`, `images.sh` and `emoji.sh` are there to see it.

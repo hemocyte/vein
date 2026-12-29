@@ -59,6 +59,8 @@ struct Loop {
     unshown_ns: Option<u64> = .None
     /// The next frame waits this long, because the program seems to be in the middle of drawing.
     rest_ns: u64 = 0
+    /// How the programs print.
+    drip: Drip = Drip {}
     /// Set when a frame has to go out as soon as the compositor is ready for one.
     urgent: bool = false
     /// Set while a key went to the shell and nothing has come back yet.
@@ -212,8 +214,9 @@ priv fn read_ime(win: ui.Window, kind: u32, mut scratch: buf<u8>) -> str needs {
     out.into_str_lossy()
 }
 
-/// Reads what program `i` has written, for at most `budget_ns`. Returns true when there was any.
-priv fn read_shell(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, limits: ui.terminal.KittyTransferLimits, mut rx: buf<u8>, budget_ns: u64) -> bool
+/// Reads what program `i` has written, for at most `budget_ns`. Returns true when there was any. In a drip it stops
+/// at the first short read, because the program would always have one more piece.
+priv fn read_shell(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, limits: ui.terminal.KittyTransferLimits, mut rx: buf<u8>, budget_ns: u64, mut drip: Drip) -> bool
     needs { ui.WindowHost, pty.PtySys, ReadSys, ui.terminal.KittyTransferSys, std.os.Libc, std.sys.Clock }
 {
     let start = std.sys.Clock.now()
@@ -234,8 +237,13 @@ priv fn read_shell(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64,
         if shown > 0 { app.panes[i].state.feed_local_deferred(piece[0..shown], now, limits, mut actions) }
         app.panes[i].state.feed_local_deferred(piece[shown..n], now, limits, mut actions)
         app.panes[i].rest = rest_after(piece, !(app.panes[i].state.snap.cursor is .Hidden) && !app.panes[i].state.term.modes().cursor_visible)
+        // A Mac hands out less at once, so a short read says nothing there.
+        if !(app.platform is .MacOs) { drip.add(n, now) }
+        // The program waits for the answer, and may ask on.
+        for act in actions { if act is .SendBytes(_) { drip = Drip {} } }
         run_output(mut app, mut shells, win, i, announce_sixel(move actions), now)
         now = std.sys.Clock.now()
+        if n < FULL_READ && drip.is_on(now) { break }
     }
     any
 }
@@ -748,6 +756,15 @@ fn run(command: [str], login_shell: str) -> u8
             let due = std.num.min(next_due(app, st.last_hidden_ns, before), next_packing(app))
             std.num.max(due, next_frame(app, st))
         }
+        st.drip.count_again(before)
+        // Without `rearm` new output doesn't end the sleep.
+        if st.drip.is_on(before) && st.echo_by_ns is .None {
+            until = std.num.min(until, before.saturating_add(NAP_NS))
+        } else {
+            for i in 0..shells.len() {
+                if !st.others_wait || app.panes[i].id == app.focused() { let _ = shells[i].watch.rearm() }
+            }
+        }
         until = std.num.min(until, std.num.min(file.next_check_ns, app.look_at_ns))
         if app.unsaved { until = std.num.min(until, save_at_ns) }
         if !leaving.is_empty() { until = std.num.min(until, before.saturating_add(LEAVE_LOOK_NS)) }
@@ -904,7 +921,7 @@ fn run(command: [str], login_shell: str) -> u8
         for i in 0..shells.len() {
             shells[i].flush()
             if app.panes[i].id == focused {
-                got_output = read_shell(mut app, mut shells, win, i, limits, mut rx, READ_BUDGET_NS)
+                got_output = read_shell(mut app, mut shells, win, i, limits, mut rx, READ_BUDGET_NS, mut st.drip)
                 if got_output {
                     let now = std.sys.Clock.now()
                     st.unshown_ns = .Some(st.unshown_ns ?? now)
@@ -921,9 +938,8 @@ fn run(command: [str], login_shell: str) -> u8
         for i in 0..shells.len() {
             if app.panes[i].id != focused {
                 if st.others_wait { continue }
-                let _ = read_shell(mut app, mut shells, win, i, limits, mut rx, share)
+                let _ = read_shell(mut app, mut shells, win, i, limits, mut rx, share, mut st.drip)
             }
-            let _ = shells[i].watch.rearm()
         }
 
         let now = std.sys.Clock.now()

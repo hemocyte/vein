@@ -1,0 +1,53 @@
+/// Many programs write every line, or every word, on its own: compilers do for their messages. Reading each piece as
+/// it comes wakes Vein up to 100,000 times a second, and only the next frame shows them. That is a drip, and Vein
+/// then looks once a millisecond instead.
+namespace vein
+
+/// How long Vein doesn't look.
+const NAP_NS: u64 = 1_000_000
+/// Linux hands out no more than this at once. A shorter read leaves nothing behind.
+const FULL_READ: u64 = 4095
+/// Reads are counted for this long at a time, about a frame.
+priv const COUNT_NS: u64 = 8_000_000
+/// A drip has at least this many reads in that time.
+priv const READS: u64 = 16
+/// It begins only after this time. A program that draws something and then asks where the cursor is gets its answer
+/// before that.
+priv const BEGIN_NS: u64 = 4_000_000
+/// Linux keeps 64 KB, and a program has to wait when they are full. So with this many bytes in a millisecond
+/// it is a flood, and no drip.
+priv const FLOOD_BYTES: u64 = 16384
+
+/// The reads of one count.
+@derive(Copy, Eq)
+struct Drip {
+    priv reads: u64 = 0
+    priv bytes: u64 = 0
+    /// When the first of them came, or when the last count ended.
+    priv since_ns: u64 = 0
+    /// Set when it was a drip in the last count already.
+    priv goes_on: bool = false
+}
+
+fn Drip.add(mut d: Drip, bytes: u64, now_ns: u64) {
+    if d.reads == 0 {
+        d.goes_on = d.goes_on && d.age(now_ns) < COUNT_NS
+        d.since_ns = now_ns
+    }
+    d.reads += 1
+    d.bytes += bytes
+}
+
+fn Drip.is_on(d: Drip, now_ns: u64) -> bool {
+    let age = d.age(now_ns)
+    d.reads >= READS && (d.goes_on || age >= BEGIN_NS) && d.bytes / (age / 1_000_000 + 1) < FLOOD_BYTES
+}
+
+/// Starts a new count when it is time.
+fn Drip.count_again(mut d: Drip, now_ns: u64) {
+    if d.reads > 0 && d.age(now_ns) >= COUNT_NS { d = Drip { since_ns: now_ns, goes_on: d.is_on(now_ns) } }
+}
+
+priv fn Drip.age(d: Drip, now_ns: u64) -> u64 {
+    now_ns.saturating_sub(d.since_ns)
+}

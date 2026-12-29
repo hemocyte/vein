@@ -1,0 +1,44 @@
+namespace vein
+
+priv const START: u64 = 10_000_000_000
+priv const LATER: u64 = START + 5_000_000
+
+/// Something that prints `reads` pieces at 10 seconds.
+priv fn pieces(reads: u64, bytes: u64) -> Drip {
+    let d = Drip {}
+    for _ in 0..reads { d.add(bytes, START) }
+    d
+}
+
+test "a few pieces are read as they come" {
+    assert !Drip {}.is_on(LATER)
+    assert !pieces(15, 20).is_on(LATER)
+}
+
+test "many pieces are a drip, but only after a while" {
+    assert !pieces(400, 20).is_on(START + 3_000_000)
+    assert pieces(16, 20).is_on(LATER)
+}
+
+test "a flood is no drip" {
+    assert !pieces(16, 4095).is_on(START)
+    assert !pieces(40, 4095).is_on(LATER)
+}
+
+test "a drip goes on in the next count" {
+    let d = pieces(16, 20)
+    d.count_again(START + 7_000_000)
+    assert d == pieces(16, 20)
+    let then = START + 8_000_000
+    d.count_again(then)
+    assert !d.is_on(then)
+    for _ in 0..16 { d.add(20, then + 1000) }
+    assert d.is_on(then + 1000)
+}
+
+test "a drip is over after a silence" {
+    let d = pieces(16, 20)
+    d.count_again(START + 8_000_000)
+    for _ in 0..16 { d.add(20, START + 90_000_000) }
+    assert !d.is_on(START + 90_000_000)
+}

@@ -1,5 +1,6 @@
 #!/bin/bash
-# Looks at when pictures of programs that redraw a lot get to the screen. Run it like tabs.sh.
+# Looks at when pictures of programs that redraw a lot get to the screen, and how often a program that prints piece by
+# piece wakes Vein. Run it like tabs.sh.
 source "$(dirname "$0")/lib.sh"
 cat > draw.py <<'P'
 import os, sys, time
@@ -41,4 +42,25 @@ watch hidden; read -r n _ < <(frames hidden); echo "20 pictures took $n frames"
 is "nothing is shown while the cursor is hidden" "$([ "$n" -le 28 ] && echo yes || echo "no, 20 pictures took $n frames")" yes
 watch flood; read -r _ gap < <(frames flood); echo "$gap ms between two frames"
 is "pictures without a pause are shown" "$([ "$gap" -le 30 ] && echo yes || echo "no, only after $gap ms")" yes
+
+# Prints words, each on its own, for the seconds in $1.
+cat > drip.py <<'P'
+import os, sys, time
+end = time.time() + float(sys.argv[1])
+while time.time() < end:
+    for i in range(100): os.write(1, b"word " if i % 12 else b"\r\n")
+P
+# How often Vein woke up in a second.
+woke() {
+  local a b; a=$(cat /proc/$app/task/*/status | awk '/^voluntary/ { n += $2 } END { print n }'); sleep 1
+  b=$(cat /proc/$app/task/*/status | awk '/^voluntary/ { n += $2 } END { print n }'); echo $((b - a))
+}
+open
+d type "python3 drip.py 4"; d key Return; sleep 0.8; n=$(woke); echo "$n wakeups in a second"
+is "a drip is read a few times for every frame" "$([ "$n" -le 5000 ] && echo yes || echo "no, Vein woke $n times")" yes
+sleep 2.8; d type "python3 drip.py 5"; d key Return; sleep 0.5; key ctrl+shift+t; sleep 0.8; n=$(woke); echo "$n wakeups in a second"
+is "a drip in a hidden tab too" "$([ "$n" -le 5000 ] && echo yes || echo "no, Vein woke $n times")" yes
+sleep 3.2; n=$(woke); echo "$n wakeups in a second"
+is "it is quiet after a drip" "$([ "$n" -le 100 ] && echo yes || echo "no, Vein woke $n times")" yes
+quit
 finish

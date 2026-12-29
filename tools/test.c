@@ -1,7 +1,9 @@
-// Tests of the C files that need no window: reading ahead, and asking a program for something.
+// Tests of the C files that need no window: reading ahead, asking a program for something, and which rows
+// a frame draws.
 // tools/test.sh builds and runs it.
 #include "../read_ahead.c"
 #include "../open.c"
+#include "../changed_area.c"
 #include <stdio.h>
 
 static int failed;
@@ -183,6 +185,43 @@ static void asks(void) {
     rmdir(folder);
 }
 
+#if defined(__linux__)
+// Stands in for vulkan_window.c.
+static int waiting = -1;
+int vulkan_waiting_image(void) { return waiting; }
+void vulkan_next_image(void) {}
+
+// Draws a frame in `image` in which only these rows change, and says whether that was from `top` to
+// `bottom`. A top of -1 means the whole window.
+static bool draws(int image, int from, int height, int top, int bottom) {
+    struct Rows rows;
+    vein_changed_rows((int32_t[]){ from, height }, from < 0 ? 0 : 2);
+    const bool part = rows_to_draw(image, &rows);
+    rows_drawing(image);
+    rows_shown(image);
+    return part ? rows.top == top && rows.bottom == bottom : top == -1;
+}
+
+static void draws_what_changed(void) {
+    rows_new_images();
+    check("a new image is drawn whole", draws(0, 10, 5, -1, 0) && draws(1, 10, 5, -1, 0) && draws(2, 10, 5, -1, 0));
+    check("an image misses what the others showed", draws(0, 40, 5, 10, 45));
+    check("and all of that, however long ago", draws(1, 80, 5, 10, 85) && draws(2, 0, 1, 0, 85));
+    check("one that was just shown misses nothing", draws(2, 7, 2, 7, 9));
+    check("a change of everything makes all of them old", draws(2, -1, 0, -1, 0) && draws(0, 3, 1, -1, 0) && draws(1, 3, 1, -1, 0));
+    struct Rows rows;
+    vein_changed_rows((int32_t[]){ 3, 1 }, 2);
+    rows_drawing(1);
+    check("an image whose frame got lost has no picture", !rows_to_draw(1, &rows));
+    int32_t told[2] = { -1, -1 };
+    check("nothing is promised without an image that waits", !vein_rows_to_draw(told, 2) && !rows_promised());
+    waiting = 0;
+    check("one that waits tells its rows early", vein_rows_to_draw(told, 2) && told[0] == 3 && told[1] == 4 && rows_promised());
+    vein_changed_rows(told, 0);
+    check("and the promise ends with the frame", !rows_promised());
+}
+#endif
+
 int main(void) {
     signal(SIGPIPE, SIG_IGN);   // as in Vein
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -190,5 +229,8 @@ int main(void) {
     asks();
     reads_everything();
     closes_in_a_flood();
+#if defined(__linux__)
+    draws_what_changed();
+#endif
     return failed;
 }

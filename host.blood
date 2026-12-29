@@ -55,6 +55,10 @@ struct Loop {
     open: bool = true
     first_frame: bool = true
     last_present_ns: u64 = 0
+    /// When the pane in use printed the first thing that no frame has shown yet.
+    unshown_ns: Option<u64> = .None
+    /// The next frame waits this long, because the program seems to be in the middle of drawing.
+    rest_ns: u64 = 0
     /// Set when a frame has to go out as soon as the compositor is ready for one.
     urgent: bool = false
     /// Set while a key went to the shell and nothing has come back yet.
@@ -101,6 +105,11 @@ fn frame_at(last_present_ns: u64, gap_ns: u64, echo_by_ns: Option<u64>, urgent: 
         .Some(by) => if by > paced { by } else { paced },
         .None => paced,
     }
+}
+
+/// When the next frame may be drawn.
+priv fn next_frame(app: App, st: Loop) -> u64 {
+    std.num.max(frame_at(st.last_present_ns, frame_gap(app), st.echo_by_ns, st.urgent), st.rest_ns)
 }
 
 /// See `frame_wait.c` and `window_frame.c`.
@@ -224,6 +233,7 @@ priv fn read_shell(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64,
         let shown = if app.panes[i].state.term.modes().sync_output && !app.panes[i].state.dirty { end_of_picture(piece) } else { 0 }
         if shown > 0 { app.panes[i].state.feed_local_deferred(piece[0..shown], now, limits, mut actions) }
         app.panes[i].state.feed_local_deferred(piece[shown..n], now, limits, mut actions)
+        app.panes[i].rest = rest_after(piece, !(app.panes[i].state.snap.cursor is .Hidden) && !app.panes[i].state.term.modes().cursor_visible)
         run_output(mut app, mut shells, win, i, announce_sixel(move actions), now)
         now = std.sys.Clock.now()
     }
@@ -732,11 +742,11 @@ fn run(command: [str], login_shell: str) -> u8
             st.last_present_ns.saturating_add(FRAME_WAIT_NS)
         } else if needs_frame(app) || win.has_pending_submit() {
             // A pane reports an unpublished snapshot as an immediate timer, so only the frame decides.
-            frame_at(st.last_present_ns, frame_gap(app), st.echo_by_ns, st.urgent)
+            next_frame(app, st)
         } else {
             // No pane gets its timer before the next frame may be drawn.
             let due = std.num.min(next_due(app, st.last_hidden_ns, before), next_packing(app))
-            std.num.max(due, frame_at(st.last_present_ns, frame_gap(app), st.echo_by_ns, st.urgent))
+            std.num.max(due, next_frame(app, st))
         }
         until = std.num.min(until, std.num.min(file.next_check_ns, app.look_at_ns))
         if app.unsaved { until = std.num.min(until, save_at_ns) }
@@ -895,6 +905,11 @@ fn run(command: [str], login_shell: str) -> u8
             shells[i].flush()
             if app.panes[i].id == focused {
                 got_output = read_shell(mut app, mut shells, win, i, limits, mut rx, READ_BUDGET_NS)
+                if got_output {
+                    let now = std.sys.Clock.now()
+                    st.unshown_ns = .Some(st.unshown_ns ?? now)
+                    st.rest_ns = app.panes[i].rest.until(st.unshown_ns ?? now, now)
+                }
             }
         }
         let answering = match st.echo_by_ns {
@@ -955,11 +970,13 @@ fn run(command: [str], login_shell: str) -> u8
         // Selecting, scrolling and changing panes involve no shell, so there is nothing to wait for.
         if echoed || (handled && !sent) { st.urgent = true }
         if !st.first_frame {
-            if now < frame_at(st.last_present_ns, frame_gap(app), st.echo_by_ns, st.urgent) { continue }
+            if now < next_frame(app, st) { continue }
             if screen_is_busy(st.last_present_ns, now) { continue }
         }
         st.urgent = false
         st.echo_by_ns = .None
+        st.unshown_ns = .None
+        st.rest_ns = 0
         slide_on(mut app, mut shells, win, now)
         share_pictures(mut app, mut win)
         for i in 0..app.panes.len() {

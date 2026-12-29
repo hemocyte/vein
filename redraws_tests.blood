@@ -1,5 +1,33 @@
 namespace vein
 
+test "the answer to a key is shown at once" {
+    assert rest_after(b"x", false) is .None
+    assert rest_after(b"\x08\x1b[K", false) is .None
+    assert rest_after(b"\r\nfile\r\n$ ", false) is .None
+    assert Rest.None.until(5, 10) == 0
+}
+
+test "a wiped line and a full piece wait for the rest" {
+    assert rest_after(b"\r\x1b[K", false) is .Likely
+    let page: Vec<u8> = []
+    for _ in 0..1024 { page.push(97) }
+    assert rest_after(page.view_of(), false) is .Likely
+    for b in b"\x1b[?25h" { page.push(b) }
+    assert rest_after(page.view_of(), false) is .None
+    for b in b"\x1b[31;67H" { page.push(b) }
+    assert rest_after(page.view_of(), false) is .None
+}
+
+test "a program that hid the cursor is still drawing" {
+    assert rest_after(b"\x1b[?25l\x1b[2;1H", true) is .Sure
+}
+
+test "waiting for the rest has an end" {
+    assert Rest.Likely.until(100_000_000, 100_500_000) == 101_500_000
+    assert Rest.Likely.until(100_000_000, 103_900_000) == 104_000_000
+    assert Rest.Sure.until(100_000_000, 100_500_000) == 104_000_000
+}
+
 test "the last finished picture is found" {
     assert end_of_picture(b"") == 0
     assert end_of_picture(b"all\x1b[?2026h") == 0

@@ -1,8 +1,50 @@
-/// When a picture of what a program draws is ready to be shown.
+/// When a picture of what a program draws is ready to be shown. A program often draws one picture with several
+/// writes, a few tenths of a millisecond apart. When Vein shows the first of them, the rest waits for the next
+/// frame, so half a picture is on the screen for a moment and the whole one comes later.
 namespace vein
 
+/// How long to wait for the rest after a write that looks unfinished.
+priv const REST_NS: u64 = 1_000_000
+/// And at most this long after the first output that is not on the screen yet.
+priv const REST_MOST_NS: u64 = 4_000_000
+/// Programs that write through a buffer of the C library do so in pieces of this size, or a little more.
+priv const FULL_PIECE: u64 = 1000
 /// What a program sends after a picture that must not be shown before it is finished.
 priv const PICTURE_END: [u8] = b"\x1b[?2026l"
+/// Where to look for the end of a redraw, in bytes from the end of a piece.
+priv const ENDING: u64 = 20
+
+/// What makes a program's output look unfinished.
+@derive(Copy, Eq, Show)
+enum Rest {
+    /// Nothing does. An answer to a key looks like this, so it is shown at once.
+    None
+    /// More may come.
+    Likely
+    /// The program hid the cursor and has not shown it again.
+    Sure
+}
+
+/// Looks at the last piece that a program wrote. `hid_cursor` says whether the cursor is on the screen but the
+/// program has hidden it since.
+fn rest_after(piece: [u8], hid_cursor: bool) -> Rest {
+    if hid_cursor { return .Sure }
+    // tmux still moves the cursor after showing it.
+    let last = piece[piece.len.saturating_sub(ENDING)..piece.len]
+    if last.rfind(b"\x1b[?25h") is .Some(_) || last.rfind(PICTURE_END) is .Some(_) { return .None }
+    // `less` wipes its line before each page.
+    if piece.len >= FULL_PIECE || piece.ends_with(b"\r\x1b[K") { .Likely } else { .None }
+}
+
+/// Until when the next frame waits for the rest, after output that came until `now_ns`.
+fn Rest.until(r: Rest, first_ns: u64, now_ns: u64) -> u64 {
+    let most = first_ns.saturating_add(REST_MOST_NS)
+    match r {
+        .None => 0,
+        .Likely => std.num.min(now_ns.saturating_add(REST_NS), most),
+        .Sure => most,
+    }
+}
 
 /// Where the last picture ends that a program finished in `piece`, when it marks them (mode 2026). 0 when none
 /// does. `ui` shows a picture only when a piece ends outside of one, and in a flood of pictures none may.

@@ -4,14 +4,20 @@ source "$(dirname "$0")/lib.sh"
 cat > draw.py <<'P'
 import os, sys, time
 out = lambda b: os.write(1, b)
-out(b"\x1b[2J\x1b[?25h"); time.sleep(.3)
-# Pictures without a pause, each larger than one read, marked with mode 2026.
-cells = lambda n, i: b"".join(b"\x1b[48;2;%d;%d;%dm %02d" % (n * 5, i * 9, j * 6, n) for j in range(24))
-all = [b"\x1b[?2026h" + b"\x1b[H".join([b""] + [b"\r\n".join(cells(n, i) for i in range(20))] * 30) + b"\x1b[0m\x1b[?2026l" for n in range(15)]
-end = time.time() + 3; all = b"".join(all)
-while time.time() < end:
-    b = memoryview(all)
-    while b: b = b[out(b):]
+def pieces(*all):
+    for b in all: out(b); time.sleep(.0002)
+what = sys.argv[1]; out(b"\x1b[2J\x1b[?25h"); time.sleep(.3)
+if what == "pages":    # as `less` does it: a wiped line, then a page in pieces of a kilobyte
+    for i in range(20): pieces(b"\r\x1b[K", *[(b"page %02d " % i * 13)[:78] * 13 + b"\r\n"] * 4, b":"); time.sleep(.1)
+elif what == "hidden": # as vim does it: without a cursor until all of it is there
+    for i in range(20): pieces(b"\x1b[?25l\x1b[H", b"first %d" % i); time.sleep(.0015); out(b" second\x1b[?25h"); time.sleep(.1)
+else:                  # pictures without a pause, each larger than one read, marked with mode 2026
+    cells = lambda n, i: b"".join(b"\x1b[48;2;%d;%d;%dm %02d" % (n * 5, i * 9, j * 6, n) for j in range(24))
+    all = [b"\x1b[?2026h" + b"\x1b[H".join([b""] + [b"\r\n".join(cells(n, i) for i in range(20))] * 30) + b"\x1b[0m\x1b[?2026l" for n in range(15)]
+    end = time.time() + 3; all = b"".join(all)
+    while time.time() < end:
+        b = memoryview(all)
+        while b: b = b[out(b):]
 P
 # Shows what `draw.py $1` draws, and writes down when Vein gave a picture to the compositor, in ms.
 watch() {
@@ -29,6 +35,10 @@ gaps = [b - a for a, b in zip(t, t[1:])]; pauses = [i for i, g in enumerate(gaps
 print(len(t) - pauses[-20] - 1 if len(pauses) >= 20 else 0, int(sorted(gaps[5:])[int(len(gaps[5:]) * .9)]))
 P
 }
+watch pages; read -r n _ < <(frames pages); echo "20 pages took $n frames"
+is "a page is shown whole" "$([ "$n" -le 28 ] && echo yes || echo "no, 20 pages took $n frames")" yes
+watch hidden; read -r n _ < <(frames hidden); echo "20 pictures took $n frames"
+is "nothing is shown while the cursor is hidden" "$([ "$n" -le 28 ] && echo yes || echo "no, 20 pictures took $n frames")" yes
 watch flood; read -r _ gap < <(frames flood); echo "$gap ms between two frames"
 is "pictures without a pause are shown" "$([ "$gap" -le 30 ] && echo yes || echo "no, only after $gap ms")" yes
 finish

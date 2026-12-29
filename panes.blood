@@ -31,6 +31,8 @@ struct Pane {
     engine: Option<EngineAt> = .None
     /// Set when it printed something since then.
     printed: bool = false
+    /// Whether its last output looks unfinished.
+    rest: Rest = .None
     packing: Packing = Packing {}
 }
 

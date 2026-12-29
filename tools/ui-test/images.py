@@ -36,8 +36,9 @@ RED, GREEN, BLUE, YELLOW, WHITE = (255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255
 write("raw", raw(200, 100, RED) + "\n")
 write("png", kitty("a=T,f=100", png(200, 100, GREEN)) + "\n")
 with open("photo.png", "wb") as f:
-    f.write(png(4000, 3000, BLUE))
-write("photo", kitty("a=T,f=100,t=f,c=60,r=20", os.path.abspath("photo.png").encode()) + "\n")
+    f.write(png(200, 100, BLUE))
+write("photo", kitty("a=T,f=100,c=60,r=20", png(4000, 3000, BLUE)) + "\n")
+write("file", kitty("a=T,f=100,t=f,c=60,r=20", os.path.abspath("photo.png").encode()) + "\n")
 write("behind", raw(200, 100, BLUE, ",z=-1,C=1") + "\u2588\u2588\u2588\n\n\n\n\n")
 write("sixel", "\x1bPq#0;2;100;100;0#0" + "!200~-" * 10 + "\x1b\\")
 second = kitty("a=f,f=32,s=200,v=100,i=7,z=400", bytes(YELLOW) * 20000)

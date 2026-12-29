@@ -118,6 +118,22 @@ test "a damaged file is kept beside the new one" {
         assert f.save(Saved { tabs: [pinned("a", "a"), pinned("b", "b")] }) == .Done
         let (_, again, _) = PinFile.open(PINS)
         assert names(again) == "a=a b=b "
+        // The first one is still there, and this one got a name of its own.
+        assert std.sys.Fs.read_text("${PINS}.damaged")? == "{\"sidebar\": tru"
+        assert std.sys.Fs.read_text("${PINS}.damaged-2")? == ""
+    }
+}
+
+test "a tab that this Vein doesn't understand stays in the file" {
+    provide { std.sys.MemFs } {
+        let odd = SavedTab { nodes: [SavedNode { split: "sideways", share: 0.5, folder: "" }], ..pinned("new", "new") }
+        std.sys.Fs.make_dir_all("/state/vein")?
+        std.sys.write_text(PINS, std.json.encode<Saved>(Saved { tabs: [pinned("a", "a"), odd, pinned("b", "b")] }))?
+        let (f, saved, wrong) = PinFile.open(PINS)
+        assert names(saved) == "a=a b=b " && wrong.contains("can't read 1 of")
+        assert f.save(Saved { tabs: [pinned("a", "a2"), pinned("b", "b")] }) == .Done
+        let text = std.sys.Fs.read_text(PINS)?
+        assert text.contains("sideways") && text.contains("a2")
     }
 }
 

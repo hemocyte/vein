@@ -14,14 +14,14 @@ theme = "moss"
 # The full path of the program in new tabs and splits. "" is your login shell.
 shell = ""
 
-# Size of a new window, in characters.
+# Size of a new window, in characters: 20 to 500 columns and 5 to 200 rows.
 columns = 100
 rows = 30
 
 # Lines to keep above the screen, up to 1000000. New tabs and splits use it.
 scrollback = 10000
 
-# The line at the bottom of every pane, with the engine of the project and the Git branch.
+# The line at the bottom of every pane that is high enough, with the engine of the project and the Git branch.
 info_bar = true
 
 cursor_blink = true
@@ -33,10 +33,10 @@ copy_on_select = false
 option_as_alt = false
 
 # Your own shortcuts. The settings with a name in [brackets] have to come after all others in the file.
-# What you leave out keeps its usual shortcut, and "" turns one off. The words are ctrl, shift, alt and
-# cmd, then a letter, a sign or tab, enter, space, backspace, insert, delete, left, right, up, down,
-# home, end, page_up, page_down, plus, minus and f1 to f12 without f11. These are the usual ones on
-# Linux. On a Mac most of them are cmd with the letter.
+# What you leave out keeps its usual shortcut, and "" turns one off. The words are ctrl, shift,
+# alt or option, and cmd or super, then a letter, a digit, a sign or tab, enter, space, backspace, insert,
+# delete, left, right, up, down, home, end, page_up, page_down, plus, minus and f1 to f12 without f11.
+# These are the usual ones on Linux. On a Mac most of them are cmd with the letter.
 [keys]
 # new_tab = "ctrl+shift+t"
 # next_tab = "ctrl+tab"

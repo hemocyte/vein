@@ -1,13 +1,8 @@
 #!/bin/bash
 # Shortcuts of one's own from the settings file, which also change while Vein runs. Run it like tabs.sh.
 # Needs jq.
-set -u
-root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}")
-out=$root/build/ui-test/keys; rm -rf "$out"; mkdir -p "$out"
-work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); cd "$work" || exit 2
-printf '#!/bin/bash\nPS1="$ " exec bash --norc --noprofile -i\n' > "$work/shell"; chmod +x "$work/shell"
-export XDG_CONFIG_HOME=$work/conf SHELL=$work/shell HOME=$work; conf=$XDG_CONFIG_HOME/vein/config.toml; mkdir -p "$(dirname "$conf")"
-source "$root/tools/ui-test/lib.sh"
+source "$(dirname "$0")/lib.sh"
+export XDG_CONFIG_HOME=$work/conf HOME=$work; conf=$XDG_CONFIG_HOME/vein/config.toml; mkdir -p "$(dirname "$conf")"
 save() { printf '%b' "$1" > "$conf"; sleep 1.6; }
 title() { sleep 0.2; swaymsg -t get_tree | jq -r '.. | objects | select(.pid? == '$app') | .name' | head -1; }
 # gets WHAT EXPECTED KEY   what a program gets from a key
@@ -26,6 +21,10 @@ gets "Alt with a digit goes to the program" 1b alt+1; run "true"; is "and to no 
 run "clear; echo word1"; d move 30 24; d down; d up; d down; d up; sleep 0.2; key alt+c
 rm -f pasted; d type "echo "; key shift+Insert; run " > pasted"; is "copying and pasting" "$(cat pasted)" word1
 d type "echo a"; key ctrl+shift+v; run " > pasted"; is "the usual keys paste nothing" "$(cat pasted)" a
+save '[keys]\ncopy = "ctrl+c"\npaste = "ctrl+v"\ngo_to_tab = "ctrl"\n'; press 600 300; run "sleep 100"; key ctrl+c; is "Ctrl+C for copying still stops a program" "$(ask 'echo ok')" ok
+run "clear; echo word2"; d move 30 24; d down; d up; d down; d up; key ctrl+c; d type "echo "; key ctrl+v; run " > pasted"; is "and copies a selection" "$(cat pasted)" word2
+run "clear; echo word3; sleep 100"; d move 30 24; d down; d up; d down; d up; key ctrl+c; key ctrl+c; is "once, and then it stops a program again" "$(ask 'echo ok')" ok
+save '[keys]\nsearch = "ctrl+/"\nsidebar = ""\nclose_window = "alt+f4"\n'
 run "clear; seq 60"; before=$(grim -g "0,60 900x500" -t ppm - | md5sum); key ctrl+slash; d type 12; sleep 0.3; shot search
 differs "searching" "$(grim -g "0,60 900x500" -t ppm - | md5sum)" "$before"; key Escape
 gets "a shortcut that is off goes to the program" 13 ctrl+shift+s

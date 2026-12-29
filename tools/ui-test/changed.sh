@@ -5,16 +5,12 @@
 # That is why a second Vein does the same steps in a display of its own and draws every frame whole,
 # with VEIN_DRAW_ALL=1. Its pictures must be the same as well.
 # Run it like tabs.sh, with a seed as an optional second argument. Needs Python.
-set -u
-root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}"); seed=${2:-1}
-out=$root/build/ui-test/changed-$seed${VEIN_DRAW_ALL:+-whole}; rm -rf "$out"; mkdir -p "$out"
+seed=${2:-1}; out=changed-$seed${VEIN_DRAW_ALL:+-whole}
+source "$(dirname "$0")/lib.sh"
 if [ -z "${VEIN_DRAW_ALL:-}" ]; then
-  VEIN_DRAW_ALL=1 "$root/tools/compositor.sh" "$0" "$vein" "$seed" > "$root/build/ui-test/changed-$seed.whole" 2>&1 & second=$!
+  VEIN_DRAW_ALL=1 "$root/tools/compositor.sh" "$root/tools/ui-test/changed.sh" "$vein" "$seed" > "$root/build/ui-test/changed-$seed.whole" 2>&1 & second=$!
 fi
-work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); cd "$work" || exit 2
-printf '#!/bin/bash\nPS1="$ " exec bash --norc --noprofile -i\n' > "$work/shell"; chmod +x "$work/shell"
 python3 "$root/tools/ui-test/images.py" "$work" || exit 2
-source "$root/tools/ui-test/lib.sh"
 export XDG_CONFIG_HOME=$work/conf; conf=$XDG_CONFIG_HOME/vein/config.toml; mkdir -p "$(dirname "$conf")"
 save() { printf '%b' "$1" > "$conf"; sleep 1.5; }
 redraw() { swaymsg -q "[title=.*] opacity 0.99"; swaymsg -q "[title=.*] opacity 1"; sleep 0.06; }
@@ -32,7 +28,7 @@ clean_moving() { is "no old pixels: $1" "$(for i in 1 2 3 4 5 6; do same && echo
 note() { echo "$(md5sum < "$work/full.ppm") $1" >> "$out/pictures"; [ -z "${VEIN_DRAW_ALL:-}" ] || cp "$work/full.ppm" "$out/last.ppm"; }
 # A cursor that blinks would make the pictures of the two differ. It blinks at the end.
 save 'cursor_blink = false\n'
-WAYLAND_DEBUG=1 HOME=$work SHELL=$work/shell "$vein" 2> "$out/calls" & app=$!; sleep 1.2
+WAYLAND_DEBUG=1 HOME=$work "$vein" 2> "$out/calls" & app=$!; sleep 1.2
 
 redraw; clean "at the start"
 key l; clean "typing"; key s; key Return; clean "a command"

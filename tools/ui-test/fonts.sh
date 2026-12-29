@@ -1,14 +1,9 @@
 #!/bin/bash
 # Bold and italic with several fonts, also for someone who chose no font. Run it like tabs.sh.
 # tools/bench/get-sway.sh gets the fonts.
-set -u
-root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}")
-out=$root/build/ui-test/fonts; rm -rf "$out"; mkdir -p "$out"
-work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); cd "$work" || exit 2
-printf '#!/bin/bash\nPS1="$ " exec bash --norc --noprofile -i\n' > "$work/shell"; chmod +x "$work/shell"
+source "$(dirname "$0")/lib.sh"
 all=${VEIN_TOOLS:-$HOME/.cache/vein-tools}/sway/usr/share/fonts/truetype
-export FONTCONFIG_FILE=$work/fonts.conf XDG_CONFIG_HOME=$work/conf SHELL=$work/shell; mkdir -p "$XDG_CONFIG_HOME/vein"
-source "$root/tools/ui-test/lib.sh"
+export FONTCONFIG_FILE=$work/fonts.conf XDG_CONFIG_HOME=$work/conf; mkdir -p "$XDG_CONFIG_HOME/vein"
 mkdir "$work/plain"; cp "$all/jetbrains-mono/JetBrainsMono-Regular.ttf" "$work/plain"
 
 # start NAME MONOSPACE CHOSEN FOLDER...   opens Vein with only the fonts in these folders. MONOSPACE is the
@@ -50,6 +45,4 @@ is "a font from the settings has four styles" "$(styles chosen) $(same chosen de
 start alone "DejaVu Sans Mono" "jetbrains mono" "$work/plain" "$all/dejavu"
 # Rows start at a part of a pixel, so the pictures differ although the letters don't.
 is "one without bold stays when it was chosen" "$(styles alone | cut -d' ' -f2-) $(same alone chosen 0)" "not bold same"
-is "nothing on standard error" "$(cat "$out/errors")" ""
-exec {DRIVE[1]}>&-
-exit $failed
+finish

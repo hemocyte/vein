@@ -51,12 +51,6 @@ fn full_path(path: str, home: str, folder: str) -> str {
     if folder.is_empty() { "" } else { "${folder}/${path}" }
 }
 
-priv fn parent_of(path: str) -> str {
-    let end = path.len()
-    while end > 1 && path.byte(end - 1) != '/' { end -= 1 }
-    if end > 1 { path[0..end - 1].clone() } else { "/" }
-}
-
 /// A Mac runs programs and scripts that are opened, so there a file only ever goes to the text
 /// editor or the Finder. On Linux the folder opens instead of a file that can run.
 priv fn open_file(path: str, shown: str, in_editor: bool, platform: ui.terminal.HostPlatform) -> Opening needs { std.sys.Fs } {
@@ -69,7 +63,7 @@ priv fn open_file(path: str, shown: str, in_editor: bool, platform: ui.terminal.
             return .Open { how: if in_editor && st.kind == .File { .Text } else { .Reveal }, what: real }
         }
         let runs = st.kind == .File && ((st.mode & 0o111) != 0 || std.text.ascii_lower_str(real).ends_with(".desktop"))
-        .Open { how: .Plain, what: if runs { parent_of(real) } else { real } }
+        .Open { how: .Plain, what: if runs { parent_folder(real) } else { real } }
     } catch {
         std.sys.IoError { .. } => .Refuse("cannot find ${shown}"),
     }

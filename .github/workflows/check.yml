@@ -1,4 +1,5 @@
-# Builds Vein and runs the unit tests. The window tests need a graphics card, so they only run by hand.
+# Builds Vein and runs the unit tests, and on Ubuntu some of the window tests. The processor draws for those,
+# because these computers have no graphics card.
 name: check
 on:
   push:
@@ -10,9 +11,9 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 env:
-  # The commit of Blood 0.0.25. package.blood pins the same version.
+  # package.blood pins the same version, and the installer is from the commit of it.
+  BLOOD: 0.0.25
   INSTALLER: https://raw.githubusercontent.com/anomalyco/blood/427981f4d5a53da52eaa1f70b75170bd23c2de46/tools/install/install.sh
-  GH_TOKEN: ${{ github.token }}
 defaults:
   run:
     shell: bash # stops at the first error in a pipe too
@@ -25,7 +26,9 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update -q && sudo tools/install-ubuntu.sh
-      - run: curl -fsSL "$INSTALLER" | sh -s -- --version 0.0.25 && echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - run: curl -fsSL "$INSTALLER" | sh -s -- --version "$BLOOD" && echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+        env:
+          GH_TOKEN: ${{ github.token }}
       # Vein's own wgpu-native takes two minutes and seldom changes. build.sh makes it again when it has to.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -36,6 +39,12 @@ jobs:
       - run: clang --version && tools/build.sh   # Vein needs Clang 19 or newer
       - run: blood check && blood lint
       - run: tools/test.sh
+      # compositor.sh uses the unpacked sway. Installing it as well brings the libraries it needs.
+      - run: |
+          sudo apt-get install -y -q --no-install-recommends sway grim jq fonts-liberation
+          sudo install -d -m 700 -o "$USER" "/run/user/$(id -u)"
+          tools/bench/get-sway.sh
+      - run: JOBS=2 tools/ui-test/all.sh tabs sidebar closing names dragging config
   # Minutes on a Mac count ten times, so this runs only for main and by hand.
   mac:
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
@@ -45,6 +54,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: curl -fsSL "$INSTALLER" | sh -s -- --version 0.0.25 && echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - run: curl -fsSL "$INSTALLER" | sh -s -- --version "$BLOOD" && echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: clang --version && tools/build.sh   # Vein needs Clang 19 or newer
       - run: tools/test.sh

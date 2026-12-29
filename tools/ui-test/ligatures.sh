@@ -1,15 +1,10 @@
 #!/bin/bash
 # Compares JetBrains Mono with its twin without ligatures, JetBrains Mono NL. Run it like tabs.sh.
 # tools/bench/get-sway.sh gets the font.
-set -u
-root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}")
-out=$root/build/ui-test/ligatures; rm -rf "$out"; mkdir -p "$out"
-work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); cd "$work" || exit 2
-printf '#!/bin/bash\nPS1="$ " exec bash --norc --noprofile -i\n' > "$work/shell"; chmod +x "$work/shell"
+source "$(dirname "$0")/lib.sh"
 printf '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><include>/etc/fonts/fonts.conf</include><dir>%s/sway/usr/share/fonts</dir><cachedir>%s/fonts</cachedir></fontconfig>' \
   "${VEIN_TOOLS:-$HOME/.cache/vein-tools}" "$work" > "$work/fonts.conf"
 export FONTCONFIG_FILE=$work/fonts.conf XDG_CONFIG_HOME=$work/conf; conf=$XDG_CONFIG_HOME/vein/config.toml; mkdir -p "$(dirname "$conf")"
-source "$root/tools/ui-test/lib.sh"
 cat > "$work/text" <<'END'
 -> => != === >= <=
 plain text 0123456789
@@ -37,7 +32,7 @@ line() {
 sum() { md5sum < "$out/$1.ppm"; }
 
 printf 'font = "JetBrains Mono"\nfont_size = 16\n' > "$conf"
-SHELL=$work/shell "$vein" 2>> "$out/errors" & app=$!; sleep 1.2
+"$vein" 2>> "$out/errors" & app=$!; sleep 1.2
 page "JetBrains Mono" with; page "JetBrains Mono NL" without
 differs "signs join" "$(sum with-0)" "$(sum without-0)"
 differs "in bold" "$(sum with-4)" "$(sum without-4)"

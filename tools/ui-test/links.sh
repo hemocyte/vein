@@ -1,11 +1,8 @@
 #!/bin/bash
 # Clicks on links and checks what the system's opener got. A fake xdg-open writes that down.
 # Run it like tabs.sh.
-set -u
-root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}")
-out=$root/build/ui-test/links; rm -rf "$out"; mkdir -p "$out"
-work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); mkdir -p "$work/bin" "$work/sub" "$work/nothing"; cd "$work" || exit 2
-printf '#!/bin/bash\nPS1="$ " exec /bin/bash --norc --noprofile -i\n' > "$work/shell"; chmod +x "$work/shell"
+source "$(dirname "$0")/lib.sh"
+mkdir -p "$work/bin" "$work/sub" "$work/nothing"
 cat > "$work/bin/xdg-open" <<END
 #!/bin/bash
 sed -n 's/^SigIgn:\t//p' /proc/\$\$/status > $work/signals
@@ -15,7 +12,6 @@ echo "\$#:\$1" >> $work/opened
 [ ! -e $work/fail ]
 END
 chmod +x "$work/bin/xdg-open"
-source "$root/tools/ui-test/lib.sh"
 start() { env PATH="$1" SHELL="$work/shell" "$vein" 2>> "$out/errors" & app=$!; sleep 1.2; }
 quit() { kill $app 2>/dev/null; wait $app 2>/dev/null; }
 
@@ -63,8 +59,8 @@ is "a file address of this computer opens" "$(click ctrl 1)" "1:$work/sub/a.txt|
 show "\\e]8;;file://elsewhere$work/sub/a.txt\\e\\\\name\\e]8;;\\e\\\\"
 is "and of another computer does not" "$(click ctrl 1)" ""
 shot refused
-sleep 5; shot message-gone
-differs "the message goes away" "$(md5sum < "$out/message-gone.png")" "$(md5sum < "$out/refused.png")"
+message=$(part "0,574 900x26"); sleep 5; shot message-gone
+differs "the message goes away" "$(part "0,574 900x26")" "$message"
 
 show 'https://example.com/mouse'
 run "printf '\\e[?1000h\\e[?1006h'; cat > $work/mouse; printf '\\e[?1000l\\e[?1006l'"
@@ -91,11 +87,9 @@ quit
 
 start "$work/nothing"
 
-run "echo; echo https://example.com"; click ctrl 8 2; shot no-opener
+run "echo; echo https://example.com"; click ctrl 8 2; shot no-opener; message=$(part "0,574 900x26")
 d move 300 300; sleep 0.3; shot no-opener-away
-is "the address does not cover the message" "$(md5sum < "$out/no-opener.png")" "$(md5sum < "$out/no-opener-away.png")"
+is "the address does not cover the message" "$message" "$(part "0,574 900x26")"
 is "without an opener Vein goes on" "$(shells)" 1
 quit
-is "nothing on standard error" "$(cat "$out/errors")" ""
-exec {DRIVE[1]}>&-
-exit $failed
+finish

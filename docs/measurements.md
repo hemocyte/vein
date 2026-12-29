@@ -1,0 +1,229 @@
+# Measurements
+
+Old and new numbers, in the order they were taken. [plan.md](plan.md) has the current ones and the decisions that came from them.
+
+Only the numbers in one table can be compared, because the same program varies between runs. Everything here was measured on an Intel i5-9500T with UHD 630 graphics, Ubuntu 26.04, in a 1920x1080 display without a screen at 60 Hz, with Alacritty and foot from Ubuntu's packages. Names of sections in quotes are in this file or in the plan.
+
+## The prototype
+
+Medians on an Intel i5-9500T with UHD 630 graphics, Ubuntu 26.04, a 1920x1080 display without a screen at 60 Hz. Vein 0.1.0 with Blood 0.0.25, Alacritty and foot from Ubuntu's packages. Keys were simulated, so keyboard and monitor delay are not in these numbers.
+
+| | Vein | Alacritty | foot |
+|---|---|---|---|
+| Typing delay, full screen, ms | 5.8, now 4.5 | 4.7 | 3.3 |
+| Typing delay, 800x600, ms | 4.2 | 3.4 | 3.3 |
+| Start, ms, before "Start time" below | 147 | 84 | 20 |
+| Memory, MB, before "Start time" below | 80 | 68 | 10 |
+| Memory after 60 MB of text, MB | 94 | 127 | 20 |
+| Graphics memory, MB | 253 | 28 | 0 |
+| Plain text, MB/s | 162 | 58 | 88 |
+| Coloured text, MB/s | 69 | 65 | 98 |
+| Unicode text, MB/s | 65 | 79 | 51 |
+
+The typing delays were measured again after the background fix below, 100 key presses each. Before it, Vein took 8.9 and 4.8 ms.
+
+Start times vary: Vein's median was between 119 and 147 ms over three runs, and Alacritty's 70 and 84 ms over two. All of them are warm starts. The very first launch took 557 ms to open the window. Text speed is the median of three rounds, and Vein's plain text ran between 130 and 179 MB/s.
+
+What takes the time:
+
+- Vein hands over a finished frame about 1.7 ms after a key arrives. The rest of the typing delay comes after that and grows with the window. See "Cause of the typing delay".
+- About 80 of the first 110 ms go to `ui` opening the window. Fixed in part, see "Start time".
+- wgpu-native reserves graphics memory in large blocks. Only a changed build avoids it. Fixed, see "Start time".
+
+## Cause of the typing delay
+
+Full screen, medians, all variants in rotating order over four rounds:
+
+| | Typing delay, ms |
+|---|---|
+| Vein before the fix | 8.9 |
+| Without the rectangle (`pane.bg_alpha = 0`, `ui` unchanged) | 5.7 |
+| Without the rectangle, and only the top 40 pixels reported as changed | 4.6 |
+| Alacritty | 4.7 |
+
+At 800x600, both changes took Vein from 4.8 to 3.5 ms, against 3.2 ms for Alacritty. Only the order within one table can be compared: runs at other times differed by up to 1.7 ms for the same program.
+
+The test forced the smaller area from outside with a shim, because wgpu-native had no call for it. The clock of the graphics card wasn't fixed, because that needs root.
+
+## Tabs and splits
+
+Typing delay while the other pane prints without end, full screen at 60 Hz, medians of 60 key presses, all in rotating order:
+
+| | Typing delay, ms |
+|---|---|
+| First version | 37.6 |
+| Panes without the focus redrawn at most every 33 ms | 20.0 |
+| And their output waits up to 3 ms while a key is being answered | 15.7 |
+| Two separate foot windows, one printing | 12.0 |
+
+The first row comes from an earlier run than the others. `ui` builds a frame and then waits until the screen can take it, so a letter typed during that wait goes out one frame later. With an idle split, or with one pane, typing is as fast as before. Start time, memory and text speed did not change beyond the noise of the measurement.
+
+## Settings file
+
+With a settings file, start time and typing delay are the same as before: 141 against 144 ms, and 5.7 ms for both.
+
+## Themes
+
+Full screen, medians of 100 key presses in rotating order:
+
+| | Typing delay, ms |
+|---|---|
+| Before themes | 5.68 |
+| Theme `dark`, nothing to fill | 5.75 |
+| Theme `nord`, two triangles | 5.76 |
+| Alacritty | 4.62 |
+
+## Links
+
+Typing delay full screen, medians of 100 key presses: 5.72 ms before, 5.71 ms after.
+
+## Pictures
+
+Typing delay full screen, medians of 100 key presses: 5.73 ms before, 5.72 ms after, 6.54 ms next to a full HD picture. Start time and memory without pictures did not change.
+
+## Changed rows
+
+| Medians | Before | After | Alacritty |
+|---|---|---|---|
+| Full screen, 400 key presses, ms | 5.64 | 4.52 | 4.64 |
+| 800x600, 100 key presses, ms | 3.75 | 2.35 | 2.11 |
+
+## Changed rows, later runs
+
+The difference to Alacritty is smaller than the noise. In a later run of 100 key presses Vein took 4.08 ms and Alacritty 3.41 ms.
+
+## Start time
+
+This is from before "Fine-tuning", which took the start from 55 to 24 ms and changed wgpu-native further.
+
+| Medians of 40 starts | Before | After | Alacritty |
+|---|---|---|---|
+| Start, ms | 149 | 87 | 86 |
+| Memory, MB | 73 | 29 | 61 |
+| Graphics memory, MB | 253 | 67 | 28 |
+| Memory after 60 MB of text, MB | 94 | 43 | 121 |
+
+What was left of the start: about 12 ms for the shaders and pipelines of `ui`, and 10 ms for opening the graphics card.
+
+The same program varies by 20 ms between runs, so only the order within one run can be compared. The first column of the last row is from the prototype.
+
+## Fine-tuning
+
+Four rounds, one each for start, memory, typing and text, 28 December 2026. Medians, and the programs in one row always took turns in the same runs:
+
+| | Before | After | Alacritty |
+|---|---|---|---|
+| Start, ms | 56 | 24 | 66 |
+| Start after a pause, ms | 66 | 33 | 100 |
+| Typing delay, full screen, ms | 2.79 | 2.06 | 2.64 |
+| Typing delay, 800x600, ms | 2.14 | 1.99 | 2.01 |
+| Memory, MB | 29 | 21 | 59 |
+| Memory after 60 MB of text, MB | 43 | 35 | 119 |
+| Graphics memory, MB | 67 | 32 | 28 |
+| Plain text, MB/s | 185 | 317 | 58 |
+| Coloured text, MB/s | 71 | 200 | 65 |
+| Unicode text, MB/s | 64 | 173 | 79 |
+
+One core was kept busy during these runs. Otherwise the processor falls asleep between two starts or key presses, and the same program varies by 16 ms in start time and 1 ms in typing. With it, two copies of one program differ by about 1 ms and 0.05 ms. "Start after a pause" is without it. The typing delays in the sections above were measured the old way, so don't compare them with these.
+
+## Sidebar and pinned tabs
+
+The numbers are from before the panels. Medians against the version without a sidebar, measured as under "Fine-tuning":
+
+| | Before | Hidden, no pins | Open, ten pinned tabs |
+|---|---|---|---|
+| Start, ms | 23.9 | 23.8 | about 4 more |
+| Typing delay, full screen, ms | 2.09 | 2.09 | 2.17 |
+| Memory, MB | 21 | 22 | 23 |
+| Plain text, MB/s | 324 | 322 | 325 |
+
+An idle window uses no measurable processor time in any of the three.
+
+## Panels
+
+Medians in ms unless noted, 1920x1080, measured as under "Fine-tuning". Two copies of one program differ by about 0.1 ms in typing:
+
+| | Before | Panels |
+|---|---|---|
+| Typing, sidebar hidden | 2.02 | 2.10 |
+| Typing, sidebar open, ten pinned tabs | 2.10 | 2.12 |
+| Typing, two panes | 2.08 | 2.14 |
+| Whole window redrawn, sidebar hidden | 2.81 | 2.88 |
+| Whole window redrawn, sidebar open | 3.02 | 3.05 |
+| Start, sidebar hidden | 23.8 | 24.0 |
+| Start, sidebar open, ten pinned tabs | 31.4 | 30.7 |
+| Plain, coloured and Unicode text, MB/s | 314, 192, 170 | 311, 189, 168 |
+| Memory, hidden and open, MB | 21.8, 23.1 | 22.3, 23.0 |
+| Graphics memory, MB | 31.9 | 31.9 |
+
+No single difference in typing is larger than the noise, but all of them were slower in that run, so a key press may take about 0.05 ms longer. In two later runs of the finished version, with the sidebar open, it was 0.02 ms faster and 0.03 ms slower. The window buttons made no difference.
+
+The first version cleared the window to `ui`'s grey and filled the ground and the panels. A frame that redraws the whole window took 1 ms longer then.
+
+Resizing changed neither the start nor the typing delay.
+
+## Daily use
+
+Before and after, medians, the same font in both, two copies of each in alternating order:
+
+| | Before | After |
+|---|---|---|
+| Start, ms | 25.4, 25.3 | 23.2, 23.4 |
+| Typing delay, full screen, ms | 2.24, 2.16 | 2.12, 2.13 |
+| Plain text, MB/s | 305, 309 | 308, 315 |
+| Coloured text, MB/s | 188, 182 | 183, 184 |
+| Unicode text, MB/s | 189, 187 | 189, 194 |
+| Memory, MB | 22.2 | 22.3 |
+| Graphics memory, MB | 31.9 | 31.9 |
+
+Only the start differs by more than two copies of one program do. In an earlier run, typing took 2.31 ms with ten emoji in the sidebar and 2.39 ms without them.
+
+## Missing signs and own shortcuts
+
+Medians, the same font in both, two copies of each in alternating order:
+
+| | Before | After |
+|---|---|---|
+| Start, ms | 23.5, 23.3 | 23.3, 23.4 |
+| Typing delay, full screen, ms | 2.14, 2.11 | 2.08, 2.13 |
+| Plain text, MB/s | 313, 309 | 321, 312 |
+| Coloured text, MB/s | 181, 190 | 195, 186 |
+| Unicode text, MB/s | 193, 195 | 192, 193 |
+| Memory, MB | 22.6, 22.3 | 22.5, 22.5 |
+| Memory after 60 MB of text, MB | 36.9, 36.6 | 39.0, 39.0 |
+
+The last row grows because that text has signs the font lacks, and Vein now opens the fonts that have them. With plain and coloured text only, the difference is 0.5 MB. Typing on a full screen, 100 key presses each:
+
+| | Before, ms | After, ms |
+|---|---|---|
+| Hindi, Thai, Chinese, runes and symbols, boxes before | 2.80 | 2.84 |
+| Single emoji | 2.50 | 2.56 |
+| Letters such as æ and é | 2.90 | 2.91 |
+
+## Line with the engine and moving sidebar
+
+Medians before and after both, two copies of each in alternating order:
+
+| | Before | After |
+|---|---|---|
+| Start, ms | 23.5, 23.3 | 23.5, 23.5 |
+| Typing delay, full screen, ms | 2.09, 2.11 | 2.09, 2.15 |
+| Plain text, MB/s | 313, 305 | 321, 312 |
+| Coloured text alone, ten rounds, MB/s | 168, 171 | 168, 171 |
+| Unicode text, MB/s | 187, 193 | 194, 189 |
+| Memory, MB | 22.2, 22.3 | 22.7, 22.6 |
+
+## After the review, 29 December 2026
+
+Medians, before and after the changes that came from a review of the whole code. The copies took turns:
+
+| | Before | After |
+|---|---|---|
+| Start, ms | 23.1 | 23.2 |
+| Typing delay, full screen, ms | 2.14 | 2.13 |
+| Plain text, MB/s | 321 | 312 |
+| Coloured text, MB/s | 185 | 181 |
+| Unicode text, MB/s | 190 | 190 |
+| Memory, MB | 22.7 | 22.7 |
+
+An idle window uses no measurable processor time, before and after.

@@ -35,7 +35,8 @@ fn question(names: Vec<str>) -> str {
     }
 }
 
-/// Whether `what` may close now. When not, the line at the bottom says why.
+/// Whether `what` may close now. When not, the line at the bottom says why. Only a question that is still
+/// there, about the same programs, can be answered.
 fn may_close(mut app: App, shells: Vec<Shell>, what: Closing, now_ns: u64) -> bool needs { FolderSys } {
     let names: Vec<str> = []
     for i in 0..shells.len() {
@@ -49,11 +50,17 @@ fn may_close(mut app: App, shells: Vec<Shell>, what: Closing, now_ns: u64) -> bo
         if shells[i].running() is .Some(name) { names.push(name) }
     }
     if names.is_empty() { return true }
-    if app.asked is .Some(asked) {
-        if asked.is_answer(what, now_ns) { return true }
+    let text = question(names)
+    if app.asked is .Some(asked) && app.message == text {
+        if asked.is_answer(what, now_ns) {
+            app.asked = .None
+            app.message = ""
+            app.redraw = true
+            return true
+        }
         if asked.what == what && elapsed(asked.at_ns, now_ns) < THINK_NS { return false }
     }
     app.asked = .Some(Asked { what, at_ns: now_ns })
-    show_message(mut app, question(names), now_ns)
+    show_message(mut app, move text, now_ns)
     false
 }

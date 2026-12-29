@@ -1,16 +1,10 @@
 #!/bin/bash
 # Types on a Danish keyboard: the letters æ ø å, the signs behind AltGr, dead keys, and the shortcuts.
 # Run it like tabs.sh. Needs jq.
-set -u
-root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}")
-out=$root/build/ui-test/keyboard; rm -rf "$out"; mkdir -p "$out"
-work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); cd "$work" || exit 2
-printf '#!/bin/bash\nPS1="$ " exec bash --norc --noprofile -i\n' > "$work/shell"; chmod +x "$work/shell"
 export VEIN_LAYOUT=dk
-source "$root/tools/ui-test/lib.sh"
-export HOME=$work XDG_STATE_HOME=$work/state SHELL=$work/shell LANG=C.UTF-8
+source "$(dirname "$0")/lib.sh"
+export HOME=$work XDG_STATE_HOME=$work/state LANG=C.UTF-8
 "$vein" 2>> "$out/errors" & app=$!; sleep 1
-window() { sleep 0.1; swaymsg -t get_tree | jq -r '.. | objects | select(.pid? == '$app') | .name' | head -1; }
 # types WHAT EXPECTED COMMAND...   what a program without line editing gets from the keys of COMMAND.
 types() {
   local what=$1 want=$2; shift 2; rm -f got
@@ -47,6 +41,4 @@ key ctrl+0; is "Ctrl and 0" "$(grid)" "$usual"
 d hold ctrl+minus; key ctrl+minus; small=$(grid); key ctrl+minus; is "there is a smallest size" "$(grid)" "$small"; shot smallest
 key ctrl+0; is "and back" "$(grid)" "$usual"
 key ctrl+shift+q; wait $app 2>/dev/null
-is "nothing on standard error" "$(cat "$out/errors")" ""
-exec {DRIVE[1]}>&-
-exit $failed
+finish

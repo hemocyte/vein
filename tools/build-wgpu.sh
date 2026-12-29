@@ -33,7 +33,7 @@ git -C "$src" checkout -q -f "$COMMIT"
 git -C "$src" clean -qfd src
 git -C "$src" submodule -q update --init --depth 1 ffi/webgpu-headers
 while read -r name version sum; do
-  curl -sfL -m 60 -o "$out/$name.crate" "https://static.crates.io/crates/$name/$name-$version.crate"
+  curl -sSfL -m 60 -o "$out/$name.crate" "https://static.crates.io/crates/$name/$name-$version.crate"
   echo "$sum  $out/$name.crate" | sha256sum -c --quiet -
   rm -rf "${src:?}/$name" "$src/$name-$version"
   tar -xzf "$out/$name.crate" -C "$src"

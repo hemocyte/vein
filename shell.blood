@@ -15,6 +15,7 @@ extern service FolderSys {
     priv fn folder(fd: i32, mut out: [u8]) -> i32 = "vein_folder"
     priv fn program(fd: i32, mut out: [u8]) -> i32 = "vein_program"
     priv fn program_file(fd: i32, mut out: [u8]) -> i32 = "vein_program_file"
+    priv fn hang_up(fd: i32) = "vein_hang_up"
 }
 
 /// See `read_ahead.c`.
@@ -31,7 +32,20 @@ struct Shell {
     watch: ui.FdWake
     /// False once the program has ended. Its pane closes at the end of the loop pass.
     alive: bool = true
+    /// The program itself has ended, but a job that it left behind still has the terminal open.
+    priv ended: bool = false
 }
+
+/// A shell whose terminal is closed already. It gets some time to save its history.
+struct Leaving {
+    priv session: ui.terminal.LocalSession
+    priv until_ns: u64
+}
+
+/// How long a shell may take to end after its terminal closed.
+priv const LEAVE_NS: u64 = 2_000_000_000
+/// How often Vein looks whether it has.
+const LEAVE_LOOK_NS: u64 = 5_000_000
 
 /// Starts `program` in `folder`, or in Vein's own folder when that is empty.
 fn Shell.start(win: ui.Window, program: str, args: [str], folder: str, size: vt.GridSize) -> Option<Shell>
@@ -54,18 +68,31 @@ fn Shell.start(win: ui.Window, program: str, args: [str], folder: str, size: vt.
 /// Reads what the program printed into `into`. None when there is nothing now, or when it has ended.
 fn Shell.read(mut s: Shell, mut into: [u8]) -> Option<u64> needs { ReadSys } {
     let n = ReadSys.read(s.fd, mut into)
-    if n == 0 { s.alive = false }
+    if n == 0 || (n < 0 && s.ended) { s.alive = false }
     if n > 0 { .Some(n.to_u64()) } else { .None }
 }
 
 /// Whether output was read ahead, so that nothing will wake the loop for it.
 fn Shell.has_read_ahead(s: Shell) -> bool needs { ReadSys } { ReadSys.waits(s.fd) != 0 }
 
-fn Shell.send(mut s: Shell, bytes: [u8]) needs { pty.PtySys, std.os.Libc } {
+/// Notices a program that has ended while a job of it keeps the terminal open. What it printed last is read
+/// first, but such a job can print forever, so the second look ends it.
+fn Shell.look(mut s: Shell) needs { pty.PtySys } {
+    if s.ended { s.alive = false }
+    s.ended = s.session.try_wait() is .Some(_)
+}
+
+/// Returns false when the program reads so little that there is no room for more.
+fn Shell.send(mut s: Shell, bytes: [u8]) -> bool needs { pty.PtySys, std.os.Libc } {
     try {
         let _ = s.session.send(bytes)?
+        true
     } catch {
-        std.sys.IoError { .. } => { s.alive = false }
+        std.sys.IoError { kind, .. } => {
+            if kind == .WouldBlock { return false }
+            s.alive = false
+            true
+        }
     }
 }
 
@@ -133,13 +160,38 @@ priv fn path_in(path: buf<u8>, n: i32) -> str {
     name ?? ""
 }
 
-fn Shell.stop(move s: Shell) needs { ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc } {
+fn Shell.stop(move s: Shell, now_ns: u64) -> Leaving needs { ui.WindowHost, ReadSys, FolderSys } {
     let Shell { session, fd, watch, .. } = move s
     ReadSys.end(fd)
     watch.close()
+    FolderSys.hang_up(fd)
+    Leaving { session: move session, until_ns: now_ns.saturating_add(LEAVE_NS) }
+}
+
+/// Lets go of the shells that have ended, and ends those that take too long.
+fn see_off(mut leaving: Vec<Leaving>, now_ns: u64) needs { pty.PtySys, std.os.Libc } {
+    let i = leaving.len()
+    while i > 0 {
+        i -= 1
+        // One that has ended gets no signal any more, so jobs that it left behind go on.
+        if leaving[i].session.try_wait() is .None && now_ns < leaving[i].until_ns { continue }
+        if take_at(mut leaving, i) is .Some(gone) { gone.finish() }
+    }
+}
+
+priv fn Leaving.finish(move l: Leaving) needs { pty.PtySys, std.os.Libc } {
+    let Leaving { session, .. } = move l
     let _ = ui.terminal.LocalSession.kill_and_close(move session)
 }
 
-fn stop_all(move shells: Vec<Shell>) needs { ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc } {
-    for s in move shells { s.stop() }
+/// Ends all shells, and waits for them. The window is closed by then.
+fn stop_all(move shells: Vec<Shell>, move leaving: Vec<Leaving>) needs { ui.WindowHost, pty.PtySys, ReadSys, FolderSys, std.os.Libc, std.sys.Clock } {
+    let now = std.sys.Clock.now()
+    for s in move shells { leaving.push(s.stop(now)) }
+    see_off(mut leaving, std.sys.Clock.now())
+    while !leaving.is_empty() {
+        std.sys.Clock.sleep(std.time.nanos(LEAVE_LOOK_NS))
+        see_off(mut leaving, std.sys.Clock.now())
+    }
+    for l in move leaving { l.finish() }
 }

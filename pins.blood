@@ -198,25 +198,40 @@ priv fn read_saved(path: str) -> Found needs { std.sys.Fs } {
     }
 }
 
-/// Moves a damaged file out of the way, so that it can still be repaired by hand.
-priv fn set_aside(path: str) -> bool needs { std.sys.Fs } {
-    try {
-        std.sys.Fs.rename(path, "${path}.damaged")?
-        true
-    } catch {
-        std.sys.IoError { .. } => false,
+/// Moves a damaged file out of the way, so that it can still be repaired by hand. Returns its new name, and
+/// never takes the name of an earlier one.
+priv fn set_aside(path: str) -> Option<str> needs { std.sys.Fs } {
+    for n in 1..100 {
+        let to = if n == 1 { "${path}.damaged" } else { "${path}.damaged-${n}" }
+        if kind_at(to) is .Some(_) { continue }
+        return try {
+            std.sys.Fs.rename(path, to)?
+            .Some(to)
+        } catch {
+            std.sys.IoError { .. } => .None,
+        }
     }
+    .None
 }
 
 /// The second value is what was saved, and the third what is wrong with it, or "".
 fn PinFile.open(path: str) -> (PinFile, Saved, str) needs { std.sys.Fs } {
     if path.is_empty() { return (PinFile { path: "" }, Saved {}, "") }
     match move read_saved(path) {
-        .Tabs(saved) => (PinFile { path: path.clone(), known: saved.clone() }, move saved, ""),
+        .Tabs(saved) => {
+            // A tab that this Vein doesn't understand isn't known here, so saving leaves it in the file.
+            let all = saved.tabs.len()
+            let id: u64 = 1
+            let good: Vec<SavedTab> = []
+            for t in saved.tabs { if unpack(t, mut id) is .Some(_) { good.push(t.clone()) } }
+            let wrong = if good.len() == all { "" } else { "Vein can't read ${all - good.len()} of the pinned tabs in ${path}" }
+            saved.tabs = move good
+            (PinFile { path: path.clone(), known: saved.clone() }, move saved, wrong)
+        }
         .Nothing => (PinFile { path: path.clone() }, Saved {}, ""),
         .Damaged => {
-            let _ = set_aside(path)
-            (PinFile { path: path.clone() }, Saved {}, "the pinned tabs could not be read, and are now in ${path}.damaged")
+            let wrong = if set_aside(path) is .Some(to) { "the pinned tabs could not be read, and are now in ${to}" } else { "Vein can't read the pinned tabs in ${path}" }
+            (PinFile { path: path.clone() }, Saved {}, wrong)
         }
         .Unreadable => (PinFile { path: path.clone() }, Saved {}, "Vein can't read the pinned tabs in ${path}"),
     }
@@ -227,13 +242,15 @@ priv fn PinFile.save_locked(f: PinFile, now: Saved) -> SaveResult needs { std.sy
         .Tabs(file) => merge(file, f.known, now),
         .Nothing => now.clone(),
         .Damaged => {
-            if !set_aside(f.path) { return .Failed }
+            if set_aside(f.path) is .None { return .Failed }
             now.clone()
         }
         .Unreadable => return .Failed,
     }
     try {
-        std.sys.Fs.write_atomic(f.path, std.bytes.of_str(std.json.encode<Saved>(next)).view_of())?
+        // The file can be a link into a folder that another program keeps in step.
+        let to: str = try { std.sys.Fs.resolve(f.path)? } catch { std.sys.IoError { .. } => f.path.clone() }
+        std.sys.Fs.write_atomic(to, std.bytes.of_str(std.json.encode<Saved>(next)).view_of())?
         .Done
     } catch {
         std.sys.IoError { .. } => .Failed,
@@ -244,9 +261,20 @@ priv fn PinFile.save_locked(f: PinFile, now: Saved) -> SaveResult needs { std.sy
 fn PinFile.save(mut f: PinFile, move now: Saved) -> SaveResult needs { std.sys.Fs } {
     if now == f.known { return .Done }
     if f.path.is_empty() { return .Failed }
-    let folder = f.path[0..f.path.len() - "/tabs.json".len()].clone()
+    let folder = parent_folder(f.path)
     let opened: Option<std.os.Fd> = try {
-        std.sys.Fs.make_dir_all(folder)?
+        if kind_at(folder) is .None {
+            std.sys.Fs.make_dir_all(parent_folder(folder))?
+            // Folder names and titles are nobody else's business.
+            let made = try {
+                std.sys.Fs.create_dir_mode_os(std.path.OsPath.from_str(folder), 0o700)?
+                true
+            } catch {
+                // Another window may have been faster.
+                std.sys.IoError { .. } => kind_at(folder) is .Some(_),
+            }
+            if !made { return .Failed }
+        }
         .Some(std.sys.Fs.open("${f.path}.lock", .ReadWriteCreate)?)
     } catch {
         std.sys.IoError { .. } => .None,

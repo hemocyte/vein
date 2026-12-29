@@ -81,21 +81,14 @@ priv fn set(mut c: Config, key: str, value: toml.Value) -> str {
             let .Some(n) = whole(value, 0, 1_000_000) else { return "scrollback must be a whole number from 0 to 1000000" }
             c.scrollback = n
         }
-        "info_bar" => {
-            let .Bool { v } = value else { return "info_bar must be true or false" }
-            c.info_bar = v
-        }
-        "cursor_blink" => {
-            let .Bool { v } = value else { return "cursor_blink must be true or false" }
-            c.cursor_blink = v
-        }
-        "copy_on_select" => {
-            let .Bool { v } = value else { return "copy_on_select must be true or false" }
-            c.copy_on_select = v
-        }
-        "option_as_alt" => {
-            let .Bool { v } = value else { return "option_as_alt must be true or false" }
-            c.option_as_alt = v
+        "info_bar" | "cursor_blink" | "copy_on_select" | "option_as_alt" => {
+            let .Bool { v } = value else { return "${key} must be true or false" }
+            match key {
+                "info_bar" => { c.info_bar = v }
+                "cursor_blink" => { c.cursor_blink = v }
+                "copy_on_select" => { c.copy_on_select = v }
+                _ => { c.option_as_alt = v }
+            }
         }
         other => return "there is no setting called ${other}",
     }

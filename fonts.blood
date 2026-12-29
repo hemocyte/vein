@@ -7,6 +7,8 @@ priv const NAME_BYTES: u64 = 128
 extern service FaceSys {
     /// `style` is 1 for bold, 2 for italic and 3 for both.
     priv fn font_face(family: [u8], style: i32, mut out: [u8]) -> i32 = "vein_font_face"
+    /// Looks for the fonts of the system again.
+    fn again() = "vein_fonts_again"
 }
 
 /// The name of one face of `family`, or of the system's font for "". `.None` when it has none like

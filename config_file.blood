@@ -34,7 +34,9 @@ fn config_path(xdg: str, home: str) -> str {
 priv fn stamp_of(path: str) -> Stamp needs { std.sys.Fs } {
     if path.is_empty() { return Stamp {} }
     try {
-        let st = std.sys.Fs.stat(path)?
+        // Of the file that a link leads to, because editing that one leaves the link as it was.
+        let target: str = try { std.sys.Fs.resolve(path)? } catch { std.sys.IoError { .. } => path.clone() }
+        let st = std.sys.Fs.stat(target)?
         Stamp { modified_ns: st.modified.ns, len: st.len, inode: st.inode }
     } catch {
         std.sys.IoError { .. } => Stamp {},
@@ -44,7 +46,8 @@ priv fn stamp_of(path: str) -> Stamp needs { std.sys.Fs } {
 /// Whether `path` is a file that can be started.
 priv fn is_program(path: str) -> bool needs { std.sys.Fs } {
     try {
-        let st = std.sys.Fs.stat(path)?
+        // Often a link, such as /bin/sh.
+        let st = std.sys.Fs.stat(std.sys.Fs.resolve(path)?)?
         st.kind == .File && (st.mode & 0o111) != 0
     } catch {
         std.sys.IoError { .. } => false,

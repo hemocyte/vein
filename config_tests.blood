@@ -87,3 +87,19 @@ test "a missing shell is reported and not used" {
         }
     }
 }
+
+test "a settings file behind a link is noticed when the file itself changes" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/conf/vein")?
+        std.sys.write_text("/real.toml", "rows = 30")?
+        std.sys.Fs.symlink("/real.toml", "/conf/vein/config.toml")?
+        let (file, first) = ConfigFile.open("/conf/vein/config.toml", 0)
+        assert first.config.rows == 30
+        std.sys.write_text("/real.toml", "rows = 130")?
+        let found: Vec<u64> = []
+        for second in 1u64..6 {
+            if file.check(second * 2_000_000_000) is .Some(parsed) { found.push(parsed.config.rows) }
+        }
+        assert found == [130]
+    }
+}

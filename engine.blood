@@ -14,12 +14,13 @@ fn Engine.name(e: Engine) -> str {
     }
 }
 
-/// An engine, and where it was found: a project's folder, or the file of the program with `running`.
+/// An engine, and the folder to ask for its version in.
 @derive(Eq, Show)
 struct EngineAt {
     engine: Engine
     at: str
-    running: bool = false
+    /// The file of the program, while it runs.
+    file: str = ""
 }
 
 /// The colour that each one uses for itself. Bun's own cream looks like plain text, so it gets the pink of

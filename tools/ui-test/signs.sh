@@ -1,17 +1,12 @@
 #!/bin/bash
 # Signs that the chosen font lacks: from another font, joined letters, and emoji that count as text. Run it
 # like tabs.sh. tools/bench/get-sway.sh gets the fonts.
-set -u
-root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}")
-out=$root/build/ui-test/signs; rm -rf "$out"; mkdir -p "$out"
-work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); cd "$work" || exit 2
-printf '#!/bin/bash\nPS1="$ " exec bash --norc --noprofile -i\n' > "$work/shell"; chmod +x "$work/shell"
+source "$(dirname "$0")/lib.sh"
 all=${VEIN_TOOLS:-$HOME/.cache/vein-tools}/sway/usr/share/fonts/truetype
 mkdir jetbrains dejavu emoji
 cp "$all/jetbrains-mono/JetBrainsMono-Regular.ttf" jetbrains; cp "$all/dejavu/DejaVuSansMono.ttf" dejavu; cp /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf emoji
-export FONTCONFIG_FILE=$work/fonts.conf XDG_CONFIG_HOME=$work/conf SHELL=$work/shell HOME=$work; mkdir -p "$XDG_CONFIG_HOME/vein"
+export FONTCONFIG_FILE=$work/fonts.conf XDG_CONFIG_HOME=$work/conf HOME=$work; mkdir -p "$XDG_CONFIG_HOME/vein"
 printf 'font = "JetBrains Mono"\nfont_size = 20\ncursor_blink = false\n' > "$XDG_CONFIG_HOME/vein/config.toml"
-source "$root/tools/ui-test/lib.sh"
 # start FOLDER...   opens Vein with only the fonts in these folders
 start() {
   # `ui` itself looks in the sans-serif font too, so that is one without these signs.
@@ -57,6 +52,4 @@ begin=$(date +%s%N); run "clear; cat many; echo done > end"; for _ in $(seq 100)
 is "thousands of signs take less than two seconds" "$([ $((($(date +%s%N) - begin) / 1000000)) -lt 2000 ] && echo yes)" yes; shot many
 is "and Vein goes on" "$(ask 'echo ok')" ok
 stop
-is "nothing on standard error" "$(cat "$out/errors")" ""
-exec {DRIVE[1]}>&-
-exit $failed
+finish

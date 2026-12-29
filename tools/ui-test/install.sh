@@ -1,11 +1,7 @@
 #!/bin/bash
 # Installs Vein in an empty home folder, starts it as the desktop does, and removes it again. Run it like
 # tabs.sh. Needs jq.
-set -u
-root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}")
-out=$root/build/ui-test/install; rm -rf "$out"; mkdir -p "$out"
-work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); cd "$work" || exit 2
-source "$root/tools/ui-test/lib.sh"
+source "$(dirname "$0")/lib.sh"
 export HOME="$work/my home"; mkdir "$HOME"; unset XDG_DATA_HOME XDG_CONFIG_HOME XDG_STATE_HOME
 entry=$HOME/.local/share/applications/vein.desktop
 # What the desktop gives a program: no terminal variables, and a short PATH.

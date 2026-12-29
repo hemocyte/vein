@@ -43,3 +43,8 @@ test "Ctrl+Q becomes a key, and other ways to quit do not" {
     assert closing(0, linux)
     assert closing(1, .MacOs)
 }
+
+test "panes without the focus are shown less often while someone types" {
+    assert other_gap(100_000_000) == 100_000_000
+    assert other_gap(5_000_000_000) == OTHER_FRAME_NS
+}

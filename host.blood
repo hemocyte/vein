@@ -8,6 +8,7 @@ priv const READ_BUDGET_NS: u64 = 4_000_000
 /// The same for each pane without the focus, for a while after a key. A key that comes during such a read
 /// waits for the end of it.
 priv const SHORT_READ_NS: u64 = 300_000
+/// This long after a key someone still types.
 priv const TYPING_NS: u64 = 1_000_000_000
 /// Most bytes in one read.
 priv const READ_BYTES: u64 = 65_536
@@ -17,6 +18,8 @@ const FRAME_NS: u64 = 8_000_000
 /// screen can take it, so a letter typed during that wait misses the frame. Longer gaps keep the
 /// way free while another pane floods.
 const OTHER_FRAME_NS: u64 = 33_000_000
+/// And while someone types. Then most letters find the way free.
+priv const TYPING_FRAME_NS: u64 = 100_000_000
 /// The compositor never asks for a frame of a window that nobody can see. After this long `ui` gets
 /// the frame anyway, and leaves it out.
 const FRAME_WAIT_NS: u64 = 100_000_000
@@ -110,8 +113,8 @@ fn frame_at(last_present_ns: u64, gap_ns: u64, echo_by_ns: Option<u64>, urgent: 
 }
 
 /// When the next frame may be drawn.
-priv fn next_frame(app: App, st: Loop) -> u64 {
-    std.num.max(frame_at(st.last_present_ns, frame_gap(app), st.echo_by_ns, st.urgent), st.rest_ns)
+priv fn next_frame(app: App, st: Loop, now_ns: u64) -> u64 {
+    std.num.max(frame_at(st.last_present_ns, frame_gap(app, elapsed(st.typed_ns, now_ns)), st.echo_by_ns, st.urgent), st.rest_ns)
 }
 
 /// See `frame_wait.c` and `window_frame.c`.
@@ -606,10 +609,13 @@ priv fn needs_frame(app: App) -> bool {
     false
 }
 
-priv fn frame_gap(app: App) -> u64 {
+/// The gap when only panes without the focus changed.
+fn other_gap(since_key_ns: u64) -> u64 { if since_key_ns < TYPING_NS { TYPING_FRAME_NS } else { OTHER_FRAME_NS } }
+
+priv fn frame_gap(app: App, since_key_ns: u64) -> u64 {
     if app.redraw || app.slide is .Some(_) { return FRAME_NS }
     match app.index_of(app.focused()) {
-        .Some(i) => if changed(app.panes[i]) { FRAME_NS } else { OTHER_FRAME_NS },
+        .Some(i) => if changed(app.panes[i]) { FRAME_NS } else { other_gap(since_key_ns) },
         .None => FRAME_NS,
     }
 }
@@ -750,11 +756,11 @@ fn run(command: [str], login_shell: str) -> u8
             st.last_present_ns.saturating_add(FRAME_WAIT_NS)
         } else if needs_frame(app) || win.has_pending_submit() {
             // A pane reports an unpublished snapshot as an immediate timer, so only the frame decides.
-            next_frame(app, st)
+            next_frame(app, st, before)
         } else {
             // No pane gets its timer before the next frame may be drawn.
             let due = std.num.min(next_due(app, st.last_hidden_ns, before), next_packing(app))
-            std.num.max(due, next_frame(app, st))
+            std.num.max(due, next_frame(app, st, before))
         }
         st.drip.count_again(before)
         // Without `rearm` new output doesn't end the sleep.
@@ -986,7 +992,7 @@ fn run(command: [str], login_shell: str) -> u8
         // Selecting, scrolling and changing panes involve no shell, so there is nothing to wait for.
         if echoed || (handled && !sent) { st.urgent = true }
         if !st.first_frame {
-            if now < next_frame(app, st) { continue }
+            if now < next_frame(app, st, now) { continue }
             if screen_is_busy(st.last_present_ns, now) { continue }
         }
         st.urgent = false

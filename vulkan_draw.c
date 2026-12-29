@@ -13,6 +13,9 @@
 #define PLACE 256u
 #define FIRST_BLOCK (256u << 10)
 #define FIRST_ROWS 256u
+#define HIDDEN __attribute__((visibility("hidden")))
+// The copy of the glyphs that `ui` keeps, 2048 by 2048.
+#define GLYPH_BYTES (4u << 20)
 
 // A part of a buffer that the graphics card can read.
 struct Place { VkBuffer buffer; VkDeviceSize offset, size; };
@@ -422,13 +425,25 @@ static bool renew_glyphs(uint32_t rows, bool keep) {
     return true;
 }
 
-// `ui` clears its own copy of the glyphs before it writes all of it, so the empty rows take memory. The
-// system takes that back here. They still read as zero, and get memory again when a glyph comes. This
-// only works for memory from `calloc`, which `ui` uses.
-static void give_back(const uint8_t *zeros, size_t size) {
-    // The largest page that Linux has. It would round a smaller part up to whole pages.
-    const uintptr_t page = 64 << 10, start = ((uintptr_t)zeros + page - 1) / page * page, end = ((uintptr_t)zeros + size) / page * page;
-    if (start < end) madvise((void *)start, end - start, MADV_DONTNEED);
+// `ui` keeps its own copy of the glyphs, 4 MB, and clears it twice while Vein starts. Clearing it the usual
+// way takes 1 ms and all that memory. The system can take the memory back instead: it then reads as zero,
+// and gets memory again where a glyph comes. This only works for memory from `calloc`, which `ui` uses.
+// This one replaces the function of the C library for Vein's own code. `__memset_chk` is the same function
+// there. When the compiler can see that there is room enough, it makes that `memset` again.
+extern void *__memset_chk(void *at, int byte, size_t size, size_t room);
+HIDDEN void *memset(void *at, int byte, size_t size) {
+    size_t room = SIZE_MAX;
+    __asm__("" : "+r"(room));
+    if (__builtin_expect(size == GLYPH_BYTES, 0) && byte == 0) {
+        // The largest page that Linux has. It would round a smaller part up to whole pages.
+        const uintptr_t page = 64 << 10, start = ((uintptr_t)at + page - 1) / page * page, end = ((uintptr_t)at + size) / page * page;
+        if (madvise((void *)start, end - start, MADV_DONTNEED) == 0) {
+            __memset_chk(at, 0, start - (uintptr_t)at, room);
+            __memset_chk((void *)end, 0, (uintptr_t)at + size - end, room);
+            return at;
+        }
+    }
+    return __memset_chk(at, byte, size, room);
 }
 
 static bool is_empty(const uint8_t *row, size_t width) {
@@ -439,14 +454,11 @@ static bool is_empty(const uint8_t *row, size_t width) {
 
 // `ui` only writes glyphs this way, in whole rows.
 void wgpuQueueWriteTexture(WGPUQueue queue, WGPUTexelCopyTextureInfo const *to, void const *data, size_t size, WGPUTexelCopyBufferLayout const *layout, WGPUExtent3D const *extent) {
-    (void)queue; (void)layout;
+    (void)queue; (void)layout; (void)size;
     const uint32_t width = to->texture->width, top = to->origin.y;
     uint32_t rows = extent->height;
     const bool all = rows == to->texture->height;
-    if (all) {
-        while (rows > 0 && is_empty((const uint8_t *)data + (size_t)(rows - 1) * width, width)) rows--;
-        give_back((const uint8_t *)data + (size_t)rows * width, size - (size_t)rows * width);
-    }
+    if (all) while (rows > 0 && is_empty((const uint8_t *)data + (size_t)(rows - 1) * width, width)) rows--;
     uint32_t height = all || !glyphs.image ? FIRST_ROWS : glyphs.height;
     while (height < top + rows) height *= 2;
     if ((all || height != glyphs.height) && !renew_glyphs(height, !all)) return;

@@ -274,16 +274,9 @@ static void *read_font_settings(void *unused) {
     return unused;
 }
 
-// Opens the graphics card on other threads, see tools/wgpu-early.patch. Weak, so that Vein still builds
-// with the official wgpu-native.
-__attribute__((weak)) void veinOpenEarly(const char *text, size_t len);
-__attribute__((weak)) void veinCloseEarly(void);
-// A copy of the shader in `ui` (linux/shaders.wgsl.inc in its package for Blood 0.0.25, MIT, Copyright (c) 2026
-// Anomaly). Blood doesn't let Vein read the original. When the two differ, `ui`'s own is used, and the
-// window opens 5 ms later. start.sh checks that they are the same.
-static const char shader[] = {
-#embed "ui_shader.wgsl"
-};
+// In vulkan_open.c. Opens the graphics card on another thread, and waits until that is done.
+HIDDEN void vulkan_open(void);
+HIDDEN void vulkan_opened(void);
 
 static pthread_t fonts;
 static bool reading, selected, no_layer, no_slab;
@@ -304,12 +297,12 @@ void vein_start_begin(int32_t every_driver) {
     no_slab = !getenv(DRIVER_SETTINGS) && setenv(DRIVER_SETTINGS, "no-slab", 1) == 0;
     // This takes 5 ms, and the text needs it as soon as the graphics card is ready.
     reading = pthread_create(&fonts, NULL, read_font_settings, NULL) == 0;
-    if (veinOpenEarly) veinOpenEarly(shader, sizeof shader);
+    vulkan_open();
 }
 
 // Call this once the window is open, so that programs started in Vein don't get the variables.
 void vein_start_end(void) {
-    if (veinCloseEarly) veinCloseEarly();
+    vulkan_opened();
     if (reading) pthread_join(fonts, NULL);
     // The pipelines are still being made, and Mesa reads variables for that. glibc never frees what it
     // reads, so at worst it misses one for a moment, and those are only for debugging.

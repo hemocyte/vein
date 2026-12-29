@@ -1,0 +1,8 @@
+#!/bin/sh
+# The C compiler for Blood on Linux. `ui` asks for wgpu-native, a library that Vein doesn't have:
+# vulkan.h says what is there instead. tools/build.sh and tools/test.sh set BLOOD_CC to this file.
+for arg; do
+  shift
+  [ "$arg" = -lwgpu_native ] || set -- "$@" "$arg"
+done
+exec clang -DUI_LINUX_HAS_WGPU=1 "$@"

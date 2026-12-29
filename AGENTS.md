@@ -11,6 +11,7 @@ This is a Blood package (`package.blood` and `.blood` files). Read [docs/plan.md
 - `.github/workflows/check.yml` builds and runs the unit tests and six window tests after a push. It names the Blood version and the commit of its installer, so change both along with `package.blood`.
 - `tools/ui-test/lib.sh` makes the folder, the plain shell and the helpers of a window test. A new check has to fail on a Vein without the change, so run it on one: the scripts take the path of a `vein`.
 - `tools/test.c` tests the C files that need no window.
+- Vein has to start on Ubuntu 24.04, with glibc 2.39. `tools/check-glibc.sh` fails when `build/vein` needs a newer one, and names the functions. Run it after a change to a C file or a new Blood version. `terminal_speed.c` stands in for the two functions that Blood's standard library needs from glibc 2.42.
 - Measure with `tools/bench/bench.sh` before and after a change to the window loop or to drawing.
 - `tools/compositor.sh` gives Vein its own folders for pinned tabs and settings. `VEIN_CONFIG_HOME` names another folder for the settings. Never start a test Vein without that, or it changes the user's pins.
 - `changed_area.blood` has to count everything that can change a pixel. When Vein starts to draw something new, add it to `changed.sh`.

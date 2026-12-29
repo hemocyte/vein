@@ -78,6 +78,8 @@ struct Loop {
     button: ui.Button = .Left
     /// The modifier keys that were last reported, as the window system counts them.
     mods: u32 = 0
+    /// Set once the window got a size from the desktop.
+    resized: bool = false
     /// How many keys had gone down at the last Ctrl+Q, with or without Shift.
     quit_press: u32 = 0
 }
@@ -766,7 +768,10 @@ fn run(command: [str], login_shell: str) -> u8
                     scene.input_with(mut app, ui.Input.Resize { width: app.width, height: app.height }, draw, on)
                 }
                 app.scroll = app.rows().reveal(app.scroll, app.active)
-                relayout(mut app, mut shells, win, false, now)
+                // A desktop that places windows by itself gives the size after the first frame. The shell hears of
+                // that one at once, because it may not have printed its prompt yet.
+                relayout(mut app, mut shells, win, !st.resized, now)
+                st.resized = true
                 handled = true
                 continue
             }

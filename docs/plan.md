@@ -74,7 +74,7 @@ Known gaps:
 
 `layout.blood` works out where panes go and does nothing else, `panes.blood` opens, closes and focuses them, `keys.blood` has the shortcuts. Decisions:
 
-- Panes without the focus are not dimmed. `ui` dims with a rectangle over the pane, and a rectangle that size is what made typing slow before. A red line on top marks the focused pane, and the others have a hollow cursor.
+- Panes without the focus are not dimmed. `ui` dims with a rectangle over the pane, and a rectangle that size is what made typing slow before. With more than one pane, the focused one has an edge in the colour of the cursor, and the others have a hollow cursor.
 - Panes in hidden tabs still read their output, but Vein updates them at most four times a second.
 - `ui` closes the window on Ctrl+Q on Linux. Vein passes that key to the program and closes on Ctrl+Shift+Q. This only works under Wayland: `ui` does not report modifier keys under X11, so Ctrl+Q still closes there.
 - Holding a shortcut down repeats moving between panes and tabs, but opens or closes only one.
@@ -168,14 +168,14 @@ Vein tells the desktop which rows of the window changed, so that it redraws only
 
 - `changed_area.blood` cuts the window into strips of 8 points. Each strip gets a hash of everything that `ui` is about to draw in it. Strips with another hash than in the last frame are the changed rows, in at most four bands. Smaller areas than whole rows gained nothing.
 - The difference to Alacritty is smaller than the noise. In a later run of 100 key presses Vein took 4.08 ms and Alacritty 3.41 ms.
-- A strip that is left out by mistake keeps old pixels on the screen. Anything uncertain therefore redraws the whole window: another size, scale, theme or font, shadows, moving text, or a frame that never reached the screen. Pictures always count as changed.
+- A strip that is left out by mistake keeps old pixels on the screen. Anything uncertain therefore redraws the whole window: another size, scale, theme or font, shadows, moving text, or a frame that never reached the screen. Pictures always count as changed, except the sheet with emoji.
 - Vulkan has an official way to pass the rows on, `VK_KHR_incremental_present`, but wgpu-native doesn't use it. `tools/wgpu-native.patch` adds it, with one new function, `veinSetChangedRows`. The first version instead replaced a function of libwayland-client inside Vein's own program. Typing is as fast either way.
 - When the driver doesn't have it, as on a Mac, or when Vein is built with the official wgpu-native, the whole window is marked and Vein stops comparing after the second frame.
 - Under X11 the rows arrive too, tried with Xwayland in the test display. Typing took 5.7 ms there against 5.9 ms before and 7.0 ms for Alacritty, 100 key presses each. So the gain there is small.
 - `changed.sh` looks for old pixels after random output and after many kinds of change, also at 150% and 200%. It fails on a copy of Vein that forgets one strip.
 - The comparison takes 0.07 to 0.2 ms for a full screen of about 2,000 words that each have their own colour.
 
-Not tried: GNOME's compositor, an AMD or Nvidia card, a real X11 desktop, a Mac, an input method. The Mac still redraws the whole window.
+Not tried: old pixels under GNOME's compositor, an AMD or Nvidia card, a real X11 desktop, a Mac, an input method. The Mac still redraws the whole window.
 
 ## Start time
 
@@ -256,7 +256,7 @@ Blood builds for processors with AVX2 unless `BLOOD_CPU=generic` is set, so Vein
 
 Also checked by hand: a window that nobody can see uses as little processor time as before, also while text pours in. Under X11, tried with Xwayland in the test display, 18 very full screens look the same as before and no old pixels stay.
 
-Not tried: AMD, Nvidia, two cards, older Intel cards, ARM, GNOME, a real X11 desktop, a Mac. A photo of 12 megapixels still takes 48 MB until its tab closes.
+Not tried: AMD, Nvidia, two cards, older Intel cards, ARM, drawing under GNOME, a real X11 desktop, a Mac. A photo of 12 megapixels still takes 48 MB until its tab closes.
 
 ## Sidebar and pinned tabs
 
@@ -266,9 +266,11 @@ Not tried: AMD, Nvidia, two cards, older Intel cards, ARM, GNOME, a real X11 des
 - Vein starts with a new tab in the folder it was started from, not in the pinned tab from last time. So `vein` in a folder and `vein -e` do what they always did.
 - Every window is a program of its own, and all of them have the pinned tabs. A window saves only what it changed: under a lock it reads the file again and merges. It never waits for the lock, but tries again 10 ms later.
 - The file is saved right after a change, so a crash loses at most the last second. Vein replaces it in one step, but doesn't wait for the disk, because that can take long.
-- A damaged file is renamed to `tabs.json.damaged`. Vein never writes over a file that it can't read.
+- A damaged file is renamed to `tabs.json.damaged`, or `.damaged-2` when that exists. Vein never writes over a file that it can't read. A single tab that it can't read stays in the file, with a message at start.
+- The file can be a link, and Vein writes to where it leads. A folder that Vein makes for it is readable for the user only.
+- When a folder is missing or can't be entered, the shell starts in the home folder. The saved folder stays until the shell goes to another one, because a drive may only be away for now.
 - The splits are saved as a list in which every split comes before its two sides. Such a list can't have a circle in it, whatever the file says.
-- Vein reads the folder and the branch 0.1 seconds after a pane printed something, at most once a second. It doesn't when the sidebar is hidden and the tab isn't pinned. The branch comes from `.git/HEAD`, because starting `git` takes longer. When one changes, Vein reads the branch of every tab again, also of the sleeping ones, and it does so after the first frame and when the window gets the focus. A checkout in another program shows only then. A folder on a network drive that doesn't answer would hold Vein up during such a reading.
+- Vein reads the folder and the branch 0.1 seconds after a pane printed something, at most once a second. It doesn't for a tab that isn't pinned while the sidebar is hidden, unless the tab is in front and `info_bar` is on. The branch comes from `.git/HEAD`, because starting `git` takes longer. When one changes, Vein reads the branch of every tab again, also of the sleeping ones, and it does so after the first frame and when the window gets the focus. A checkout in another program shows only then. A folder on a network drive that doesn't answer would hold Vein up during such a reading.
 - A name that the user gave is kept apart from the title that programs set, so an empty name brings the title back. Pressing Enter on the title as it is makes no name of it.
 - While a tab is being named, no key reaches its shell, and its panes don't have the focus. The field itself comes from `ui` (`TextField`), but Vein draws it, with a cursor that doesn't blink. A tab is found again by its `id`, because its place in the list can change meanwhile.
 - Output in the first half second after leaving a tab doesn't count as new. Many programs draw once more when they lose the focus.
@@ -327,13 +329,15 @@ Not built: round corners of the window itself. Tested in GNOME's window manager 
 
 ## Daily use
 
-What it took to use Vein every day on Ubuntu:
+What daily use on Ubuntu needed. It was tested without a screen, and not yet used on a real desktop:
 
 - **Installing.** `tools/install.sh` copies the program to `~/.local/bin` and adds a menu entry and an icon. It puts each file there in one step, so an open window goes on and never sees half a file. `ui` names the window `vein`, and the menu entry has to have the same name for the dock to put the two together.
 - **Emoji.** `ui` marks emoji for its Mac side to draw, and on Linux it only has room for letters of one colour. So `emoji.c` draws each emoji once from the system's emoji font into a sheet, and `emoji.blood` swaps the marks in a finished frame for parts of that sheet. The sheet counts as one of the 256 pictures that `ui` allows. The font is opened with the first emoji and not at start. Emoji in the names of tabs go the same way, except single ones such as 🐿 that are text by default. Those, and all emoji in the field for a new name and in the search, have one colour.
 - **Bold and italic.** `ui` finds a font only by its exact name. `fast_start.c` asks Fontconfig which files have the four faces and gives `ui` those names. Fontconfig also offers faces that it makes up, with an order to draw them thicker or slanted. Those are refused, because `ui` ignores the order.
 - **Danish keyboard.** Letters, the signs behind AltGr and dead keys worked. One thing did not: a dead key and then a key that it can't be combined with typed nothing. `dead_keys.c` changes that, by standing in for four functions of libxkbcommon.
 - **Closing.** Vein asks when the program in front of a terminal is not the shell. It checks only at that moment. The question is a line at the bottom and not a dialog, so that nothing can stand in the way of typing. `ui` doesn't say when Ctrl+Shift+Q repeats, so `window_frame.c` counts the real key presses. Under X11 and on a Mac nothing counts them, and there holding the shortcut may answer the question.
+- **Ending shells.** Vein puts `/dev/null` in the place of its end of the terminal, so the system sends the hangup that every shell knows. bash and zsh then save their history, and jobs under `nohup` go on, like any other program that ignores the hangup. The shell gets two seconds, without holding the window up, and then Vein kills it. Vein asks when it wakes up, at most four times a second and at least about once, whether the shells still run, because a job in the background can keep the terminal open after `exit`.
+- **Full queues.** 4 MB wait for a program that doesn't read. What doesn't fit after that is dropped with a message, and the program goes on.
 - **A desktop that goes away.** `ui` then asks to close only once. With a program running, Vein asked back in a window that no longer existed, and stayed behind forever. Now it closes without a question when the window can't take a new title any more.
 - **Insert.** `ui` drops that key on Linux. `dead_keys.c` turns it into a sign for private use, and `host.blood` turns that back into the key.
 - **Search.** It starts at the newest match, because that is nearly always the one meant. `ui` starts at the oldest, so `panes.blood` steps back once after each change of the text, and swaps Enter and Shift+Enter.
@@ -370,12 +374,13 @@ Only the start differs by more than two copies of one program do. In an earlier 
 
 - `ui` handles copy, paste and search by itself. When the user moves one of them, Vein keeps its usual keys away from `ui`.
 - Shift counts only when the shortcut names it, for signs such as `/`, because where a sign needs Shift depends on the keyboard. For letters and named keys it always counts.
-- F11 can't be used. `ui` takes it for full screen before Vein sees it.
+- F11 can't be used, because `ui` takes it for full screen before Vein sees it. On a Mac the menu of `ui` has Cmd+Q, so that always closes the window.
+- `copy = "ctrl+c"` copies a selection once and takes it away, so the next press stops the program.
 - There is no list of the current shortcuts in the window. The settings file is that list.
 
 ## Checks on GitHub
 
-`check.yml` builds Vein, runs `blood check` and `blood lint`, and runs the unit tests. Ubuntu runs after every push, the Mac only for `main` or by hand, because a private repo has 2,000 free minutes a month and one on a Mac counts as ten. The window tests need a graphics card, which these computers don't have. Blood's installer and the two actions are pinned to a commit.
+`check.yml` builds Vein, runs `blood check` and `blood lint`, and runs the unit tests. Ubuntu runs after every push that changes more than Markdown files, the Mac only for `main` or by hand, because a private repo has 2,000 free minutes a month and one on a Mac counts as ten. The Mac passed for the first time on 28 December 2026. The window tests need a graphics card, which these computers don't have. Blood's installer and the two actions are pinned to a commit.
 
 ## Measured after missing signs and own shortcuts
 

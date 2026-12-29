@@ -1,21 +1,17 @@
 #!/bin/bash
 # The line at the bottom of a pane with the engine and the branch, and the sidebar while it opens and
 # closes. Run it like tabs.sh.
-set -u
-root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}")
-out=$root/build/ui-test/info; rm -rf "$out"; mkdir -p "$out"
-work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); cd "$work" || exit 2
+source "$(dirname "$0")/lib.sh"
 # Vein asks the shell for versions with -ic. Settings of the user can print something first.
 printf '#!/bin/bash\n[ "${1:-}" != -ic ] || { echo "hello 9.9"; echo "$PWD $2" >> %s/asked; exec bash --norc --noprofile "$@"; }\nPS1="$ " exec bash --norc --noprofile -i\n' "$work" > shell; chmod +x shell
 mkdir bin; export PATH=$work/bin:$PATH
 hang=1073.$$; hanging() { pgrep -c -x -f "sleep $hang"; }   # only those of this run
 for e in node bun blood rustc go; do printf '#!/bin/bash\n[ ! -e hang ] || sleep %s\ncat version 2>/dev/null\n' $hang > bin/$e; chmod +x bin/$e; done
-export HOME=$work XDG_CONFIG_HOME=$work/conf SHELL=$work/shell; conf=$XDG_CONFIG_HOME/vein/config.toml; mkdir -p "$XDG_CONFIG_HOME/vein"
+export HOME=$work XDG_CONFIG_HOME=$work/conf; conf=$XDG_CONFIG_HOME/vein/config.toml; mkdir -p "$XDG_CONFIG_HOME/vein"
 project() { mkdir -p "$1/.git" "$1/deep/er"; echo "ref: refs/heads/$2" > "$1/.git/HEAD"; touch "$1/$3"; }
 project node main package.json; project bun main bun.lock; project blood main package.blood; project rust main Cargo.toml; project go main go.mod; project none main README
 touch bun/package.json bun/deep/package.json rust/package.json package.json   # the last one is in the home folder
 echo "rustc 1.2.3 (abc 2026)" > rust/version; mkdir plain; cp "$(command -v bash)" node/node
-source "$root/tools/ui-test/lib.sh"
 "$vein" 2>> "$out/errors" & app=$!; sleep 1.2
 
 # The colours of the letters in the first words of the line, most common first, without the background.
@@ -53,9 +49,9 @@ sleep 1.6; is "until it ends" "$(engine)$(line)" "rust$changed"
 key ctrl+shift+d; is "a split starts with the line of its folder" "$(engine)" rust
 left=$(grim -g "16,570 100x20" -t ppm - | md5sum); is "the same in both" "$(grim -g "462,570 100x20" -t ppm - | md5sum)" "$left"; shot split
 tty=$(ask tty); press 100 580; differs "a click on the line focuses the pane" "$(ask tty)" "$tty"
-run "printf '\e[?1003h'; cat -v > $work/mouse; printf '\e[?1003l'"
-d move 100 300; d move 100 580; d move 120 580; d down; d up; d key ctrl+c; sleep 0.3
-is "its program hears nothing of the pointer there" "$(tr -d '\n' < "$work/mouse" | grep -c '\^\[\[M.*\^\[\[M')" 0
+run "printf '\e[?1003h\e[?1006h'; cat -v > $work/mouse; printf '\e[?1003l\e[?1006l'"
+d move 100 300; d move 100 580; d move 120 580; d down; d up; key Return; key ctrl+d
+is "its program hears of the pointer above the line only" "$(grep -o '\[<[0-9]*' "$work/mouse" | tr '\n' ' ')" "[<35 "
 key ctrl+shift+w; sleep 0.3
 
 rows=$(ask "stty size"); echo 'info_bar = false' > "$conf"; sleep 1.6; more=$(ask "stty size")
@@ -86,7 +82,8 @@ key ctrl+shift+q; sleep 0.5; is "and ends with the window" "$(hanging) $(kill -0
 is "nothing on standard error" "$(cat "$out/errors")" ""
 
 "$vein" 2>> "$out/errors" & app=$!; sleep 1.2; run "cd ~/stuck"; sleep 1.4; is "an engine hangs in a new window" "$(hanging)" 1
-kill -9 $app; wait $app 2>/dev/null; sleep 0.3; is "and ends when Vein is killed" "$(hanging)" 0; is "with its watcher" "$(pgrep -c -f '^/bin/sh -c exec 3<&0; . read')" 0
+watchers() { pgrep -c -f "^/bin/sh -c exec 3<&0; .*$work/"; }; is "and has a watcher" "$(watchers)" 1
+kill -9 $app; wait $app 2>/dev/null; sleep 0.3; is "and ends when Vein is killed" "$(hanging)" 0; is "with its watcher" "$(watchers)" 0
 kill $app 2>/dev/null; pkill -x -f "sleep $hang"
 exec {DRIVE[1]}>&-
 exit $failed

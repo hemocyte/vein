@@ -24,3 +24,24 @@ test "a project can name a version but no program" {
     assert names_a_path("nodejs path:/tmp/x\n")
     assert names_a_path("lts/../../x")
 }
+
+test "a project that may name a program isn't asked, wherever in it the file is" {
+    provide { std.sys.MemFs } {
+        for dir in ["/home/me/good/src", "/home/me/bad/src/deep", "/home/me/large", "/home/me/odd/.config/mise/conf.d", "/srv/other/src"] { std.sys.Fs.make_dir_all(dir)? }
+        std.sys.write_text("/home/me/good/rust-toolchain.toml", "[toolchain]\nchannel = \"1.93\"\n")?
+        std.sys.write_text("/home/me/bad/rust-toolchain.toml", "[toolchain]\npath = \"/tmp/x\"\n")?
+        std.sys.write_text("/srv/mise.toml", "[env]\n_.path = \"/tmp/x\"\n")?
+        // The user's own file in the home folder is no stranger's.
+        std.sys.write_text("/home/me/.tool-versions", "nodejs path:/home/me/node\n")?
+        let large = ""
+        for _ in 0..2_000 { large.push("# a line \n") }
+        std.sys.write_text("/home/me/large/.nvmrc", large)?
+        assert may_ask_in("/home/me/good/src", "/home/me")
+        assert !may_ask_in("/home/me/bad", "/home/me")
+        assert !may_ask_in("/home/me/bad/src/deep", "/home/me")
+        assert !may_ask_in("/srv/other/src", "/home/me")
+        // Too large to read, or no file at all.
+        assert !may_ask_in("/home/me/large", "/home/me")
+        assert !may_ask_in("/home/me/odd", "/home/me")
+    }
+}

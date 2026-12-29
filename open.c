@@ -98,9 +98,10 @@ int32_t vein_is_this_host(const uint8_t *name, size_t len) {
 static struct { pid_t pid; int fd, alive; time_t since; size_t len; uint8_t printed[4096]; } asked;
 enum { PATIENCE = 10 };
 
-// Input 0 is a pipe that only Vein holds open. It closes when Vein is done with the question, and also when
-// Vein crashes or gets killed. The watcher then ends the whole group, so an engine that hangs never stays.
-static char WATCHED[] = "exec 3<&0; { read -r x; kill -9 0; } <&3 3<&- >/dev/null & exec \"$@\" </dev/null 3<&-";
+// Input 0 is a pipe that only Vein holds open. A line on it says that all is well. When it closes without
+// one, Vein crashed or got killed, and the watcher ends the whole group. So an engine that hangs never stays,
+// and what the user's settings started in the background does, as after any other shell.
+static char WATCHED[] = "exec 3<&0; { read -r x || kill -9 0; } <&3 3<&- >/dev/null & exec \"$@\" </dev/null 3<&-";
 
 static time_t seconds(void) {
     struct timespec t;
@@ -142,9 +143,10 @@ int32_t vein_ask(const uint8_t *program, size_t program_len, const uint8_t *firs
     return 1;
 }
 
-// Keeps the end when it is a lot.
+// Keeps the end when it is a lot. The limit is more than a pipe holds, so the end is never missed, but a
+// program that never stops printing can't keep the window waiting.
 static void listen_to_it(void) {
-    for (;;) {
+    for (int i = 0; i < 64; i++) {
         if (asked.len == sizeof asked.printed) {
             asked.len /= 2;
             memmove(asked.printed, asked.printed + asked.len, asked.len);
@@ -158,7 +160,7 @@ static void listen_to_it(void) {
 // Ends the program that is being asked, if there is one.
 void vein_give_up(void) {
     if (!asked.pid) return;
-    // It started a session, so this reaches what it started too.
+    // It started a session, so this reaches what it started too, except jobs in a group of their own.
     kill(-asked.pid, SIGKILL);
     waitpid(asked.pid, NULL, 0);
     close(asked.fd);
@@ -177,6 +179,7 @@ int32_t vein_answer(uint8_t *out, size_t cap) {
         return 0;
     }
     listen_to_it();
+    if (write(asked.alive, "\n", 1) < 0) { /* The watcher is gone too, so nobody needs to know. */ }
     close(asked.fd);
     close(asked.alive);
     asked.pid = 0;

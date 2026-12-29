@@ -1,13 +1,8 @@
 #!/bin/bash
 # Shows emoji and reads colours off the screen. Run it like tabs.sh. Needs Python and a colour emoji
 # font, such as Ubuntu's fonts-noto-color-emoji.
-set -u
-root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}")
-out=$root/build/ui-test/emoji; rm -rf "$out"; mkdir -p "$out"
-work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); cd "$work" || exit 2
-printf '#!/bin/bash\nPS1="$ " exec bash --norc --noprofile -i\n' > "$work/shell"; chmod +x "$work/shell"
-export XDG_CONFIG_HOME=$work/conf SHELL=$work/shell; mkdir -p "$XDG_CONFIG_HOME/vein"; echo 'font_size = 20' > "$XDG_CONFIG_HOME/vein/config.toml"
-source "$root/tools/ui-test/lib.sh"
+source "$(dirname "$0")/lib.sh"
+export XDG_CONFIG_HOME=$work/conf; mkdir -p "$XDG_CONFIG_HOME/vein"; echo 'font_size = 20' > "$XDG_CONFIG_HOME/vein/config.toml"
 "$vein" 2>> "$out/errors" & app=$!; sleep 1.2
 grid=$(ask "stty size"); cw=$(awk -v c="${grid#* }" 'BEGIN{print 880/c}'); ch=$(awk -v r="${grid% *}" 'BEGIN{print 580/r}')
 # show TEXT   a page with this text from the first cell on, without a cursor
@@ -46,6 +41,4 @@ grim -t ppm -g "20,12 180x20" cells.ppm; is "in the name of a tab" "$(some "$(py
 d = open("cells.ppm", "rb").read().split(b"\n", 3)[3]
 print(len({d[i:i + 3] for i in range(0, len(d), 3) if max(d[i:i + 3]) - min(d[i:i + 3]) > 60}))')")" colours
 kill $app; wait $app 2>/dev/null
-is "nothing on standard error" "$(cat "$out/errors")" ""
-exec {DRIVE[1]}>&-
-exit $failed
+finish

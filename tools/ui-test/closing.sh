@@ -2,6 +2,7 @@
 # Checks what does and does not close the window. Run it like tabs.sh.
 set -u
 root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}"); failed=0
+work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); printf '#!/bin/bash\nPS1="$ " exec bash --norc --noprofile -i\n' > "$work/shell"; chmod +x "$work/shell"; export SHELL=$work/shell
 # try NAME open|closed COMMAND...   "close" is the close button of the desktop, the rest goes to drive
 try() {
   local name=$1 want=$2 app got; shift 2
@@ -32,6 +33,7 @@ try "closing the pane" closed "${busy[@]}" "key ctrl+shift+w" "sleep 600" "key c
 cross=("move 205 48" "down" "up")
 try "the cross of the tab asks" open "${busy[@]}" "key ctrl+shift+s" "sleep 200" "${cross[@]}"
 try "and closes" closed "${busy[@]}" "key ctrl+shift+s" "sleep 200" "${cross[@]}" "sleep 600" "${cross[@]}"
+try "the cross asks for a program in another pane too" open "${busy[@]}" "key ctrl+shift+d" "sleep 300" "key ctrl+shift+s" "sleep 200" "${cross[@]}"
 try "another tab counts for the window" open "${busy[@]}" "key ctrl+shift+t" "sleep 300" "key ctrl+shift+q"
 try "but not for a pane without a program" closed "${busy[@]}" "key ctrl+shift+t" "sleep 300" "key ctrl+shift+w" "key ctrl+c" "sleep 200" "key ctrl+shift+q"
 try "a program that ended is no reason" closed "type sleep 0.1" "key Return" "sleep 500" "key ctrl+shift+q"

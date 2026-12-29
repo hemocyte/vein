@@ -3,6 +3,8 @@
 # open goes on, and the next one you open is the new one.
 # Usage: tools/install.sh | tools/install.sh PROGRAM (installs that one) | tools/install.sh --remove
 set -euo pipefail
+from=${1:-build/vein}
+case $from in --remove|/*|build/vein) ;; *) from=$PWD/$from ;; esac
 cd "$(dirname "$0")/.."
 if [ "$(uname)" != Linux ]; then echo "This only works on Linux. On a Mac, build/vein has to do for now."; exit 1; fi
 bin=$HOME/.local/bin; data=${XDG_DATA_HOME:-$HOME/.local/share}
@@ -18,9 +20,8 @@ fi
 put() {
   mkdir -p "$(dirname "$1")"
   local new; new=$(mktemp "$1.XXXXXX")
-  cat > "$new"; chmod "$2" "$new"; mv -f "$new" "$1"
+  { cat > "$new" && chmod "$2" "$new" && mv -f "$new" "$1"; } || { rm -f "$new"; return 1; }
 }
-from=${1:-build/vein}
 [ $# -gt 0 ] || tools/build.sh
 "$from" --version > /dev/null
 put "$program" 755 < "$from"

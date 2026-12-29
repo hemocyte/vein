@@ -1,8 +1,9 @@
 // Finds the program in front of a terminal and the folder it is in. A new tab or split starts in that
-// folder.
+// folder. Also hangs up.
 #if defined(__linux__)
 #define _GNU_SOURCE
 #endif
+#include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -12,6 +13,16 @@
 #if defined(__APPLE__)
 #include <libproc.h>
 #endif
+
+// Closes Vein's side of a terminal, so that the system tells the shell and the program in front that it is
+// gone, as when any other terminal closes. The shell saves its history then. `fd` stays taken until the
+// session closes it, so no other file gets its number meanwhile.
+void vein_hang_up(int32_t fd) {
+    const int nothing = open("/dev/null", O_RDWR | O_CLOEXEC);
+    if (nothing < 0) return;
+    if (dup2(nothing, fd) >= 0) fcntl(fd, F_SETFD, FD_CLOEXEC);
+    close(nothing);
+}
 
 static size_t folder_of(pid_t pid, char *out, size_t cap) {
     if (pid <= 0) return 0;

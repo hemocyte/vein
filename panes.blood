@@ -24,11 +24,17 @@ struct Pane {
     loaded: Loaded = Loaded {}
     /// The folder and the branch when Vein last looked. The folder outlives the shell.
     folder: str = ""
+    /// The folder of a pinned tab that wasn't there, such as one on a drive. It stays the saved one until the
+    /// shell goes to another folder than the one it started in.
+    missed: str = ""
     branch: str = ""
     engine: Option<EngineAt> = .None
     /// Set when it printed something since then.
     printed: bool = false
 }
+
+/// The folder to start in next time.
+priv fn Pane.saved_folder(p: Pane) -> str { if p.missed.is_empty() { p.folder.clone() } else { p.missed.clone() } }
 
 /// The sidebar on its way to being open or closed.
 @derive(Copy, Eq, Show)
@@ -184,13 +190,17 @@ fn sends_bytes(actions: Vec<ui.terminal.PaneAction>) -> bool {
     false
 }
 
+priv fn send(mut app: App, mut shells: Vec<Shell>, i: u64, bytes: [u8], now_ns: u64) needs { pty.PtySys, std.os.Libc } {
+    if !shells[i].send(bytes) { show_message(mut app, "the program isn't reading, so nothing more was sent to it", now_ns) }
+}
+
 /// Carries out what pane `i` asked for.
 fn run_actions(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, move actions: Vec<ui.terminal.PaneAction>, now_ns: u64)
     needs { ui.WindowHost, pty.PtySys, std.os.Libc }
 {
     for act in move actions {
         match move act {
-            .SendBytes(bytes) => shells[i].send(bytes.view_of()),
+            .SendBytes(bytes) => send(mut app, mut shells, i, bytes.view_of(), now_ns),
             .ResizePty { size, pixels } => shells[i].resize(size, pixels),
             .CopyText(text) => {
                 let _ = win.clipboard_write(text)
@@ -198,13 +208,15 @@ fn run_actions(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, mov
             .RequestPaste => {
                 if win.clipboard_read() is .Some(clip) {
                     let more: Vec<ui.terminal.PaneAction> = []
-                    app.panes[i].state.handle_input(ui.terminal.PaneInput.Paste(clip), now_ns, mut more)
+                    pane_input(mut app.panes[i].state, .Paste(clip), now_ns, mut more)
                     for m in move more {
-                        if move m is .SendBytes(bytes) { shells[i].send(bytes.view_of()) }
+                        if move m is .SendBytes(bytes) { send(mut app, mut shells, i, bytes.view_of(), now_ns) }
                     }
                 }
             }
-            .TitleChanged(title) => {
+            .TitleChanged(asked) => {
+                // A program that leaves takes its title away, and then the tab would have no name at all.
+                let title = if asked.is_empty() { short_name(app.program()) } else { move asked }
                 if title != app.panes[i].title {
                     app.panes[i].title = move title
                     if app.sidebar || app.panes[i].id == app.focused() { app.redraw = true }
@@ -240,12 +252,16 @@ fn search_backwards(mut state: ui.terminal.PaneState, input: ui.terminal.PaneInp
     if after is .Some(_) && after != before { state.find_next(-1) }
 }
 
+priv fn pane_input(mut state: ui.terminal.PaneState, input: ui.terminal.PaneInput, now_ns: u64, mut actions: Vec<ui.terminal.PaneAction>) {
+    if state.overlay is .None { state.handle_input(input, now_ns, mut actions) } else { search_backwards(mut state, input, now_ns, mut actions) }
+}
+
 /// Passes one input to pane `i`. Returns true when that sent something to its program.
 fn give_input(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, input: ui.terminal.PaneInput, now_ns: u64) -> bool
     needs { ui.WindowHost, pty.PtySys, std.os.Libc }
 {
     let actions: Vec<ui.terminal.PaneAction> = []
-    if app.panes[i].state.overlay is .None { app.panes[i].state.handle_input(input, now_ns, mut actions) } else { search_backwards(mut app.panes[i].state, input, now_ns, mut actions) }
+    pane_input(mut app.panes[i].state, input, now_ns, mut actions)
     let sent = sends_bytes(actions)
     run_actions(mut app, mut shells, win, i, move actions, now_ns)
     sent
@@ -308,6 +324,8 @@ priv fn set_up(mut state: ui.terminal.PaneState, app: App) {
 /// the one before it stays.
 fn apply_config(mut app: App, mut win: ui.Window, move next: Config, move problems: Vec<str>) needs { ui.WindowHost, FaceSys } {
     if next.font != app.config.font {
+        // Not at the start, where another thread has just looked.
+        if app.panes.len() > 0 { FaceSys.again() }
         let faces = bind_faces(mut win, next.font)
         let wrong = match faces {
             .Some(f) => if next.font.is_empty() || is_monospaced(win, f.regular) { "" } else { "font ${next.font} is not monospaced" },
@@ -383,6 +401,8 @@ priv fn current_folder(app: App, shells: Vec<Shell>) -> str needs { FolderSys } 
 
 /// Brings an awake tab to the front. The next layout pass shows it.
 priv fn show_tab(mut app: App, tab: u64, now_ns: u64) {
+    leave_link(mut app)
+    app.hovered = .None
     if app.active < app.tabs.len() { app.tabs[app.active].left_ns = now_ns }
     app.active = tab
     if app.naming.tab != app.tabs[tab].id { app.naming = Naming {} }
@@ -437,6 +457,7 @@ priv fn split_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, cut: Cu
     app.tabs[app.active].split(cut, id)
     relayout(mut app, mut shells, win, true, now_ns)
     if !start_pane(mut app, mut shells, win, id, program, [], folder) {
+        show_message(mut app, "could not start ${program}", now_ns)
         let _ = app.tabs[app.active].remove(id)
         app.tabs[app.active].focused = before
     }
@@ -466,8 +487,8 @@ priv fn forget_tab(mut app: App, tab: u64) {
 
 /// With `ended` the program ended by itself, and then the last pane of a pinned tab leaves the tab
 /// asleep. Otherwise the user closed the pane, and a tab without panes goes.
-fn close_pane(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, pane: u64, ended: bool, now_ns: u64)
-    needs { ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc }
+fn close_pane(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, mut win: ui.Window, pane: u64, ended: bool, now_ns: u64)
+    needs { ui.WindowHost, pty.PtySys, ReadSys, FolderSys, std.os.Libc }
 {
     let .Some(i) = app.index_of(pane) else { return }
     if app.tab_of(pane) is .Some(t) {
@@ -475,7 +496,7 @@ fn close_pane(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, pane: u6
         if !app.tabs[t].remove(pane) {
             if ended && app.tabs[t].is_pinned() {
                 app.tabs[t].name = app.panes[i].title.clone()
-                app.tabs[t].beds = [Bed { pane, folder: app.panes[i].folder.clone(), branch: app.panes[i].branch.clone() }]
+                app.tabs[t].beds = [Bed { pane, folder: app.panes[i].saved_folder(), branch: app.panes[i].branch.clone() }]
                 app.tabs[t].unseen = false
                 if app.active == t { choose_tab(mut app, t) }
             } else {
@@ -487,7 +508,7 @@ fn close_pane(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, pane: u6
     app.panes[i].state.release_gpu_media(mut win)
     let _ = take_at(mut app.panes, i)
     match take_at(mut shells, i) {
-        .Some(shell) => shell.stop(),
+        .Some(shell) => leaving.push(shell.stop(now_ns)),
         .None => {}
     }
     // The pane's text was in many small pieces. The heap keeps those for later, unless it is asked.
@@ -496,8 +517,8 @@ fn close_pane(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, pane: u6
 }
 
 /// Closes a tab with all its panes. That unpins it too.
-fn close_tab(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, tab: u64, now_ns: u64)
-    needs { ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc }
+fn close_tab(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, mut win: ui.Window, tab: u64, now_ns: u64)
+    needs { ui.WindowHost, pty.PtySys, ReadSys, FolderSys, std.os.Libc }
 {
     if tab >= app.tabs.len() { return }
     if app.tabs[tab].sleeps() {
@@ -507,7 +528,7 @@ fn close_tab(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, tab: u64,
     }
     let gone: Vec<u64> = []
     for p in app.panes { if app.tabs[tab].has(p.id) { gone.push(p.id) } }
-    for pane in gone { close_pane(mut app, mut shells, mut win, pane, false, now_ns) }
+    for pane in gone { close_pane(mut app, mut shells, mut leaving, mut win, pane, false, now_ns) }
 }
 
 fn focus_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, pane: u64, now_ns: u64)
@@ -542,8 +563,15 @@ priv fn wake_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, tab: u64,
     for bed in beds {
         let there = is_folder(bed.folder)
         if !there && !bed.folder.is_empty() { show_message(mut app, "the folder ${bed.folder} is gone", now_ns) }
-        let folder = if there { bed.folder } else { app.home }
-        if !start_pane(mut app, mut shells, win, bed.pane, program, [], folder) { failed.push(bed.pane) }
+        let started = there && start_pane(mut app, mut shells, win, bed.pane, program, [], bed.folder)
+        if started { continue }
+        // The folder may be on a drive that isn't there now, or one that this user can't enter.
+        if !start_pane(mut app, mut shells, win, bed.pane, program, [], app.home) {
+            failed.push(bed.pane)
+            continue
+        }
+        app.panes[app.panes.len() - 1].missed = bed.folder.clone()
+        if there { show_message(mut app, "can't start in the folder ${bed.folder}", now_ns) }
     }
     if failed.len() == beds.len() {
         app.tabs[tab].beds = beds.clone()
@@ -682,11 +710,12 @@ fn look_at_folders(mut app: App, shells: Vec<Shell>, now_ns: u64) needs { Folder
         let folder = shells[i].folder()
         if !folder.is_empty() && folder != app.panes[i].folder {
             app.panes[i].folder = move folder
+            app.panes[i].missed = ""
             app.redraw = true
             if app.tabs[t].is_pinned() { app.unsaved = true }
         }
         if !app.shows_branch(t) { continue }
-        if app.config.info_bar {
+        if app.config.info_bar && t == app.active {
             // Rust and Go programs run under their own names, so mostly the files of the project tell.
             let file = shells[i].program_file()
             let found: Option<EngineAt> = match engine_running(file) {
@@ -749,7 +778,7 @@ fn App.to_save(app: App) -> Saved {
         if !app.tabs[t].is_pinned() { continue }
         let beds: Vec<Bed> = app.tabs[t].beds.clone()
         if beds.is_empty() {
-            for p in app.panes { if app.tabs[t].has(p.id) { beds.push(Bed { pane: p.id, folder: p.folder.clone() }) } }
+            for p in app.panes { if app.tabs[t].has(p.id) { beds.push(Bed { pane: p.id, folder: p.saved_folder() }) } }
         }
         tabs.push(pack(app.tabs[t], app.tab_title(t), beds))
     }
@@ -767,19 +796,19 @@ fn restore(mut app: App, saved: Saved) {
 }
 
 /// Returns false when there was nothing to do, so that the key can go to the program instead.
-fn run_command(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, command: Command, now_ns: u64) -> bool
+fn run_command(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, mut win: ui.Window, command: Command, now_ns: u64) -> bool
     needs { ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc, FolderSys, std.sys.Fs, std.sys.Clock }
 {
     let tabs = app.tabs.len()
     match command {
         .NewTab => {
             let program = app.program()
-            let _ = open_tab(mut app, mut shells, win, program, [], now_ns)
+            if !open_tab(mut app, mut shells, win, program, [], now_ns) { show_message(mut app, "could not start ${program}", now_ns) }
         }
         .Split(cut) => split_pane(mut app, mut shells, win, cut, now_ns),
         .ClosePane => {
             let pane = app.focused()
-            if may_close(mut app, shells, .Pane(pane), now_ns) { close_pane(mut app, mut shells, mut win, pane, false, now_ns) }
+            if may_close(mut app, shells, .Pane(pane), now_ns) { close_pane(mut app, mut shells, mut leaving, mut win, pane, false, now_ns) }
         }
         .Focus(side) => {
             let .Some(pane) = app.layout.neighbor(app.focused(), side) else { return false }
@@ -809,8 +838,15 @@ fn run_command(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, command
         }
         .Copy | .Paste | .Search => {
             let .Some(i) = app.index_of(app.focused()) else { return false }
+            // With `copy = "ctrl+c"` the key has to stop programs too, so it copies a selection only once.
+            if command is .Copy && app.panes[i].state.selection is .None && app.panes[i].state.overlay is .None { return false }
             let input: ui.terminal.PaneInput = if command is .Copy { .Copy } else if command is .Paste { .Paste("") } else { .OpenFind }
             let _ = give_input(mut app, mut shells, win, i, input, now_ns)
+            if command is .Copy && copies_with_control(app.config.keys) {
+                app.panes[i].state.term.clear_selection()
+                app.panes[i].state.selection = .None
+                app.panes[i].state.dirty = true
+            }
         }
         .CloseWindow => if may_close(mut app, shells, .Window, now_ns) { app.leaving = true }
     }

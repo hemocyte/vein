@@ -2,13 +2,8 @@
 # Presses the window buttons that Vein draws when the desktop has no title bar, and drags the edges of
 # the window. sway has one, so
 # VEIN_OWN_BUTTONS=1 asks for them. Run it like tabs.sh. Needs jq.
-set -u
-root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}")
-out=$root/build/ui-test/buttons; rm -rf "$out"; mkdir -p "$out"
-work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); cd "$work" || exit 2
-printf '#!/bin/bash\nPS1="$ " exec bash --norc --noprofile -i\n' > "$work/shell"; chmod +x "$work/shell"
-source "$root/tools/ui-test/lib.sh"
-export HOME=$work SHELL=$work/shell
+source "$(dirname "$0")/lib.sh"
+export HOME=$work
 open() { WAYLAND_DEBUG=1 VEIN_OWN_BUTTONS=1 "$vein" 2> "$out/calls" & app=$!; sleep 1; }
 # A drag that waits after the press, because the compositor has to hear from Vein before the window moves.
 pull() { d move "$1" "$2"; d down; sleep 0.1; for i in 1 2 3 4; do d move $(($1 + ($3 - $1) * i / 4)) $(($2 + ($4 - $2) * i / 4)); sleep 0.03; done; d up; sleep 0.3; }

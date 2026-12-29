@@ -1,16 +1,10 @@
 #!/bin/bash
 # Shows and hides the sidebar, pins tabs, and starts Vein again to see what comes back. Run it like
 # tabs.sh.
-set -u
-root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}")
-out=$root/build/ui-test/sidebar; rm -rf "$out"; mkdir -p "$out"
-work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); mkdir -p "$work/one/.git" "$work/two" "$work/six"; cd "$work" || exit 2
+source "$(dirname "$0")/lib.sh"
+mkdir -p "$work/one/.git" "$work/two" "$work/six"
 echo "ref: refs/heads/topic" > "$work/one/.git/HEAD"
-printf '#!/bin/bash\nPS1="$ " exec bash --norc --noprofile -i\n' > "$work/shell"; chmod +x "$work/shell"
-source "$root/tools/ui-test/lib.sh"
-export HOME=$work XDG_STATE_HOME=$work/state SHELL=$work/shell; file=$XDG_STATE_HOME/vein/tabs.json
-open() { "$vein" 2>> "$out/errors" & app=$!; sleep 1; }
-quit() { key ctrl+shift+q; wait $app 2>/dev/null; }
+export HOME=$work XDG_STATE_HOME=$work/state; file=$XDG_STATE_HOME/vein/tabs.json
 # What the file says, as NAME:FOLDER,FOLDER for every tab.
 saved() { python3 -c 'import json,sys
 for t in json.load(open(sys.argv[1]))["tabs"]: print(t["name"] + ":" + ",".join(n["folder"].split("/")[-1] for n in t["nodes"] if not n["split"]), end=" ")' "$file" 2>&1; }
@@ -87,21 +81,32 @@ kill $one $two; wait $one $two 2>/dev/null
 
 python3 -c 'import json,sys
 node = lambda f: {"split": "", "share": 0, "folder": f}
-json.dump({"sidebar": True, "tabs": [{"pin": str(i), "name": "tab %d" % i, "focused": 0, "nodes": [node(sys.argv[2] if i else "/no/such/folder")]} for i in range(20)]}, open(sys.argv[1], "w"))' "$file" "$work/two"
+json.dump({"sidebar": True, "tabs": [{"pin": str(i), "name": "tab %d" % i, "focused": 0, "nodes": [node(sys.argv[2] + ("/shut" if i == 1 else "/two") if i else "/no/such/folder")]} for i in range(20)]}, open(sys.argv[1], "w"))' "$file" "$work"
+mkdir -m 0 shut
 open; is "twenty pinned tabs" "$(shells) $(saved | wc -w)" "1 40"; shot many
 row 5; is "the list is scrolled to the new tab" "$(ask pwd)" "$work/two"
 press 90 570; is "whose row is the last one" "$(ask pwd)" "$work"
 d move 90 100; d scroll -100; sleep 0.2; row 1; shot gone
 is "a folder that is gone becomes the home folder" "$(ask pwd)" "$work"
+key ctrl+shift+d; sleep 0.3; is "but stays the saved one, also after a split" "$(saved | grep -o ":folder[^ ]*")" ":folder,$(basename "$work")"
+share() { python3 -c 'import json,sys; print([n["share"] for n in json.load(open(sys.argv[1]))["tabs"][0]["nodes"] if n["split"]])' "$file"; }
+half=$(share); drag 560 300 660 300; sleep 0.3; differs "a divider that was dragged is saved" "$(share)" "$half"
+bar() { part "8,574 500x24"; }; first=$(ask tty); sleep 5; before=$(bar); row 2; is "a folder that can't be entered becomes it too" "$(ask pwd)" "$work"; differs "in a shell of its own" "$(ask tty)" "$first"; differs "with a message" "$(bar)" "$before"; shot shut
 quit
+
+rm "$file"; open; name late; flock "$file.lock" sh -c "touch $work/locked2; sleep 0.35" & while [ ! -e locked2 ]; do sleep 0.02; done
+d key ctrl+shift+p; quit; is "a window that closes waits for another one that saves" "$(saved)" "late:$(basename "$work") "
+mv "$file" real.json; ln -s "$work/real.json" "$file"; open; name linked; key ctrl+shift+p; sleep 0.3; quit
+is "a file behind a link stays there" "$([ -L "$file" ] && echo link) $(saved | wc -w)" "link 2"; rm "$file"
+echo '{"sidebar": true, "tabs": [{"pin": "a", "name": "odd", "focused": 0, "nodes": []}]}' > "$file"
+open; key ctrl+shift+p; sleep 0.3; quit; is "a tab that Vein can't read stays in the file" "$(grep -c '"odd"' "$file") $(saved | wc -w)" "1 2"
 
 echo '{"sidebar": true, "tabs": [{' > "$file"; open; shot damaged
 is "a damaged file is kept" "$(cat "$file.damaged")" '{"sidebar": true, "tabs": [{'
 is "and Vein starts without pins" "$(shells) $(ask pwd)" "1 $work"
 key ctrl+shift+p; sleep 0.3; is "which can be made again" "$(saved | wc -w)" 1; quit
+echo "again" > "$file"; open; quit; is "and a second one takes no place" "$(cat "$file.damaged-2") $(head -c 5 "$file.damaged")" 'again {"sid'
 rm -r "$XDG_STATE_HOME"; mkdir -p "$XDG_STATE_HOME/vein"; chmod 500 "$XDG_STATE_HOME/vein"
-open; key ctrl+shift+p; is "a folder that can't be written does no harm" "$(ask pwd)" "$work"; shot readonly; quit
+open; before=$(bar); key ctrl+shift+p; differs "a folder that can't be written gives a message" "$(bar)" "$before"; is "and does no harm" "$(ask pwd)" "$work"; shot readonly; quit
 chmod 700 "$XDG_STATE_HOME/vein"
-is "nothing on standard error" "$(cat "$out/errors")" ""
-exec {DRIVE[1]}>&-
-exit $failed
+finish

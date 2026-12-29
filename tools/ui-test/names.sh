@@ -1,17 +1,8 @@
 #!/bin/bash
 # Gives tabs names of their own in the sidebar, and checks that the shell sees nothing of it. Run it
 # like tabs.sh. Needs jq.
-set -u
-root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}")
-out=$root/build/ui-test/names; rm -rf "$out"; mkdir -p "$out"
-work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); cd "$work" || exit 2
-printf '#!/bin/bash\nPS1="$ " exec bash --norc --noprofile -i\n' > "$work/shell"; chmod +x "$work/shell"
-source "$root/tools/ui-test/lib.sh"
-export HOME=$work XDG_STATE_HOME=$work/state SHELL=$work/shell; file=$XDG_STATE_HOME/vein/tabs.json
-open() { "$vein" 2>> "$out/errors" & app=$!; sleep 1; }
-quit() { key ctrl+shift+q; wait $app 2>/dev/null; }
-# The window has the name of the tab in front.
-window() { sleep 0.1; swaymsg -t get_tree | jq -r '.. | objects | select(.pid? == '$app') | .name' | head -1; }
+source "$(dirname "$0")/lib.sh"
+export HOME=$work XDG_STATE_HOME=$work/state; file=$XDG_STATE_HOME/vein/tabs.json
 saved() { sleep 0.1; jq -r '[.tabs[] | .name + "/" + (.given // "-")] | join(" ")' "$file" 2>&1; }
 title() { run "printf '\e]2;$1\a'"; }
 twice() { d move $(at_row "$1"); d down; d up; d down; d up; sleep 0.3; }
@@ -50,6 +41,11 @@ run "sleep 0.7; exit"; key alt+1; twice 1; d type "still"; sleep 0.9; d type " h
 is "another tab may close meanwhile" "$(window)" "still here"
 key alt+2; run "sleep 0.7; exit"; twice 2; d type "gone"; sleep 0.9; is "the tab itself may close too" "$(window) $(ask echo\ ok)" "still here ok"
 
+# The pane learns of the focus in the sidebar, and of nothing while the name has it.
+run "stty -icanon -echo; printf '\e[?1004h'; cat -v > focus"; twice 1; d type "wi"; "$vein" 2>> "$out/errors" & other=$!; sleep 1
+swaymsg -q '[pid='$app'] focus'; sleep 0.3; was=$(tail -c 3 focus); d type "de"; key Return; sleep 0.2
+is "a name goes on after another window had the focus" "$(window) $was $(tail -c 3 focus)" "wide [[O [[I"; kill $other; wait $other 2>/dev/null
+key ctrl+c; run "stty sane; printf '\e[?1004l'"; call "still here"
 title auto; key ctrl+shift+p; is "a pinned tab is saved with its name" "$(saved)" "auto/still here"
 key ctrl+shift+r; d type later; key Return; is "and with a new one" "$(saved)" "auto/later"
 kill -9 $app; wait $app 2>/dev/null; open; shot asleep; row 1; is "it comes back after a kill" "$(window)" later
@@ -64,6 +60,4 @@ is "a long name is cut" "$(jq -r '.tabs[0].given | length' "$file")" 200; shot c
 # As Vein wrote it before there were names.
 jq -c 'del(.tabs[].given)' "$file" > "$work/old"; cp "$work/old" "$file"; open; row 1
 is "a file from before names" "$(window)" more; quit
-is "nothing on standard error" "$(cat "$out/errors")" ""
-exec {DRIVE[1]}>&-
-exit $failed
+finish

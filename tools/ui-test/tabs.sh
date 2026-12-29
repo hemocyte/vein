@@ -2,14 +2,10 @@
 # Drives tabs and splits with a virtual keyboard and mouse, and checks what each step did.
 # Run it from the project folder after building Vein and ./tools/ui-test/build.sh:
 #   VEIN_SIZE=900x600 tools/compositor.sh tools/ui-test/tabs.sh [path to vein]
-# Screenshots go to build/ui-test/out.
-set -u
-root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}")
-out=$root/build/ui-test/out; rm -rf "$out"; mkdir -p "$out"
-work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); mkdir "$work/sub"; cd "$work" || exit 2
-printf '#!/bin/bash\nPS1="$ " exec bash --norc --noprofile -i\n' > "$work/shell"; chmod +x "$work/shell"
-source "$root/tools/ui-test/lib.sh"
-SHELL=$work/shell "$vein" 2> "$out/errors" & app=$!
+# Screenshots go to build/ui-test/tabs.
+source "$(dirname "$0")/lib.sh"
+mkdir "$work/sub"
+"$vein" 2> "$out/errors" & app=$!
 sleep 1.2
 
 run "cd sub"; left=$(ask tty); whole=$(ask "stty size")
@@ -50,8 +46,8 @@ key ctrl+shift+t; second=$(ask tty); key alt+1
 
 run "stty -ixon; cat > $work/seen"; key ctrl+q; run "after"; key ctrl+d
 is "Ctrl+Q reaches the program" "$(od -An -c "$work/seen" | tr -d ' \n')" '021after\n'
-run "seq 1 200"; d move 100 300; shot scroll-before; d scroll -5; sleep 0.4; shot scroll-after
-differs "the wheel scrolls" "$(md5sum < "$out/scroll-after.png")" "$(md5sum < "$out/scroll-before.png")"
+run "seq 1 200"; d move 100 300; bottom=$(part "18,20 100x400"); d scroll -5; sleep 0.4; shot scrolled
+differs "the wheel scrolls" "$(part "18,20 100x400")" "$bottom"
 
 d hold ctrl+shift+w; sleep 0.25; is "holding the shortcut closes only one pane" "$(shells)" 3
 # On this keyboard + is Shift with =.
@@ -61,9 +57,10 @@ key ctrl+shift+w; key ctrl+shift+w
 is "closing the last pane closes the tab" "$(ask tty)" "$second"
 is "the pane that is left gets the whole window" "$(ask "stty size")" "$whole"
 shot last
+right() { part "870,20 20x540"; }
+run "clear; seq 1 200"; d move 300 580; sleep 2; thin=$(right); d move 887 300; sleep 0.4; differs "the scroll bar grows under the pointer" "$(right)" "$thin"
+shot scroll-bar; d move 300 580; sleep 2; is "and not when that is gone" "$(right)" "$thin"
 run exit; sleep 0.4
 is "leaving the last shell closes the window" "$(kill -0 $app 2>/dev/null && echo open || echo closed)" closed
 kill $app 2>/dev/null; wait $app; is "exit code" $? 0
-is "nothing on standard error" "$(cat "$out/errors")" ""
-exec {DRIVE[1]}>&-
-exit $failed
+finish

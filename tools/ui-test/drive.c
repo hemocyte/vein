@@ -148,7 +148,8 @@ int main(void) {
             zwlr_virtual_pointer_v1_motion_absolute(ptr, now(), x, y, WIDTH, HEIGHT);
             zwlr_virtual_pointer_v1_frame(ptr);
         } else if (!strcmp(line, "down") || !strcmp(line, "up")) {
-            zwlr_virtual_pointer_v1_button(ptr, now(), 0x110, !strcmp(line, "down"));
+            // BTN_LEFT, or BTN_RIGHT for "down right".
+            zwlr_virtual_pointer_v1_button(ptr, now(), strcmp(rest, "right") ? 0x110 : 0x111, !strcmp(line, "down"));
             zwlr_virtual_pointer_v1_frame(ptr);
         } else if (!strcmp(line, "scroll")) {
             int steps = atoi(rest);

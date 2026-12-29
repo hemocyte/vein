@@ -1,11 +1,23 @@
-# Shared by the scripts in this folder. Expects $root and $app, and $work for the answers of ask.
+# Shared by the scripts in this folder. Makes a folder to work in, $work, with a plain shell, and $out in
+# build/ui-test for screenshots, called after the script unless that sets $out before. The script starts Vein, and $app is its process.
+set -u
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}")
+out=$root/build/ui-test/${out:-$(basename "$0" .sh)}; rm -rf "$out"; mkdir -p "$out"
+work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); cd "$work" || exit 2
+printf '#!/bin/bash\nPS1="$ " exec /bin/bash --norc --noprofile -i\n' > shell; chmod +x shell; export SHELL=$work/shell
 coproc DRIVE { "$root/build/ui-test/drive"; }
 failed=0
 d() { echo "$*" >&"${DRIVE[1]}"; read -r -t 10 _ <&"${DRIVE[0]}" || { echo "FAIL driver: $*"; exit 2; }; }
 key() { d key "$1"; sleep 0.25; }
 run() { d type "$1"; d key Return; sleep 0.25; }
 # The answer of a command run in the focused pane.
-ask() { rm -f "$work/a"; run "$1 > $work/a"; cat "$work/a" 2>/dev/null; }
+ask() {
+  rm -f "$work/a"; d type "$1 > $work/a"; d key Return
+  for _ in $(seq 100); do [ -s "$work/a" ] && break; sleep 0.02; done
+  sleep 0.05; cat "$work/a" 2>/dev/null
+}
+# A picture of a part of the window, to compare. The cursor blinks, so leave that out.
+part() { grim -g "$1" -t ppm - | md5sum; }
 press() { d move "$1" "$2"; d down; d up; sleep 0.2; }
 # The pause after the button is for dragging the window. A step that comes before the compositor knows of it is lost.
 drag() { d move "$1" "$2"; d down; sleep 0.05; for i in 1 2 3 4; do d move $(($1 + ($3 - $1) * i / 4)) $(($2 + ($4 - $2) * i / 4)); sleep 0.03; done; d up; sleep 0.3; }
@@ -23,3 +35,8 @@ shells() { pgrep -c -P $app; }
 shot() { grim -g "0,0 900x600" "$out/$1.png"; }
 is() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: got '$2', expected '$3'"; failed=1; fi; }
 differs() { if [ -n "$2" ] && [ "$2" != "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: '$2' is not different"; failed=1; fi; }
+open() { "$vein" 2>> "$out/errors" & app=$!; sleep 1; }
+quit() { key ctrl+shift+q; wait $app 2>/dev/null; }
+# What the title bar says.
+window() { sleep 0.1; swaymsg -t get_tree | jq -r '.. | objects | select(.pid? == '$app') | .name' | head -1; }
+finish() { is "nothing on standard error" "$(cat "$out/errors")" ""; exec {DRIVE[1]}>&-; exit $failed; }

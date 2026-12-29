@@ -1,4 +1,5 @@
-// Saves about 40 ms at start on Linux, and 40 MB of memory.
+// Saves about 40 ms at start on Linux, and 40 MB of memory. It also opens the graphics card early and finds
+// the faces of fonts.
 //
 // The Vulkan loader loads every driver on the computer: nine with Ubuntu's Mesa, of which one or
 // two fit. It reads a variable that says which ones to take, so Vein sets that while the window
@@ -138,6 +139,23 @@ HIDDEN FcPattern *FcFontMatch(FcConfig *config, FcPattern *p, FcResult *result) 
     return found;
 }
 
+// Forgets the answers, for a font that was installed after the start. Not while a thread still looks.
+void vein_fonts_again(void) {
+    pthread_mutex_lock(&kept_mutex);
+    bool busy = false;
+    for (size_t i = 0; i < kept_count; i++) busy |= !kept[i].ready;
+    if (!busy) {
+        for (size_t i = 0; i < kept_count; i++) {
+            FcPatternDestroy(kept[i].wanted);
+            if (kept[i].found) FcPatternDestroy(kept[i].found);
+        }
+        memset(kept, 0, sizeof kept);
+        kept_count = 0;
+        FcInitReinitialize();
+    }
+    pthread_mutex_unlock(&kept_mutex);
+}
+
 static FcPattern *match(const char *kind, const char *name, int weight) {
     FcPattern *p = FcPatternCreate();
     if (!p) return NULL;
@@ -260,7 +278,7 @@ static void *read_font_settings(void *unused) {
 // with the official wgpu-native.
 __attribute__((weak)) void veinOpenEarly(const char *text, size_t len);
 __attribute__((weak)) void veinCloseEarly(void);
-// A copy of the shader in `ui` (libs/ui/linux/shaders.wgsl.inc in Blood 0.0.25, MIT, Copyright (c) 2026
+// A copy of the shader in `ui` (linux/shaders.wgsl.inc in its package for Blood 0.0.25, MIT, Copyright (c) 2026
 // Anomaly). Blood doesn't let Vein read the original. When the two differ, `ui`'s own is used, and the
 // window opens 5 ms later. start.sh checks that they are the same.
 static const char shader[] = {
@@ -303,5 +321,6 @@ void vein_start_end(void) {
 #else
 void vein_start_begin(int32_t every_driver) { (void)every_driver; }
 void vein_start_end(void) {}
+void vein_fonts_again(void) {}
 int32_t vein_font_face(const uint8_t *family, size_t len, int32_t style, uint8_t *out, size_t cap) { (void)family; (void)len; (void)style; (void)out; (void)cap; return 0; }
 #endif

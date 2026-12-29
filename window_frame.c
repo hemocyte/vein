@@ -2,6 +2,7 @@
 // leaves that to every program, and `ui` has no calls for it. `ui` makes the window through libwayland,
 // and frame_wait.c sees every listener that it adds, so the window, the seat and the pointer are found
 // there. The pointer shapes come from here too, because `ui` has none for the corners.
+// It also counts key presses, so that holding a shortcut doesn't answer the question before closing.
 #include <stdint.h>
 #if defined(__linux__)
 #include <stdbool.h>
@@ -136,6 +137,9 @@ __attribute__((visibility("hidden"))) Listener vein_listener(struct wl_proxy *pr
     }
     return listener;
 }
+
+// `ui` gives up on Wayland and takes X11 when no window comes. Then these are gone too.
+__attribute__((visibility("hidden"))) void vein_connection_closes(void) { window = seat = shapes = pointer_shape = NULL; }
 
 // 1 when nobody draws a title bar around the window. VEIN_OWN_BUTTONS=1 is for the tests. Always 0 under X11.
 int32_t vein_window_bare(void) {

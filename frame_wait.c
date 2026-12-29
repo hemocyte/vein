@@ -19,6 +19,7 @@
 
 // In window_frame.c.
 HIDDEN void (**vein_listener(struct wl_proxy *proxy, void (**listener)(void)))(void);
+HIDDEN void vein_connection_closes(void);
 
 static _Atomic(struct wl_proxy *) callback;
 
@@ -33,6 +34,7 @@ HIDDEN void wl_proxy_destroy(struct wl_proxy *proxy) {
     static void (*_Atomic real)(struct wl_proxy *);
     if (!real) real = (void (*)(struct wl_proxy *))dlsym(RTLD_NEXT, "wl_proxy_destroy");
     if (callback == proxy) callback = NULL;
+    if (strcmp(wl_proxy_get_class(proxy), "wl_registry") == 0) vein_connection_closes();
     real(proxy);
 }
 

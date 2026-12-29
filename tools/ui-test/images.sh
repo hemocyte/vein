@@ -1,17 +1,12 @@
 #!/bin/bash
 # Shows pictures and reads colours off the screen. Run it like tabs.sh. Needs Python.
-set -u
-root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}")
-out=$root/build/ui-test/images; rm -rf "$out"; mkdir -p "$out"
-work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); cd "$work" || exit 2
+source "$(dirname "$0")/lib.sh"
 python3 "$root/tools/ui-test/images.py" "$work" || exit 2
-printf '#!/bin/bash\nPS1="$ " exec bash --norc --noprofile -i\n' > "$work/shell"; chmod +x "$work/shell"
-source "$root/tools/ui-test/lib.sh"
 show() { run "clear; cat $1"; sleep "${2:-0.3}"; }
 # What a program gets when it sends $1, up to the letter $2.
 answer() { ask "printf '$1'; read -rs -d $2 -t 1 x; printf '%q' \"\$x\""; }
 ground=171e1b
-KITTY_WINDOW_ID=1 VTE_VERSION=7000 SHELL=$work/shell "$vein" 2>> "$out/errors" & app=$!; sleep 1.2
+KITTY_WINDOW_ID=1 VTE_VERSION=7000 "$vein" 2>> "$out/errors" & app=$!; sleep 1.2
 
 is "programs hear that Vein draws Sixel" "$(answer '\e[c' c)" "$'\\E[?62;4;22'"
 is "and Kitty pictures" "$(answer '\e_Gi=31,s=1,v=1,a=q,f=24;AAAA\e\\\\' K)" "$'\\E_Gi=31;O'"
@@ -41,6 +36,4 @@ key ctrl+shift+t; show many 0.5; shot tab; is "and for the next tab" "$(pixel 23
 key ctrl+Tab; sleep 0.3; is "pictures come back with their tab" "$(pixel 23 20)$(pixel 468 20)$(pixel 500 350)" ff0000ff0000ff0000
 key ctrl+shift+w; key ctrl+shift+w; key ctrl+shift+w; is "closing panes leaves the others alone" "$(pixel 23 20)" ff0000
 kill $app; wait $app 2>/dev/null
-is "nothing on standard error" "$(cat "$out/errors")" ""
-exec {DRIVE[1]}>&-
-exit $failed
+finish

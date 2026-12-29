@@ -54,14 +54,18 @@ priv fn command_of(engine: Engine) -> str {
         .Node => "node --version",
         .Bun => "bun --version",
         .Blood => "blood --version",
-        .Rust => "RUSTUP_AUTO_INSTALL=0 rustc --version",
-        .Go => "GOPROXY=off go version",
+        .Rust => "env RUSTUP_AUTO_INSTALL=0 rustc --version",
+        .Go => "env GOPROXY=off go version",
     }
 }
 
 /// Files in which a project says which version it wants. rustup, asdf and mise look for them in all folders
-/// above it too.
-priv const VERSION_FILES: [str; 7] = ["rust-toolchain.toml", "rust-toolchain", ".nvmrc", ".node-version", ".tool-versions", "mise.toml", ".mise.toml"]
+/// above it too. A folder in this list can't be read as a file, so it counts as one that names a path.
+priv const VERSION_FILES: [str; 18] = [
+    "rust-toolchain.toml", "rust-toolchain", ".nvmrc", ".node-version", ".go-version", ".bun-version", ".tool-versions",
+    "mise.toml", ".mise.toml", "mise.local.toml", ".mise.local.toml", "mise/config.toml", ".mise/config.toml",
+    ".config/mise.toml", ".config/mise/config.toml", ".config/mise/config.local.toml", ".config/mise/conf.d", ".mise/conf.d",
+]
 priv const PIN_BYTES: u64 = 16_384
 
 /// Whether such a file may name a program of its own instead of a version. A stranger's project must not
@@ -78,7 +82,7 @@ fn names_a_path(pin: str) -> bool {
 }
 
 /// Whether the shell can be asked in this folder. What is in the home folder is the user's own.
-priv fn may_ask_in(folder: str, home: str) -> bool needs { std.sys.Fs } {
+fn may_ask_in(folder: str, home: str) -> bool needs { std.sys.Fs } {
     let at = folder.clone()
     loop {
         if at == home { return true }

@@ -61,12 +61,20 @@ fn command_named(name: str) -> Option<Command> {
 /// Whether the setting for `a` is also the one for `b`. All tabs share one.
 priv fn same_setting(a: Command, b: Command) -> bool { a == b || (a is .GoToTab(_) && b is .GoToTab(_)) }
 
-/// The small letter of a capital one, also for letters such as Æ.
-priv fn small(code: i32) -> i32 {
-    if (code >= 65 && code <= 90) || (code >= 0xC0 && code <= 0xDE && code != 0xD7) { code + 32 } else { code }
+/// The small letter of a capital one, also for letters such as Æ and Ł.
+fn small(code: i32) -> i32 {
+    // Keys with a name have numbers from a range without letters.
+    if code < 65 || (code >= 0xE000 && code <= 0xF8FF) || code > 0x10FFFF { return code }
+    let lower = std.text.decode_char(std.text.lower(std.text.from_scalar(code.to_u32())), 0)
+    lower.c.to_i32()
 }
 
-priv fn is_letter_key(code: i32) -> bool { small(code - 32) == code }
+/// Whether the small letter `code` has a capital one.
+fn is_letter_key(code: i32) -> bool {
+    if code < 97 || (code >= 0xE000 && code <= 0xF8FF) || code > 0x10FFFF { return false }
+    let letter = std.text.from_scalar(code.to_u32())
+    std.text.upper(letter) != letter
+}
 
 priv fn is_digit(code: i32) -> bool { code >= 49 && code <= 57 }
 
@@ -155,6 +163,14 @@ fn is_moved(own: Vec<OwnKey>, command: Command) -> bool {
     false
 }
 
+/// Whether the user copies with a key that programs also use, such as Ctrl+C.
+fn copies_with_control(own: Vec<OwnKey>) -> bool {
+    for key in own {
+        if key.command is .Copy && key.chord is .Some(chord) { return chord.ctrl && !chord.shift && !chord.alt && !chord.super_key }
+    }
+    false
+}
+
 /// Whether these are the usual keys of something that `ui` does by itself, and the user moved it.
 fn is_left_behind(own: Vec<OwnKey>, ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform) -> bool {
     if own.is_empty() || ev.kind != ui.engine.EV_KEY { return false }
@@ -178,7 +194,9 @@ fn set_key(mut own: Vec<OwnKey>, name: str, value: toml.Value) -> str {
     let (chord, wrong) = parse_chord(v, command is .GoToTab(_))
     if !wrong.is_empty() { return "the shortcut ${name}: ${wrong}" }
     for other in own {
-        if other.chord == chord { return "the shortcut ${name} has the same keys as another one" }
+        // The number of a tab has no key of its own here, and can meet another shortcut such as ctrl+5.
+        let met = if other.chord is .Some(o) && chord is .Some(c) { (o.code == 0 && o.fits(c)) || (c.code == 0 && c.fits(o)) } else { false }
+        if other.chord == chord || met { return "the shortcut ${name} has the same keys as another one" }
     }
     own.push(OwnKey { command, chord })
     ""

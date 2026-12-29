@@ -84,3 +84,21 @@ test "what is wrong with a shortcut is said" {
     assert wrong("go_to_tab = \"alt+1\"").contains("without a key")
     assert wrong("copy = \"alt+c\"\npaste = \"alt+c\"").contains("same keys")
 }
+
+test "letters outside of English work in both sizes" {
+    let pairs: [(i32, i32); 4] = [(0x142, 0x141), (0x10D, 0x10C), (0x436, 0x416), (0xE6, 0xC6)]
+    for (letter, capital) in pairs {
+        assert small(capital) == letter && small(letter) == letter
+        assert is_letter_key(letter)
+    }
+    assert !is_letter_key(43) && !is_letter_key(0xF700) && !is_letter_key(0xD7)
+}
+
+test "the numbers of tabs can't take the keys of another shortcut" {
+    let own: Vec<OwnKey> = []
+    assert set_key(mut own, "new_tab", .Str { v: "ctrl+5" }) == ""
+    assert set_key(mut own, "go_to_tab", .Str { v: "ctrl" }).contains("same keys")
+    assert set_key(mut own, "go_to_tab", .Str { v: "alt" }) == ""
+    assert set_key(mut own, "search", .Str { v: "alt+3" }).contains("same keys")
+    assert set_key(mut own, "search", .Str { v: "alt+0" }) == ""
+}

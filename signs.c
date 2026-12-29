@@ -133,7 +133,8 @@ void shape(hb_font_t *, hb_buffer_t *, const hb_feature_t *, unsigned) INSTEAD_O
 FT_UInt glyph_of(FT_Face face, FT_ULong sign) {
     pthread_once(&once, find_real);
     const FT_UInt own = real.glyph_of(face, sign);
-    return own ? own : elsewhere(sign);
+    // `load` can't put another picture in the place of one that a bitmap font owns.
+    return own || !FT_IS_SCALABLE(face) ? own : elsewhere(sign);
 }
 
 static FT_F26Dot6 size_of(FT_Face face) { return FT_MulFix(face->units_per_EM, face->size->metrics.y_scale); }
@@ -145,7 +146,8 @@ void shape(hb_font_t *font, hb_buffer_t *buffer, const hb_feature_t *features, u
     pthread_once(&once, find_real);
     unsigned length = hb_buffer_get_length(buffer);
     hb_glyph_info_t text[MOST];
-    const bool one_letter = length > 1 && length <= MOST;
+    FT_Face face = hb_ft_font_get_face(font);
+    const bool one_letter = length > 1 && length <= MOST && face && FT_IS_SCALABLE(face);
     if (one_letter) memcpy(text, hb_buffer_get_glyph_infos(buffer, NULL), length * sizeof *text);
     real.shape(font, buffer, features, feature_count);
     if (!one_letter) return;
@@ -153,8 +155,7 @@ void shape(hb_font_t *font, hb_buffer_t *buffer, const hb_feature_t *features, u
     hb_glyph_info_t *glyphs = hb_buffer_get_glyph_infos(buffer, &drawn);
     for (unsigned i = 0; i < drawn; i++) if (glyphs[i].codepoint) return;
     const FT_UInt number = elsewhere(text[0].codepoint) / GLYPHS;
-    FT_Face face = hb_ft_font_get_face(font);
-    if (!number || number == EMOJI || !face) return;
+    if (!number || number == EMOJI) return;
     FT_Face other = others[number - 1].face;
     hb_font_t **shaper = &others[number - 1].shaper;
     if (FT_Set_Char_Size(other, 0, size_of(face), 72, 72) != 0) return;

@@ -119,3 +119,82 @@ test "text outside of the rows that get drawn is left out" {
     for r in runs { left.push(r.size_milli == 0) }
     assert left == [true, true, false, false, true]
 }
+
+/// The rows that change when a frame with one of the two follows a frame with the other.
+priv fn rows_between(before: ui.engine.FrameBuffers, after: ui.engine.FrameBuffers) -> Vec<i32> {
+    let c = ChangedArea {}
+    let text = std.bytes.of_str("a").view_of()
+    let _ = c.compare(LOOK, before, text)
+    c.presented(true)
+    c.compare(LOOK, after, text)
+}
+
+priv fn with_line(run: ui.engine.TextRun) -> ui.engine.FrameBuffers {
+    let fb = ui.engine.FrameBuffers.empty()
+    fb.runs.push(run)
+    fb
+}
+
+test "the same text in another colour, size or font counts" {
+    let same = with_line(line(20.0, 0, 1))
+    assert rows_between(same, with_line(line(20.0, 0, 1))) == [0, 8]
+    assert rows_between(same, with_line(ui.engine.TextRun { rgba: [255, 0, 0, 255], ..line(20.0, 0, 1) })) == [16, 24]
+    assert rows_between(same, with_line(ui.engine.TextRun { rgba: [255, 255, 255, 128], ..line(20.0, 0, 1) })) == [16, 24]
+    assert rows_between(same, with_line(ui.engine.TextRun { size_milli: 209, ..line(20.0, 0, 1) })) == [16, 24]
+    assert rows_between(same, with_line(ui.engine.TextRun { face: ui.FACE_USER, ..line(20.0, 0, 1) })) == [16, 24]
+    let cut = std.simd.f32x4.from_array([0.0, 20.0, 5.0, 16.0])
+    assert rows_between(same, with_line(ui.engine.TextRun { clip: cut, ..line(20.0, 0, 1) })) == [16, 24]
+}
+
+priv fn half4(a: f32, b: f32, c: f32, d: f32) -> simd<f16, 4> { std.simd.f16x4.from_array([a.to_f16(), b.to_f16(), c.to_f16(), d.to_f16()]) }
+
+/// A box from 20 to 36.
+priv fn box_in(fill: simd<f16, 4>, shadow: simd<f16, 4>) -> ui.engine.QuadInst {
+    ui.engine.QuadInst {
+        rect: std.simd.f32x4.from_array([0.0, 20.0, 400.0, 16.0])
+        clip: std.simd.f32x4.from_array([0.0, 0.0, 0.0, 0.0])
+        kind: ui.engine.QUAD_RECT
+        flags: 0
+        radii: half4(0.0, 0.0, 0.0, 0.0)
+        border: half4(0.0, 0.0, 0.0, 0.0)
+        fill
+        second_ink: half4(0.0, 0.0, 0.0, 0.0)
+        shadow
+    }
+}
+
+priv fn with_box(q: ui.engine.QuadInst) -> ui.engine.FrameBuffers {
+    let fb = ui.engine.FrameBuffers.empty()
+    fb.quads.push(q)
+    fb
+}
+
+test "a box in another colour counts, and one with a shadow redraws the whole window" {
+    let none = half4(0.0, 0.0, 0.0, 0.0)
+    let red = half4(1.0, 0.0, 0.0, 1.0)
+    let same = with_box(box_in(red, none))
+    assert rows_between(same, with_box(box_in(red, none))) == [0, 8]
+    assert rows_between(same, with_box(box_in(half4(0.0, 1.0, 0.0, 1.0), none))) == [16, 24]
+    assert rows_between(same, with_box(ui.engine.QuadInst { radii: half4(4.0, 4.0, 4.0, 4.0), ..box_in(red, none) })) == [16, 24]
+    assert rows_between(same, with_box(box_in(red, half4(0.0, 0.0, 0.0, 8.0)))).is_empty()
+}
+
+priv fn cut_line(bottom: f32) -> ui.engine.FrameBuffers {
+    let fb = ui.engine.FrameBuffers.empty()
+    fb.clips.push(ui.engine.ClipRect { rect: std.simd.f32x4.from_array([0.0, 0.0, 400.0, bottom]), radii: std.simd.f32x4.from_array([0.0, 0.0, 0.0, 0.0]) })
+    let s = ui.engine.stroke_zero()
+    s.ctrl = std.simd.f32x4.from_array([0.0, 28.0, 0.0, 28.0])
+    s.end_w = std.simd.f32x4.from_array([400.0, 28.0, 1.0, 0.0])
+    // The first number is the place in `clips`.
+    let meta = std.simd.u32x4.to_array(s.meta)
+    meta[0] = 0
+    s.meta = std.simd.u32x4.from_array(meta)
+    fb.strokes.push(s)
+    fb
+}
+
+test "a line whose clip changes under the same number counts" {
+    assert rows_between(cut_line(100.0), cut_line(100.0)) == [0, 8]
+    // It is 2 points wide on both sides of 28, so it only touches the strip from 24 to 32.
+    assert rows_between(cut_line(100.0), cut_line(28.0)) == [24, 8]
+}

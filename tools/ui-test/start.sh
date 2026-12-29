@@ -1,11 +1,7 @@
 #!/bin/bash
 # Checks which graphics drivers Vein loads at start. Run it like tabs.sh, on a computer with an
 # Intel, AMD or Nvidia card.
-set -u
-root=$(cd "$(dirname "$0")/../.." && pwd); vein=$(realpath "${1:-$root/build/vein}")
-out=$root/build/ui-test/start; rm -rf "$out"; mkdir -p "$out"
-work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); cd "$work" || exit 2
-source "$root/tools/ui-test/lib.sh"
+source "$(dirname "$0")/lib.sh"
 # Starts Vein with the variables in $@, and writes down the drivers it has loaded.
 start() {
   rm -f "$work/env"

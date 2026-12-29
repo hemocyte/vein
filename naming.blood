@@ -7,7 +7,8 @@ const NAME_LETTERS: u64 = 200
 /// The room for the text of the field, in the row of the tab.
 priv const FIELD_TOP: f32 = 5.0
 priv const FIELD_H: f32 = 18.0
-priv const CTRL: u32 = 1
+/// Ctrl on Linux and Cmd on a Mac.
+const CTRL: u32 = 1
 priv const CTRL_SHIFT: u32 = 3
 priv const ALT_HELD: u32 = 4
 
@@ -91,6 +92,7 @@ fn type_name(mut app: App, win: ui.Window, ev: ui.engine.HostEvent) needs { ui.W
     let paste = ev.kind == ui.engine.EV_KEY && (ev.a == 86 || ev.a == 118) && (ev.mods & 15) == CTRL_SHIFT
     let given = if paste { ui.engine.HostEvent { mods: CTRL, a: 118, ..ev } } else { ev }
     let _ = app.naming.field.handle(win.core.host_handle(), given)
+    app.scroll = app.rows().reveal(app.scroll, app.active)
     app.redraw = true
 }
 

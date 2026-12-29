@@ -42,9 +42,10 @@ enum Drag {
     Tab { id: u64, y: f32, moving: bool }
 }
 
+/// How often Vein asks whether the shells still run, for one that ends while its terminal stays open.
+priv const LOOK_AT_SHELLS_NS: u64 = 250_000_000
+
 priv const INSERT_SIGN: i32 = 0xE227
-/// Ctrl on Linux and Cmd on a Mac.
-priv const PRIMARY_HELD: u32 = 1
 
 struct Loop {
     open: bool = true
@@ -67,15 +68,15 @@ struct Loop {
     clicked_ns: u64 = 0
     /// The pane where a mouse button went down. It gets the pointer until the button is up again.
     held: Option<u64> = .None
+    /// The button that holds that pane, or that drags something. Others do nothing until it comes up.
+    button: ui.Button = .Left
     /// The modifier keys that were last reported, as the window system counts them.
     mods: u32 = 0
     /// How many keys had gone down at the last Ctrl+Q, with or without Shift.
     quit_press: u32 = 0
 }
 
-fn elapsed(from_ns: u64, to_ns: u64) -> u64 {
-    if to_ns > from_ns { to_ns - from_ns } else { 0 }
-}
+fn elapsed(from_ns: u64, to_ns: u64) -> u64 { to_ns.saturating_sub(from_ns) }
 
 /// When a waiting frame may be drawn, at least `gap_ns` after the last one. An urgent one shows what
 /// the user just did, such as a letter that the shell answered with.
@@ -237,8 +238,29 @@ priv fn leave_link(mut app: App) {
     app.panes[i].state.dirty = true
 }
 
+/// The pointer went away from a pane. `ui` only hides the wide scroll bar when the pointer moves in the pane
+/// itself, so that gets a move to nowhere, unless its program would hear of it.
+priv fn leave_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, now_ns: u64) needs { ui.WindowHost, pty.PtySys, std.os.Libc } {
+    leave_link(mut app)
+    let .Some(pane) = app.hovered else { return }
+    app.hovered = .None
+    let .Some(i) = app.index_of(pane) else { return }
+    if !(app.panes[i].state.term.modes().mouse_tracking is vt.MouseTracking.None) { return }
+    let away = ui.terminal.PaneInput.PointerMove { col: 0, row: 0, x_pt: -1.0, y_pt: -1.0, mods: vt.KeyMods {} }
+    let _ = give_input(mut app, mut shells, win, i, away, now_ns)
+    // It looked for a link in the first cell.
+    app.panes[i].state.hover = .None
+}
+
+/// Ends a drag that something else got in the way of. What it moved so far stays.
+priv fn end_drag(mut app: App, mut st: Loop) {
+    if st.drag is .None { return }
+    st.drag = .None
+    app.unsaved = true
+}
+
 /// Handles the pointer over the sidebar.
-priv fn on_sidebar(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, now_ns: u64)
+priv fn on_sidebar(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, now_ns: u64)
     needs { FrameSys, ui.WindowHost, pty.PtySys, ReadSys, FolderSys, std.os.Libc, std.sys.Fs, std.sys.Clock }
 {
     if ev.kind == ui.engine.EV_SCROLL {
@@ -263,7 +285,7 @@ priv fn on_sidebar(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev:
         .Some(.Pin(tab)) => toggle_pin(mut app, tab, now_ns),
         .Some(.Close(tab)) => {
             let id = app.tabs[tab].id
-            if may_close(mut app, shells, .Tab(id), now_ns) { close_tab(mut app, mut shells, mut win, tab, now_ns) }
+            if may_close(mut app, shells, .Tab(id), now_ns) { close_tab(mut app, mut shells, mut leaving, mut win, tab, now_ns) }
         }
         .Some(.Button(.Quit)) => if may_close(mut app, shells, .Window, now_ns) { st.open = false }
         .Some(.Button(.Hide)) => FrameSys.hide(),
@@ -305,7 +327,7 @@ priv fn is_typing(ev: ui.engine.HostEvent) -> bool {
 }
 
 /// Handles a key while a tab is being named. A shortcut keeps the name and then does what it does.
-priv fn on_naming_key(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, now_ns: u64)
+priv fn on_naming_key(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, now_ns: u64)
     needs { ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc, FolderSys, std.sys.Fs, std.sys.Clock }
 {
     if ev.kind == ui.engine.EV_KEY {
@@ -318,14 +340,14 @@ priv fn on_naming_key(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, 
     if command_for(ev, app.platform, app.config.keys) is .Some(shortcut) {
         if shortcut is .Copy || shortcut is .Paste {
             let letter = if shortcut is .Copy { 99 } else { 118 }
-            return type_name(mut app, win, ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods: PRIMARY_HELD, a: letter, b: 0, t_ns: ev.t_ns })
+            return type_name(mut app, win, ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods: CTRL, a: letter, b: 0, t_ns: ev.t_ns })
         }
         // Ctrl+Shift+Left and Right select a word in the field.
         if !(shortcut is .Focus(_)) {
             if (ev.mods & ui.engine.MOD_REPEAT) != 0 && !repeats(shortcut) { return }
             finish_naming(mut app, mut shells, win, true, now_ns)
-            if shortcut != .NameTab { let _ = run_command(mut app, mut shells, mut win, shortcut, now_ns) }
-            st.drag = .None
+            if shortcut != .NameTab { let _ = run_command(mut app, mut shells, mut leaving, mut win, shortcut, now_ns) }
+            end_drag(mut app, mut st)
             return
         }
     }
@@ -388,9 +410,15 @@ priv fn on_drag(mut app: App, mut shells: Vec<Shell>, win: ui.Window, ev: ui.eng
 
 /// Routes the pointer: to the sidebar, to a divider, or to the pane under it.
 /// Returns true when that sent something to a program.
-priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, mut tracker: ui.terminal.InputTracker, now_ns: u64) -> bool
+priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, mut tracker: ui.terminal.InputTracker, now_ns: u64) -> bool
     needs { FrameSys, ui.WindowHost, pty.PtySys, ReadSys, FolderSys, std.os.Libc, std.sys.Fs, std.sys.Clock }
 {
+    let left = ui.engine.button_from_mods(ev.mods) is .Left
+    if ev.kind == ui.engine.EV_DOWN || ev.kind == ui.engine.EV_UP {
+        let button = ui.engine.button_from_mods(ev.mods)
+        if (st.drag is .Some(_) || st.held is .Some(_)) && button != st.button { return false }
+        st.button = button
+    }
     if st.drag is .Some(drag) {
         on_drag(mut app, mut shells, win, ev, drag, mut st, now_ns)
         return false
@@ -407,24 +435,23 @@ priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev:
     }
     hover_sidebar(mut app, st)
     let side = side_under(app, st)
-    if side != 0 && ev.kind == ui.engine.EV_DOWN && ui.engine.button_from_mods(ev.mods) is .Left {
+    if side != 0 && ev.kind == ui.engine.EV_DOWN && left {
         // The button comes up in the compositor, so nothing here may wait for it.
         FrameSys.resize(side)
         return false
     }
     if st.held is .None && st.ptr_x >= 0.0 && st.ptr_x < app.side() {
-        leave_link(mut app)
-        app.hovered = .None
-        on_sidebar(mut app, mut shells, mut win, ev, mut st, now_ns)
+        leave_pane(mut app, mut shells, win, now_ns)
+        on_sidebar(mut app, mut shells, mut leaving, mut win, ev, mut st, now_ns)
         hover_sidebar(mut app, st)
         return false
     }
-    if ev.kind == ui.engine.EV_DOWN && st.held is .None && on_side_edge(app, st) {
+    if ev.kind == ui.engine.EV_DOWN && left && st.held is .None && on_side_edge(app, st) {
         st.drag = .Some(.SideEdge(st.ptr_x - app.side()))
         return false
     }
     let line: Option<Divider> = if st.held is .None { app.layout.divider_at(st.ptr_x, st.ptr_y) } else { .None }
-    if ev.kind == ui.engine.EV_DOWN && st.held is .None {
+    if ev.kind == ui.engine.EV_DOWN && left && st.held is .None {
         if line is .Some(d) {
             st.drag = .Some(.Divider(d))
             return false
@@ -436,8 +463,9 @@ priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev:
         .Some(p) => if ev.kind == ui.engine.EV_SCROLL || app.text_area(p.area).contains(st.ptr_x, st.ptr_y) { .Some(p.pane) } else { .None },
         .None => .None,
     }
-    if app.hovered != under {
-        leave_link(mut app)
+    // While a button holds a pane, that one still hears where the pointer goes.
+    if app.hovered != under && st.held is .None {
+        leave_pane(mut app, mut shells, win, now_ns)
         app.hovered = under
     }
     // Letting go only concerns the pane where the button went down.
@@ -447,7 +475,7 @@ priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut win: ui.Window, ev:
         if ev.kind == ui.engine.EV_DOWN && over is .Some(p) { focus_pane(mut app, mut shells, win, p.pane, now_ns) }
         // The ground above the panels is what one moves a window without a title bar by. On the other
         // sides a selection that starts next to the text would move it, out of full size too.
-        if ev.kind == ui.engine.EV_DOWN && app.bare && st.ptr_y < MARGIN && ui.engine.button_from_mods(ev.mods) is .Left { FrameSys.move_along() }
+        if ev.kind == ui.engine.EV_DOWN && app.bare && st.ptr_y < MARGIN && left { FrameSys.move_along() }
         return false
     }
     if ev.kind == ui.engine.EV_DOWN {
@@ -585,6 +613,8 @@ fn run(command: [str], login_shell: str) -> u8
     trace(tracing, "start")
     StartSys.begin(0)
     let home = std.sys.Env.var("HOME") ?? ""
+    // The system names every folder without links, and Vein compares them with this one.
+    let real_home: str = try { std.sys.Fs.resolve(home)? } catch { std.sys.IoError { .. } => home.clone() }
     let path = config_path(std.sys.Env.var("XDG_CONFIG_HOME") ?? "", home)
     let (pins, saved, pins_wrong) = PinFile.open(pins_path(std.sys.Env.var("XDG_STATE_HOME") ?? "", home))
     let (file, found) = ConfigFile.open(path, std.sys.Clock.now())
@@ -607,7 +637,7 @@ fn run(command: [str], login_shell: str) -> u8
         config: move config,
         login_shell: login_shell.clone(),
         notice: "",
-        home: home.clone(),
+        home: move real_home,
         faces,
         theme: dark_theme(),
         chrome: chrome_for(dark_theme()),
@@ -627,13 +657,14 @@ fn run(command: [str], login_shell: str) -> u8
     app.height = height
     app.bare = FrameSys.bare() != 0
     let shells: Vec<Shell> = []
+    let leaving: Vec<Leaving> = []
     trace(tracing, "fonts")
     let program = if command.len > 0 { command[0].clone() } else { app.program() }
     let args: [str] = if command.len > 1 { command[1..command.len] } else { [] }
     if !open_tab(mut app, mut shells, win, program, args, std.sys.Clock.now()) {
         warn("could not start ${program}")
-        stop_all(move shells)
         win.close()
+        stop_all(move shells, move leaving)
         return 1
     }
     if !pins_wrong.is_empty() { show_message(mut app, pins_wrong, std.sys.Clock.now()) }
@@ -652,6 +683,7 @@ fn run(command: [str], login_shell: str) -> u8
     let st = Loop {}
     // When to save the pinned tabs. Later than now while another window is saving.
     let save_at_ns: u64 = 0
+    let look_at_shells_ns: u64 = 0
 
     while st.open {
         let before = std.sys.Clock.now()
@@ -664,10 +696,12 @@ fn run(command: [str], login_shell: str) -> u8
             // A pane reports an unpublished snapshot as an immediate timer, so only the frame decides.
             frame_at(st.last_present_ns, frame_gap(app), st.echo_by_ns, st.urgent)
         } else {
-            next_due(app, st.last_hidden_ns, before)
+            // No pane gets its timer before the next frame may be drawn.
+            std.num.max(next_due(app, st.last_hidden_ns, before), frame_at(st.last_present_ns, frame_gap(app), st.echo_by_ns, st.urgent))
         }
         until = std.num.min(until, std.num.min(file.next_check_ns, app.look_at_ns))
         if app.unsaved { until = std.num.min(until, save_at_ns) }
+        if !leaving.is_empty() { until = std.num.min(until, before.saturating_add(LEAVE_LOOK_NS)) }
         if app.asks() { until = std.num.min(until, before.saturating_add(ANSWER_NS)) }
         if !app.message.is_empty() { until = std.num.min(until, app.message_until_ns) }
         let sending = false
@@ -718,7 +752,7 @@ fn run(command: [str], login_shell: str) -> u8
             if ev.kind == ui.engine.EV_MODS || ev.kind == ui.engine.EV_MOVE { st.mods = ev.mods }
             if ev.kind == ui.engine.EV_BLUR { st.mods = 0 }
             if ev.kind == ui.engine.EV_DOWN || ev.kind == ui.engine.EV_MOVE || ev.kind == ui.engine.EV_UP || ev.kind == ui.engine.EV_SCROLL {
-                if on_pointer(mut app, mut shells, mut win, ev, mut st, mut tracker, now) { sent = true }
+                if on_pointer(mut app, mut shells, mut leaving, mut win, ev, mut st, mut tracker, now) { sent = true }
                 handled = true
                 continue
             }
@@ -729,16 +763,18 @@ fn run(command: [str], login_shell: str) -> u8
                 }
                 if ev.kind == ui.engine.EV_KEY { st.ended_by = .None }
             }
+            // The panes didn't see the key go down, so they don't see it come up either.
+            if app.naming.tab != 0 && ev.kind == ui.engine.EV_KEY_UP { continue }
             if app.naming.tab != 0 && is_typing(ev) {
-                on_naming_key(mut app, mut shells, mut win, ev, mut st, now)
+                on_naming_key(mut app, mut shells, mut leaving, mut win, ev, mut st, now)
                 handled = true
                 continue
             }
             if command_for(ev, app.platform, app.config.keys) is .Some(shortcut) {
                 if (ev.mods & ui.engine.MOD_REPEAT) != 0 && !repeats(shortcut) { continue }
-                if run_command(mut app, mut shells, mut win, shortcut, now) {
+                if run_command(mut app, mut shells, mut leaving, mut win, shortcut, now) {
                     // The divider may be gone now, or belong to a tab that is no longer in front.
-                    st.drag = .None
+                    end_drag(mut app, mut st)
                     handled = true
                     continue
                 }
@@ -749,8 +785,14 @@ fn run(command: [str], login_shell: str) -> u8
             if ev.kind == ui.engine.EV_FOCUS || ev.kind == ui.engine.EV_BLUR {
                 app.window_focused = ev.kind == ui.engine.EV_FOCUS
                 if app.window_focused && (app.sidebar || app.config.info_bar) { look_everywhere(mut app, now) }
-                st.drag = .None
+                end_drag(mut app, mut st)
                 st.held = .None
+                // The name keeps the keys, so no pane may think that it has them.
+                if app.window_focused && app.naming.tab != 0 {
+                    relayout(mut app, mut shells, win, false, now)
+                    handled = true
+                    continue
+                }
             }
             if forward(mut app, mut shells, win, i, ev, 0.0, 0.0, st, text, mut tracker, now) { sent = true }
             handled = true
@@ -790,7 +832,9 @@ fn run(command: [str], login_shell: str) -> u8
         if file.check(std.sys.Clock.now()) is .Some(changed_file) {
             let Parsed { config: next, problems } = move changed_file
             if problems.is_empty() {
+                let had_line = app.config.info_bar
                 apply_config(mut app, mut win, move next, move problems)
+                if app.config.info_bar && !had_line { look_everywhere(mut app, std.sys.Clock.now()) }
             } else {
                 // Half a file is worse than the settings from before.
                 app.notice = notice_for(problems)
@@ -822,13 +866,19 @@ fn run(command: [str], login_shell: str) -> u8
         }
 
         let now = std.sys.Clock.now()
+        see_off(mut leaving, now)
+        if now >= look_at_shells_ns {
+            look_at_shells_ns = now.saturating_add(LOOK_AT_SHELLS_NS)
+            for s in mut shells { s.look() }
+        }
         let i = shells.len()
         while i > 0 {
             i -= 1
             if !shells[i].alive {
                 let pane = app.panes[i].id
-                close_pane(mut app, mut shells, mut win, pane, true, now)
-                st.drag = .None
+                // The divider may be gone after this.
+                if st.drag is .Some(.Divider(_)) && app.shows(pane) { end_drag(mut app, mut st) }
+                close_pane(mut app, mut shells, mut leaving, mut win, pane, true, now)
             }
         }
         if app.none_awake() { break }
@@ -915,6 +965,6 @@ fn run(command: [str], login_shell: str) -> u8
     AskSys.give_up()
     scene.close()
     win.close()
-    stop_all(move shells)
+    stop_all(move shells, move leaving)
     0
 }

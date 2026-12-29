@@ -24,18 +24,20 @@ Never: AI, accounts, telemetry, plugins, a settings window, an SSH client.
 
 ## Speed today
 
-Medians on an Intel i5-9500T with UHD 630 graphics, 29 December 2026:
+Medians on an Intel i5-9500T with UHD 630 graphics, 29 December 2026, all with the same font in the settings. "Morning" is Vein before the work of that day:
 
-| | Vein | Alacritty |
-|---|---|---|
-| Start, ms | 21.7 | 65.6 |
-| Typing delay, full screen, ms | 2.09 | 2.65 |
-| Memory, MB | 15.1 | 43.6 |
-| Memory after 60 MB of text, MB | 31.4 | 103.6 |
-| Graphics memory, MB | 30.4 | 27.5 |
-| Plain text, MB/s | 314 | 59 |
-| Coloured text, MB/s | 184 | 65 |
-| Unicode text, MB/s | 195 | 80 |
+| | Vein | Morning | Alacritty |
+|---|---|---|---|
+| Start, ms | 16.5 | 25.6 | 67.1 |
+| Typing delay, full screen, ms | 2.03 | 2.08 | 2.63 |
+| Memory, MB | 17.1 | 23.0 | 59.1 |
+| Memory after 60 MB of text, MB | 31.8 | 37.7 | 111.7 |
+| Ten tabs with 10,000 lines each, MB | 51 | 198 | |
+| Graphics memory, MB | 30.4 | 31.9 | 27.5 |
+| Processor time per key, ms | 0.88 | 1.08 | |
+| Plain text, MB/s | 321 | 311 | 59 |
+| Coloured text, MB/s | 188 | 181 | 64 |
+| Unicode text, MB/s | 196 | 193 | 80 |
 
 [measurements.md](measurements.md) has how this was measured, and the numbers from before and after each step.
 
@@ -152,20 +154,36 @@ Not tried: old pixels under GNOME's compositor, an AMD or Nvidia card, a real X1
 
 **Start.** The graphics card opens on another thread while Vein reads its settings, and so do the shader and the pipelines. The usual fonts are looked up early and the answers kept, because `ui` asks for most of them twice. A newer Intel card needs only one of Mesa's two Intel drivers.
 
-- What is left is mostly the Vulkan loader and driver, 10 ms, and `ui`'s first frame, 5 ms.
+- The shell starts before the window, because it needs longer. It gets the size from the settings, and at once the first size that the desktop gives the window. `vein -e` waits for the window, so that a command never runs without one. A shell whose window doesn't open is ended.
+- `ui` clears its 4 MB of glyphs twice while Vein starts. `vulkan_draw.c` replaces `memset` for Vein's own code, and lets the system do it without touching that memory. It also asks Linux which rows have memory instead of reading them all.
+- Without the shaders that the driver keeps from earlier starts, two threads make the pipelines.
+- What is left: Vein's libraries take 1.3 ms, the Vulkan driver 6.5 ms with Fontconfig next to it, and the images of the window and the first frame 5 ms.
 
 **Memory.** Mesa's Intel driver no longer takes blocks of graphics memory ahead (`ANV_DEBUG=no-slab`, only while the window opens). What one frame sends to the card is in one block of 256 KB that grows, and so does the texture with glyphs, which starts with 256 of its 2048 rows. The heap goes back to the system when a pane closes.
 
+- Histories are packed. `ui` does that after three quiet seconds, and in a hidden tab eight later. `packing.blood` packs a hidden pane half a second after its last output, one page at a time while there is nothing else to do, and one that goes on printing every three seconds. The panes on screen are left to `ui`, because searching a packed history takes longer.
+- While nothing is drawn, Vein frees the graphics memory that the last frames left behind.
 - `vulkan_draw.c` counts on `ui` writing each buffer from its start, before the pass that uses it.
 
 **Typing.** Vein draws only the changed rows, on top of the last picture in the same window image, and leaves out text outside of them. The window has three images instead of four with Mesa, which is the least that Mesa allows for the way `ui` presents. Three were only tried in a display without a screen. If output stutters on a real desktop, ask for one image more in `vulkan_window.c`, for 8 MB of graphics memory.
 
 **Text.** `ui` waits up to 17 ms when a frame comes too early, and nothing got read in that time. Vein now reads on until the compositor is ready (`frame_wait.c`, Wayland only). While text pours in, a second thread reads ahead (`read_ahead.c`, Linux only). Most of the time that is left goes to `vt`.
 
+- A program that prints word by word, as compilers do, woke Vein up to 100,000 times a second. `drip.blood` notices that, and Vein then reads once a millisecond (Linux only).
+- A program often draws one picture with several writes. When the output looks unfinished, `redraws.blood` lets the frame wait up to 1 ms for the next write, and 4 ms at most.
+- In a flood of pictures marked with mode 2026, the last finished one in each read is shown. Before, only the end of the flood was.
+- For a second after a key, panes without the focus are read for 0.3 ms at a time, so that the next key doesn't wait for them.
+
+**Idle.** `ui` made a frame for every blink of the cursor, also of a steady one. Vein now lets it blink only when a program asks for that, so a quiet window draws nothing. After sending a frame, `ui` asks the driver whether it is done, which costs a fifth of a key. The answer is always no, so `vulkan_draw.c` doesn't pass the question on.
+
 Tried and left out:
 
 | | Result |
 |---|---|
+| Packing the history of a pane on screen while it prints | 42 to 23 MB, but a search letter takes 25 ms instead of 14 and a new font size 22 instead of 10 |
+| Fewer frames for a flooding pane next to the one in use, 100 ms apart | Typing 13 to 4.6 ms, but that pane shows 14 frames a second instead of 32 |
+| 30 frames a second for steady output | 27 to 40% less processor time, but text comes 10 to 19 ms later |
+| Reading the graphics driver ahead from the disk | 2 ms sooner when nothing is in memory, 0.2 ms later at every other start |
 | One thread per pipeline | 1.5 ms slower start, 2 MB more memory |
 | Fewer heaps for malloc, trimming the heap after start | Less than 0.5 MB |
 | Mailbox instead of FIFO | No faster, and needs a fourth image |

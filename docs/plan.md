@@ -31,13 +31,15 @@ Medians on an Intel i5-9500T with UHD 630 graphics, 29 December 2026, all with t
 | Start, ms | 16.5 | 25.6 | 67.1 |
 | Typing delay, full screen, ms | 2.03 | 2.08 | 2.63 |
 | Memory, MB | 17.1 | 23.0 | 59.1 |
-| Memory after 60 MB of text, MB | 31.8 | 37.7 | 111.7 |
+| Memory after 60 MB of text, MB | 43.6 | 37.7 | 111.7 |
 | Ten tabs with 10,000 lines each, MB | 51 | 198 | |
 | Graphics memory, MB | 30.4 | 31.9 | 27.5 |
 | Processor time per key, ms | 0.88 | 1.08 | |
-| Plain text, MB/s | 321 | 311 | 59 |
-| Coloured text, MB/s | 188 | 181 | 64 |
-| Unicode text, MB/s | 196 | 193 | 80 |
+| Plain text, MB/s | 290 | 311 | 59 |
+| Coloured text, MB/s | 189 | 181 | 64 |
+| Unicode text, MB/s | 190 | 193 | 80 |
+
+Vein keeps 10,000 lines in this test. In the morning it kept only 4,500 of them, which took 12 MB less and made plain text 10% faster. About five seconds after the last output the history is packed, and that difference is gone.
 
 [measurements.md](measurements.md) has how this was measured, and the numbers from before and after each step.
 
@@ -162,6 +164,7 @@ Not tried: old pixels under GNOME's compositor, an AMD or Nvidia card, a real X1
 **Memory.** Mesa's Intel driver no longer takes blocks of graphics memory ahead (`ANV_DEBUG=no-slab`, only while the window opens). What one frame sends to the card is in one block of 256 KB that grows, and so does the texture with glyphs, which starts with 256 of its 2048 rows. The heap goes back to the system when a pane closes.
 
 - Histories are packed. `ui` does that after three quiet seconds, and in a hidden tab eight later. `packing.blood` packs a hidden pane half a second after its last output, one page at a time while there is nothing else to do, and one that goes on printing every three seconds. The panes on screen are left to `ui`, because searching a packed history takes longer.
+- `vt` works out the room for a history once, from the first width of the pane, and for 240 columns at most. The first tab starts in the size from the settings, so in a full-screen window it kept 4,500 of 10,000 lines. Vein now makes the room larger when a pane gets wider, and asks for more lines above 240 columns.
 - While nothing is drawn, Vein frees the graphics memory that the last frames left behind.
 - `vulkan_draw.c` counts on `ui` writing each buffer from its start, before the pass that uses it.
 
@@ -172,7 +175,7 @@ Not tried: old pixels under GNOME's compositor, an AMD or Nvidia card, a real X1
 - A program that prints word by word, as compilers do, woke Vein up to 100,000 times a second. `drip.blood` notices that, and Vein then reads once a millisecond (Linux only).
 - A program often draws one picture with several writes. When the output looks unfinished, `redraws.blood` lets the frame wait up to 1 ms for the next write, and 4 ms at most.
 - In a flood of pictures marked with mode 2026, the last finished one in each read is shown. Before, only the end of the flood was.
-- For a second after a key, panes without the focus are read for 0.3 ms at a time, so that the next key doesn't wait for them.
+- For a second after a key, panes without the focus are read for 0.3 ms at a time, so that the next key doesn't wait for them. They are also shown only every 100 ms then instead of every 33, because a letter that comes while the screen takes such a frame has to wait for the next one.
 
 **Idle.** `ui` made a frame for every blink of the cursor, also of a steady one. Vein now lets it blink only when a program asks for that, so a quiet window draws nothing. After sending a frame, `ui` asks the driver whether it is done, which costs a fifth of a key. The answer is always no, so `vulkan_draw.c` doesn't pass the question on.
 
@@ -181,7 +184,6 @@ Tried and left out:
 | | Result |
 |---|---|
 | Packing the history of a pane on screen while it prints | 42 to 23 MB, but a search letter takes 25 ms instead of 14 and a new font size 22 instead of 10 |
-| Fewer frames for a flooding pane next to the one in use, 100 ms apart | Typing 13 to 4.6 ms, but that pane shows 14 frames a second instead of 32 |
 | 30 frames a second for steady output | 27 to 40% less processor time, but text comes 10 to 19 ms later |
 | Reading the graphics driver ahead from the disk | 2 ms sooner when nothing is in memory, 0.2 ms later at every other start |
 | One thread per pipeline | 1.5 ms slower start, 2 MB more memory |

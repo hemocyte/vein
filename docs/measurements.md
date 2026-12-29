@@ -348,3 +348,23 @@ Tried, and left out:
 - Drawing at once instead of 8 ms later when a second picture follows a pause: htop shows its picture after 0.6 ms instead of 7.7. But a shell command then takes 69 frames instead of 60 and 15% more processor time.
 - 30 frames a second for steady output: 40% less processor time for the agent at 60 pictures a second and for small output, 27% less for tmux. But text comes 17 ms later on average.
 - Leaving out frames where nothing changed: only vim has them, 13 of 71. It saves 6% of the graphics time and nothing of Vein's processor time.
+
+## Whole histories, and typing next to a flood, 29 December 2026
+
+The first tab now keeps all lines from the settings. 12,000 numbered lines in a full-screen window: before, the oldest one left was 7,425, now it is 1,350. The other pane in the second table prints without end, with 180 keys typed above it:
+
+| | Before | After |
+|---|---|---|
+| Memory one second after a lot of text, MB | 14.6 | 26.4 |
+| The same, six seconds after, MB | 6.4 | 6.6 |
+| Plain text, two runs, MB/s | 320, 322 | 294, 286 |
+| Coloured text, two runs, MB/s | 192, 187 | 182, 197 |
+| Unicode text, two runs, MB/s | 194, 195 | 190, 190 |
+
+| | Before | After |
+|---|---|---|
+| Typing delay, median, ms | 9.5 | 2.7 |
+| Nine of ten keys are faster than, ms | 24.7 | 5.7 |
+| Frames a second meanwhile | 35 | 19 |
+
+Typing without such a pane is the same, 2.07 and 2.04 ms.

@@ -698,7 +698,8 @@ fn run(command: [str], login_shell: str) -> u8
             frame_at(st.last_present_ns, frame_gap(app), st.echo_by_ns, st.urgent)
         } else {
             // No pane gets its timer before the next frame may be drawn.
-            std.num.max(next_due(app, st.last_hidden_ns, before), frame_at(st.last_present_ns, frame_gap(app), st.echo_by_ns, st.urgent))
+            let due = std.num.min(next_due(app, st.last_hidden_ns, before), next_packing(app))
+            std.num.max(due, frame_at(st.last_present_ns, frame_gap(app), st.echo_by_ns, st.urgent))
         }
         until = std.num.min(until, std.num.min(file.next_check_ns, app.look_at_ns))
         if app.unsaved { until = std.num.min(until, save_at_ns) }
@@ -951,6 +952,8 @@ fn run(command: [str], login_shell: str) -> u8
                 if app.sidebar || app.config.info_bar { look_everywhere(mut app, st.last_present_ns.saturating_add(LOOK_AFTER_NS)) }
             }
             st.first_frame = false
+        } else if count == 0 && !got_output {
+            pack_a_page(mut app, now)
         }
     }
 

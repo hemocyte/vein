@@ -255,3 +255,25 @@ Vein's own layer on Vulkan (`vulkan_*.c`) against wgpu-native with twelve patche
 - Making the first images of the window on another thread, as one of the patches did, is not worth it any more. It takes 0.7 ms. The first card is there after 5.6 ms, the last pipeline after 7.8 ms and the first picture after 18.5 ms.
 
 Pictures of the same 18 very full screens are the same to the last pixel, under Wayland, under X11 (Xwayland) and drawn by the processor. So are 27 others at 100%, 150% and 200%, with splits, the sidebar, a picture, emoji, the search, a light theme, a message, and after another window size.
+
+## Long histories, 29 December 2026
+
+What 10,000 lines cost in `vt`, in kB, and how long one page of 256 kB takes. A line takes room for the whole width of the window:
+
+| Text, columns | Unpacked | Packed | Packing a page, µs | Worst page, µs |
+|---|---|---|---|---|
+| 12 colours a line, 213 | 17,700 | 230 | 210 | 590 |
+| `git log -p`, 213 | 18,200 | 460 | 390 | 1,150 |
+| `git log -p`, 80 | 7,800 | 370 | 690 | 1,500 |
+| List of files, 213 | 17,700 | 700 | 540 | 950 |
+
+`vt` never packs the page with the screen and one or two around it, so a packed pane still has about 0.75 MB. Memory of the window in MB, before and after `packing.blood`:
+
+| | Before | After |
+|---|---|---|
+| Ten tabs with 10,000 lines each, one second after the last output | 196 | 56 |
+| The same, 15 seconds later | 35 | 35 |
+| Three hidden tabs that print 1,500 lines a second | 73 | 32 |
+| Typing delay in front of those three, ms | 2.12 | 2.11 |
+
+Vein leaves the pane on screen to `ui`, which packs it after three quiet seconds. Packing it also while it goes on printing was tried, with 10,000 lines in it. That took 23 MB instead of 42, but a search letter then took 25 ms instead of 14, and a new font size 22 ms instead of 10.

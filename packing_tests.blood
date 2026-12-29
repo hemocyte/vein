@@ -1,0 +1,51 @@
+namespace vein
+
+test "a pane that did nothing needs no packing" {
+    assert Packing {}.due() == std.u64.MAX
+}
+
+test "a hidden pane is packed soon after its last output" {
+    let p = Packing {}
+    p.touch(1_000_000_000)
+    p.touch(1_200_000_000)
+    assert p.due() == 1_700_000_000
+}
+
+test "a hidden pane that never gets quiet is packed too" {
+    let p = Packing {}
+    for i in 10..60 { p.touch(i * 100_000_000) }
+    assert p.due() == 4_000_000_000
+}
+
+test "what a pane printed on screen does not hurry it once it is hidden" {
+    let p = Packing {}
+    p.touch(1_000_000_000)
+    p.hide(9_000_000_000)
+    assert p.due() == 9_500_000_000
+}
+
+test "a quiet pane is packed to the end" {
+    let p = Packing {}
+    p.hide(0)
+    for i in 0..100 { assert !p.step(1, true, 500_000_000 + i) }
+    assert p.step(1, false, 600_000_000)
+    assert p.due() == std.u64.MAX
+}
+
+test "a pane that goes on printing gets one history at a time" {
+    let p = Packing {}
+    p.touch(0)
+    p.touch(3_000_000_000)
+    for i in 0..63 { assert !p.step(1, true, 3_000_000_001) }
+    assert p.step(1, true, 3_000_000_002)
+    assert p.due() == 3_500_000_000
+}
+
+test "a short history gives its room back once the pane is quiet" {
+    let p = Packing {}
+    p.hide(0)
+    assert p.should_trim(1, 500_000_000)
+    assert !p.should_trim(0, 500_000_000)
+    assert !p.should_trim(1, 100_000_000)
+    assert p.should_trim(8, 100_000_000)
+}

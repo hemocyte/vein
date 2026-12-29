@@ -1,0 +1,81 @@
+/// When the history of a hidden tab gets packed. In a wide window `vt` keeps 10,000 lines in 17 MB, or packed
+/// in less than 1 MB. `ui` packs the history of a pane too, but only after three seconds in which nothing at
+/// all happened in it, and then a hidden tab takes another eight. That is left to do for the panes on screen,
+/// because searching and a new size take longer with a packed history.
+namespace vein
+
+/// How long a hidden pane has to be quiet first. The user may only be passing through.
+priv const PACK_QUIET_NS: u64 = 500_000_000
+/// A hidden pane that never gets quiet is packed this often.
+priv const PACK_STEADY_NS: u64 = 3_000_000_000
+/// Most pages at a time in a pane that goes on printing, about 10,000 lines of a wide window. Without an end,
+/// a flood would have its pages packed only to throw them away.
+priv const PACK_STEADY_PAGES: u64 = 64
+/// The heap keeps the room of packed pages until it is asked. Asking takes a millisecond, so for a pane that
+/// goes on printing it has to be worth it. Such a pane also needs the room again soon.
+priv const PACK_FREE_PAGES: u64 = 8
+
+@derive(Copy, Eq, Show)
+struct Packing {
+    /// Since when there may be something to pack.
+    since_ns: Option<u64> = .None
+    /// When the pane last printed something, or was hidden.
+    touched_ns: u64 = 0
+    /// How many pages were packed since `since_ns`.
+    pages: u64 = 0
+}
+
+/// The tab of the pane was hidden. Scrolling, searching or a new size may have unpacked its history.
+fn Packing.hide(mut p: Packing, now_ns: u64) { p = Packing { since_ns: .Some(now_ns), touched_ns: now_ns } }
+
+/// The pane printed something.
+fn Packing.touch(mut p: Packing, now_ns: u64) {
+    p.touched_ns = now_ns
+    if p.since_ns is .None { p.since_ns = .Some(now_ns) }
+}
+
+/// When the next page may be packed, if the pane is hidden.
+fn Packing.due(p: Packing) -> u64 {
+    let .Some(since) = p.since_ns else { return std.u64.MAX }
+    std.num.min(p.touched_ns.saturating_add(PACK_QUIET_NS), since.saturating_add(PACK_STEADY_NS))
+}
+
+priv fn Packing.is_quiet(p: Packing, now_ns: u64) -> bool { elapsed(p.touched_ns, now_ns) >= PACK_QUIET_NS }
+
+/// One more page was packed, or none was left. Returns true when that ends this round.
+fn Packing.step(mut p: Packing, pages: u64, more: bool, now_ns: u64) -> bool {
+    p.pages += pages
+    if more && (p.pages < PACK_STEADY_PAGES || p.is_quiet(now_ns)) { return false }
+    p.since_ns = if more { .Some(now_ns) } else { .None }
+    p.pages = 0
+    true
+}
+
+/// Whether the room of `freed` packed pages should go back to the system after a round.
+fn Packing.should_trim(p: Packing, freed: u64, now_ns: u64) -> bool {
+    freed >= if p.is_quiet(now_ns) { 1 } else { PACK_FREE_PAGES }
+}
+
+/// When the next page of any hidden pane may be packed.
+fn next_packing(app: App) -> u64 {
+    let due = std.u64.MAX
+    for p in app.panes { if !app.shows(p.id) { due = std.num.min(due, p.packing.due()) } }
+    due
+}
+
+/// Packs one page, which takes up to 1.5 ms, so a key never waits longer than that. Each pane needs room to
+/// work in until it is done, so the panes go one after the other.
+fn pack_a_page(mut app: App, now_ns: u64) {
+    for i in 0..app.panes.len() {
+        if app.shows(app.panes[i].id) || app.panes[i].packing.due() > now_ns { continue }
+        let report = app.panes[i].state.compress_now(1)
+        app.freed += report.pages_compressed
+        let ended = app.panes[i].packing.step(report.pages_compressed, report.has_more, now_ns)
+        // `ui` asks the heap only for what it packed itself.
+        if ended && app.panes[i].packing.should_trim(app.freed, now_ns) {
+            app.freed = 0
+            let _ = std.mem.trim_heap()
+        }
+        return
+    }
+}

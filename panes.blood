@@ -31,6 +31,7 @@ struct Pane {
     engine: Option<EngineAt> = .None
     /// Set when it printed something since then.
     printed: bool = false
+    packing: Packing = Packing {}
 }
 
 /// The folder to start in next time.
@@ -105,6 +106,8 @@ struct App {
     hovered: Option<u64> = .None
     /// Set when something outside the panes changed, such as the sidebar.
     redraw: bool = false
+    /// How many pages were packed since the heap gave its free room back.
+    freed: u64 = 0
     priv next_id: u64 = 1
 }
 
@@ -423,7 +426,10 @@ priv fn current_folder(app: App, shells: Vec<Shell>) -> str needs { FolderSys } 
 priv fn show_tab(mut app: App, tab: u64, now_ns: u64) {
     leave_link(mut app)
     app.hovered = .None
-    if app.active < app.tabs.len() { app.tabs[app.active].left_ns = now_ns }
+    if app.active < app.tabs.len() {
+        app.tabs[app.active].left_ns = now_ns
+        for i in 0..app.panes.len() { if app.shows(app.panes[i].id) { app.panes[i].packing.hide(now_ns) } }
+    }
     app.active = tab
     if app.naming.tab != app.tabs[tab].id { app.naming = Naming {} }
     app.tabs[tab].unseen = false
@@ -709,6 +715,7 @@ fn look_everywhere(mut app: App, at_ns: u64) {
 /// Pane `i` printed something.
 fn note_output(mut app: App, i: u64, now_ns: u64) {
     app.panes[i].printed = true
+    app.panes[i].packing.touch(now_ns)
     let .Some(t) = app.tab_of(app.panes[i].id) else { return }
     if app.look_at_ns == std.u64.MAX && app.wants_folder(t) {
         app.look_at_ns = std.num.max(now_ns.saturating_add(LOOK_AFTER_NS), app.looked_ns.saturating_add(LOOK_GAP_NS))

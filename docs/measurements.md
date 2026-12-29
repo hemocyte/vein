@@ -277,3 +277,31 @@ What 10,000 lines cost in `vt`, in kB, and how long one page of 256 kB takes. A 
 | Typing delay in front of those three, ms | 2.12 | 2.11 |
 
 Vein leaves the pane on screen to `ui`, which packs it after three quiet seconds. Packing it also while it goes on printing was tried, with 10,000 lines in it. That took 23 MB instead of 42, but a search letter then took 25 ms instead of 14, and a new font size 22 ms instead of 10.
+
+## Starting sooner, 29 December 2026
+
+The first column is the main branch, the second the branch before these changes. Medians, all programs in turn, with a font in the settings, on an Intel card:
+
+| | Main | Before | After |
+|---|---|---|---|
+| Start, ms | 25.9 | 23.9 | 16.4 |
+| Launch until the shell runs, ms | 19.3 | 18.3 | 2.9 |
+| Prompt of plain bash on screen, ms | 35.3 | 33.0 | 15.3 |
+| Prompt of zsh without settings, ms | 52.6 | 51.2 | 36.7 |
+| Prompt of zsh with oh-my-zsh and fnm, ms | 115.9 | 113.8 | 100.1 |
+| Start without compiled shaders, ms | 148 | 140 | 92 |
+| Start with Vein and its libraries not in memory, ms | 85 | 80 | 70 |
+| Memory, MB | 23.1 | 17.1 | 17.0 |
+| Graphics memory, MB | 31.9 | 30.4 | 30.4 |
+| Typing delay, full screen, ms | 2.09 | 2.02, 2.03 | 2.08, 2.07 |
+| Typing delay, 800x600, ms | 2.03 | 2.10 | 2.06 |
+
+- A new tab takes 1.6 ms to its shell and 2.6 ms to its picture, a split 1.8 and 2.9 ms, and waking a pinned tab 1.7 and 2.5 ms. Starting an empty program takes 0.6 ms.
+- What is left of a start: 2.0 ms until Vein's first line, of which its libraries take 1.3 ms. Then 6.5 ms for the Vulkan driver, 5.4 ms at the same time for Fontconfig, and 5 ms for the images of the window and the first frame.
+
+Tried, and not worth it:
+
+- Loading the Vulkan driver on a thread of its own: 15.8 ms both ways. The Vulkan loader and Vein then wait for each other.
+- Showing the Vulkan loader only the file of the right driver: less than 0.1 ms.
+- Making the surface of the window before the device, with the fonts on two threads: 15.6 ms both ways. The main thread waits for Fontconfig then.
+- Reading the driver ahead from the disk: 58.2 ms before and 56.2 ms after when nothing is in memory, but 16.9 and 17.1 ms when it is.

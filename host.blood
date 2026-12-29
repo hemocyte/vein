@@ -970,6 +970,7 @@ fn run(command: [str], login_shell: str) -> u8
             }
             st.first_frame = false
         } else if count == 0 && !got_output {
+            AreaSys.free_old()
             pack_a_page(mut app, now)
         }
     }

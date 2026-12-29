@@ -93,6 +93,10 @@ uint64_t vulkan_done(void) {
 
 uint64_t vulkan_known_done(void) { return done; }
 
+void vulkan_free_old(void) {
+    if (waste_count && !now && !vulkan_is_lost()) vulkan_done();
+}
+
 void vulkan_wait_for(uint64_t number) {
     for (size_t i = 0; i < sizeof works / sizeof works[0]; i++) {
         if (&works[i] == now || works[i].number != number || number <= done) continue;

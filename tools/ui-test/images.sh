@@ -32,6 +32,10 @@ there=$(asks f "$work/photo.png"); gone=$(asks f "$work/nothing.png"); is "and V
 echo "      it says $there"
 show "photo photo" 1.5
 is "two photos of 12 megapixels" "$(pixel 100 100)$(pixel 100 400)" 0000ff0000ff; shot photos
+# What was only needed to send them to the graphics card is free again before the next frame. In MiB.
+graphics() { for f in /proc/$app/fdinfo/*; do awk '/^drm-total/ {s += $2 / ($3 == "MiB" ? 1 : 1024)} END {print int(s)}' "$f" 2>/dev/null; done | sort -n | tail -1; }
+sleep 1.5; held=$(graphics); key x; sleep 0.5; key BackSpace; sleep 0.5; held=$((held - $(graphics)))
+is "nothing of them stays behind" "$([ $held -lt 3 ] && echo yes || echo "no, $held MiB")" yes
 show many 0.5; shot many
 key ctrl+shift+d; show many 0.5; key ctrl+shift+e; show raw; shot panes
 is "two panes full of pictures leave room for a third" "$(pixel 500 350)" ff0000

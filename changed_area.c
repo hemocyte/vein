@@ -80,6 +80,10 @@ int32_t vein_changed_rows_done(void) {
 // wait for that.
 void vein_next_image(void) { vulkan_next_image(); }
 
+// A frame frees what the ones before it left behind, such as the memory that a large picture came in.
+// While nothing is drawn, this does it.
+void vein_free_old(void) { vulkan_free_old(); }
+
 // Which rows the next frame draws, after `vein_changed_rows`: a top and a bottom in pixels. Returns 0 when
 // that is the whole window. After another answer the frame only fits the image that waits for it. When
 // that one goes away, `ui` gets none, and Vein makes a whole frame.
@@ -94,6 +98,7 @@ int32_t vein_rows_to_draw(int32_t *rows, size_t len) {
 }
 #else
 void vein_next_image(void) {}
+void vein_free_old(void) {}
 int32_t vein_rows_to_draw(int32_t *rows, size_t len) { (void)rows; (void)len; return 0; }
 void vein_changed_rows(const int32_t *rows, size_t len) { (void)rows; (void)len; }
 int32_t vein_changed_rows_done(void) { return 0; }

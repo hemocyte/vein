@@ -191,6 +191,7 @@ static void asks(void) {
 static int waiting = -1;
 int vulkan_waiting_image(void) { return waiting; }
 void vulkan_next_image(void) {}
+void vulkan_free_old(void) {}
 
 // Draws a frame in `image` in which only these rows change, and says whether that was from `top` to
 // `bottom`. A top of -1 means the whole window.

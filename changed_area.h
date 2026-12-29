@@ -18,4 +18,6 @@ bool rows_promised(void);
 // In vulkan_window.c. The image that waits for the next frame, or -1, and a request to get one ready.
 int vulkan_waiting_image(void);
 void vulkan_next_image(void);
+// In vulkan_draw.c.
+void vulkan_free_old(void);
 #pragma GCC visibility pop

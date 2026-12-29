@@ -17,6 +17,8 @@ extern service AreaSys {
     fn clear_to(rgb: i32) -> i32 = "vein_clear_to"
     /// Call it after a present. The next frame then starts without waiting for the graphics driver.
     priv fn next_image() = "vein_next_image"
+    /// Call it when there is nothing to draw. It frees the graphics memory that the last frames left behind.
+    priv fn free_old() = "vein_free_old"
 }
 
 priv const STRIP: f32 = 8.0

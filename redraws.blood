@@ -1,0 +1,14 @@
+/// When a picture of what a program draws is ready to be shown.
+namespace vein
+
+/// What a program sends after a picture that must not be shown before it is finished.
+priv const PICTURE_END: [u8] = b"\x1b[?2026l"
+
+/// Where the last picture ends that a program finished in `piece`, when it marks them (mode 2026). 0 when none
+/// does. `ui` shows a picture only when a piece ends outside of one, and in a flood of pictures none may.
+fn end_of_picture(piece: [u8]) -> u64 {
+    match piece.rfind(PICTURE_END) {
+        .Some(at) => at + PICTURE_END.len,
+        .None => 0,
+    }
+}

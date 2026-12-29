@@ -1,0 +1,8 @@
+namespace vein
+
+test "the last finished picture is found" {
+    assert end_of_picture(b"") == 0
+    assert end_of_picture(b"all\x1b[?2026h") == 0
+    assert end_of_picture(b"one\x1b[?2026l") == 11
+    assert end_of_picture(b"one\x1b[?2026l\x1b[?2026htwo\x1b[?2026l\x1b[?2026hthree") == 30
+}

@@ -219,7 +219,11 @@ priv fn read_shell(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64,
         if !any { note_output(mut app, i, now) }
         any = true
         let actions: Vec<ui.terminal.PaneAction> = []
-        app.panes[i].state.feed_local_deferred(std.buf.slice<u8>(rx, 0, n), now, limits, mut actions)
+        let piece = std.buf.slice<u8>(rx, 0, n)
+        // Once for every frame is enough.
+        let shown = if app.panes[i].state.term.modes().sync_output && !app.panes[i].state.dirty { end_of_picture(piece) } else { 0 }
+        if shown > 0 { app.panes[i].state.feed_local_deferred(piece[0..shown], now, limits, mut actions) }
+        app.panes[i].state.feed_local_deferred(piece[shown..n], now, limits, mut actions)
         run_output(mut app, mut shells, win, i, announce_sixel(move actions), now)
         now = std.sys.Clock.now()
     }

@@ -67,6 +67,12 @@ priv fn system_faces(mut win: ui.Window) -> Faces needs { ui.WindowHost } {
     }
 }
 
+/// The regular face of the system's font for all four, which needs no search.
+fn plain_faces() -> Faces {
+    let regular = ui.FACE_MONO
+    Faces { regular, bold: regular, italic: regular, bold_italic: regular }
+}
+
 /// Binds the faces of `family`, or of the system's font for "". `.None` when it isn't installed.
 fn bind_faces(mut win: ui.Window, family: str) -> Option<Faces> needs { ui.WindowHost, FaceSys } {
     if known_faces(mut win, family) is .Some(faces) { return .Some(faces) }

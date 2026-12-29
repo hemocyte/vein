@@ -140,6 +140,27 @@ HIDDEN FcPattern *FcFontMatch(FcConfig *config, FcPattern *p, FcResult *result) 
     return found;
 }
 
+// Keeps an answer that is known already. `found` may be NULL, for no font.
+static void keep(const char *kind, const char *name, int weight, FcPattern *found) {
+    FcPattern *p = FcPatternCreate();
+    if (!p) return;
+    FcPatternAddString(p, kind, (const FcChar8 *)name);
+    FcPatternAddInteger(p, FC_WEIGHT, weight);
+    pthread_mutex_lock(&kept_mutex);
+    size_t i = 0;
+    while (i < kept_count && !FcPatternEqual(kept[i].wanted, p)) i++;
+    if (i == kept_count && i < sizeof kept / sizeof kept[0]) {
+        if (found) FcPatternReference(found);
+        kept[i].wanted = p;
+        kept[i].found = found;
+        kept[i].ready = true;
+        kept_count++;
+        p = NULL;
+    }
+    pthread_mutex_unlock(&kept_mutex);
+    if (p) FcPatternDestroy(p);
+}
+
 // Forgets the answers, for a font that was installed after the start. Not while a thread still looks.
 void vein_fonts_again(void) {
     pthread_mutex_lock(&kept_mutex);
@@ -242,8 +263,15 @@ static int face_name(const char *family, int style, char *out, size_t cap) {
     FcChar8 *name;
     int n = 0;
     if (FcPatternGetString(found, FC_POSTSCRIPT_NAME, 0, &name) == FcResultMatch) n = snprintf(out, cap, "%s", (const char *)name);
+    if (n <= 0 || (size_t)n >= cap) n = 0;
+    if (n) {
+        // `ui` asks for this name next, as a family first. Without these it would search all fonts twice more.
+        const int weight = style & BOLD ? FC_WEIGHT_BOLD : FC_WEIGHT_REGULAR;
+        keep(FC_FAMILY, out, weight, NULL);
+        keep(FC_POSTSCRIPT_NAME, out, weight, found);
+    }
     FcPatternDestroy(found);
-    return n > 0 && (size_t)n < cap ? n : 0;
+    return n;
 }
 
 // The name of a face in its font file, for `ui`. An empty `family` is the usual font. Returns the
@@ -256,6 +284,17 @@ int32_t vein_font_face(const uint8_t *family, size_t len, int32_t style, uint8_t
     return face_name(name, style, (char *)out, cap);
 }
 
+// Finds the four faces of `family`. Returns whether it has a regular one.
+static bool look_up_faces(const char *family) {
+    char name[128];
+    if (!face_name(family, 0, name, sizeof name)) return false;
+    for (int style = 1; style < 4; style++) face_name(family, style, name, sizeof name);
+    return true;
+}
+
+// The font from the settings, or nothing for the usual one.
+static char wanted_family[128];
+
 static void *read_font_settings(void *unused) {
     FcInit();
     // What `ui_text_create` and fonts.blood ask for, in that order.
@@ -264,14 +303,7 @@ static void *read_font_settings(void *unused) {
     look_up(FC_FAMILY, "monospace", FC_WEIGHT_REGULAR);
     look_up(FC_FAMILY, "sans-serif", FC_WEIGHT_LIGHT);
     look_up(FC_FAMILY, "DejaVu Sans", FC_WEIGHT_REGULAR);
-    for (int style = 0; style < 4; style++) {
-        char name[128];
-        const int n = face_name("", style, name, sizeof name);
-        if (!n) continue;
-        // `ui` tries every name as a family first.
-        look_up(FC_FAMILY, name, style & BOLD ? FC_WEIGHT_BOLD : FC_WEIGHT_REGULAR);
-        look_up(FC_POSTSCRIPT_NAME, name, style & BOLD ? FC_WEIGHT_BOLD : FC_WEIGHT_REGULAR);
-    }
+    if (!wanted_family[0] || !look_up_faces(wanted_family)) look_up_faces("");
     return unused;
 }
 
@@ -282,6 +314,13 @@ HIDDEN void vulkan_opened(void);
 static pthread_t fonts;
 static bool reading, selected, no_layer, no_slab;
 static bool with_next_program, begun;
+
+// The font that the text will have. Call this before `vein_start_begin`.
+void vein_start_font(const uint8_t *family, size_t len) {
+    if (len >= sizeof wanted_family) return;
+    memcpy(wanted_family, family, len);
+    wanted_family[len] = '\0';
+}
 
 // Call this as early as possible, and before the window opens. `every_driver` is for when the chosen
 // ones didn't work.
@@ -334,6 +373,7 @@ void vein_start_end(void) {
 #else
 void vein_start_begin(int32_t every_driver) { (void)every_driver; }
 void vein_start_after_program(void) {}
+void vein_start_font(const uint8_t *family, size_t len) { (void)family; (void)len; }
 void vein_start_end(void) {}
 void vein_fonts_again(void) {}
 int32_t vein_font_face(const uint8_t *family, size_t len, int32_t style, uint8_t *out, size_t cap) { (void)family; (void)len; (void)style; (void)out; (void)cap; return 0; }

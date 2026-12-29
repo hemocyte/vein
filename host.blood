@@ -608,6 +608,8 @@ extern service StartSys {
     /// Does nothing when that program has started.
     priv fn begin(every_driver: i32) = "vein_start_begin"
     priv fn end() = "vein_start_end"
+    /// The font from the settings, to look for while the window opens.
+    priv fn font(family: [u8]) = "vein_start_font"
 }
 
 /// Call `StartSys.begin(0)` first. Tries the graphics drivers that fit this computer, and then all of them.
@@ -634,6 +636,7 @@ fn run(command: [str], login_shell: str) -> u8
     let path = config_path(std.sys.Env.var("XDG_CONFIG_HOME") ?? "", home)
     let (pins, saved, pins_wrong) = PinFile.open(pins_path(std.sys.Env.var("XDG_STATE_HOME") ?? "", home))
     let (file, found) = ConfigFile.open(path, std.sys.Clock.now())
+    StartSys.font(std.bytes.of_str(found.config.font).view_of())
     // The shell needs longer than the window, so it starts first. It gets the size that the first pane is made
     // for. A command from the user has to wait for the window, because it must not run without one.
     let early: Option<Started> = if command.len > 0 { .None } else {
@@ -654,10 +657,11 @@ fn run(command: [str], login_shell: str) -> u8
 
     // The settings are applied below, on top of the defaults.
     let config = Config {}
-    let faces = bind_faces(mut win, "") ?? system_faces(mut win)
+    // A font from the settings replaces these at once.
+    let faces = if found.config.font.is_empty() { bind_faces(mut win, "") ?? system_faces(mut win) } else { plain_faces() }
     let app = App {
         platform: ui.terminal.HostPlatform.current(),
-        cell: measure_cell(win, faces.regular, config.font_size),
+        cell: base,
         config: move config,
         login_shell: login_shell.clone(),
         notice: "",

@@ -91,6 +91,8 @@ uint64_t vulkan_done(void) {
     return done;
 }
 
+uint64_t vulkan_known_done(void) { return done; }
+
 void vulkan_wait_for(uint64_t number) {
     for (size_t i = 0; i < sizeof works / sizeof works[0]; i++) {
         if (&works[i] == now || works[i].number != number || number <= done) continue;
@@ -633,8 +635,9 @@ void wgpuRenderPassEncoderRelease(WGPURenderPassEncoder pass) { (void)pass; }
 WGPUBool wgpuDevicePoll(WGPUDevice device, WGPUBool wait, WGPUSubmissionIndex const *index) {
     (void)device; (void)index;
     if (vulkan_is_lost() || !vulkan_has_device()) return true;
+    // `ui` asks this right after it sent a frame. The answer is always no then, and it costs the driver a
+    // fifth of the time of a key. The next frame asks again.
     if (wait) vulkan_wait_for(sent);
-    else vulkan_done();
     return true;
 }
 

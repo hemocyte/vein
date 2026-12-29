@@ -95,6 +95,8 @@ void vulkan_forget_drawing(void);
 // The number of the last work that the graphics card got, and of the last that it finished.
 uint64_t vulkan_sent(void);
 uint64_t vulkan_done(void);
+// What it said last. Asking about a frame that was just sent costs the driver a fifth of the time of a key.
+uint64_t vulkan_known_done(void);
 void vulkan_wait_for(uint64_t work);
 
 // vulkan_window.c. The image that the next frame draws in, once `ui` has asked for it.

@@ -43,10 +43,9 @@ static VkResult make_semaphore(VkSemaphore *semaphore) {
 // Gets an image, unless there is one already.
 static WGPUSurfaceGetCurrentTextureStatus take_image(bool may_wait) {
     if (image >= 0) return fits ? WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal : WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal;
-    const uint64_t done = vulkan_done();
     struct Gate *next = &gates[0];
-    for (size_t i = 0; i < sizeof gates / sizeof gates[0] && next->work > done; i++) if (gates[i].work < next->work) next = &gates[i];
-    if (next->work > done) {
+    for (size_t i = 0; i < sizeof gates / sizeof gates[0] && next->work > vulkan_known_done(); i++) if (gates[i].work < next->work) next = &gates[i];
+    if (next->work > vulkan_known_done() && next->work > vulkan_done()) {
         if (!may_wait) return WGPUSurfaceGetCurrentTextureStatus_Timeout;
         vulkan_wait_for(next->work);
     }

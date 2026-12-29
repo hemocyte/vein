@@ -48,3 +48,22 @@ test "only known shells on a Mac start as login shells" {
     assert !starts_login("/opt/homebrew/bin/nu", .MacOs)
     assert !starts_login("/usr/bin/zsh-wrapper", .MacOs)
 }
+
+/// How many lines a history of 1,000 keeps in a pane that began with `from` columns and has `to` of them now.
+priv fn kept_lines(from: u64, to: u64) -> u64 {
+    let state = ui.terminal.PaneState.with_scrollback(30, from, .Dark, lines_for(1000, from), .Other)
+    make_room(mut state, 1000, vt.GridSize { rows: 50, cols: to })
+    state.term.resize(50, to)
+    let actions: Vec<ui.terminal.PaneAction> = []
+    for _ in 0..3000 { state.feed(b"a line\r\n", 0, mut actions) }
+    state.term.scrollback_len()
+}
+
+test "a history keeps the lines from the settings in every width" {
+    let widths: Vec<(u64, u64)> = [(100, 100), (100, 213), (100, 480), (480, 480), (213, 80)]
+    for (from, to) in widths {
+        let kept = kept_lines(from, to)
+        assert kept >= 1000
+        assert kept < 3000
+    }
+}

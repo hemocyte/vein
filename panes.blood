@@ -34,6 +34,8 @@ struct Pane {
     /// Whether its last output looks unfinished.
     rest: Rest = .None
     packing: Packing = Packing {}
+    /// How many lines its history should have. The settings may say something else by now.
+    lines: u64 = 0
 }
 
 /// The folder to start in next time.
@@ -310,6 +312,7 @@ fn relayout(mut app: App, mut shells: Vec<Shell>, win: ui.Window, settled: bool,
         if app.panes[i].w == area.w && app.panes[i].h == area.h { continue }
         app.panes[i].w = area.w
         app.panes[i].h = area.h
+        make_room(mut app.panes[i].state, app.panes[i].lines, app.cell.grid_for(area.w, area.h))
         let size = ui.terminal.PaneInput.Resize { width_pt: area.w, height_pt: area.h }
         let _ = give_input(mut app, mut shells, win, i, size, now_ns)
         if settled {
@@ -422,6 +425,17 @@ fn args_of(program: str, platform: ui.terminal.HostPlatform) -> Vec<str> {
 
 fn App.shell_args(app: App) -> Vec<str> { args_of(app.program(), app.platform) }
 
+/// What to ask `vt` for to get a history of `lines`. It makes no more room for a line than 240 columns take.
+fn lines_for(lines: u64, cols: u64) -> u64 { (lines * std.num.max(cols, 240) + 239) / 240 }
+
+/// Call it before a pane gets a new size. `vt` works out the room for the history once, from the first width of
+/// the pane, and takes the new room when the width changes. A narrower pane keeps the room it had, and so what
+/// it printed.
+fn make_room(mut state: ui.terminal.PaneState, lines: u64, size: vt.GridSize) {
+    if lines == 0 || size.cols <= state.term.size().cols { return }
+    state.term.primary.max_bytes = std.num.max(state.term.primary.max_bytes, vt.default_scrollback_bytes(size.rows, size.cols, lines_for(lines, size.cols)))
+}
+
 /// Starts a program for a pane that the layout already has room for, or takes `early`, which runs already.
 priv fn start_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64, program: str, args: [str], folder: str, move early: Option<Started> = .None) -> bool
     needs { ui.WindowHost, pty.PtySys, std.os.Libc, std.sys.Fs }
@@ -438,7 +452,7 @@ priv fn start_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64
     }
     let .Some(started) = move running else { return false }
     let .Some(shell) = Shell.of(win, move started) else { return false }
-    let state = ui.terminal.PaneState.with_scrollback(size.rows, size.cols, .Dark, app.config.scrollback, app.platform)
+    let state = ui.terminal.PaneState.with_scrollback(size.rows, size.cols, .Dark, lines_for(app.config.scrollback, size.cols), app.platform)
     state.set_custom_theme(app.theme.clone(), kind_of(app.theme))
     // `draw` fills in the background.
     state.bg_alpha = 0.0
@@ -447,7 +461,7 @@ priv fn start_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64
     set_up(mut state, app)
     shells.push(move shell)
     // A size of 0 makes the next layout pass the real one on.
-    let pane = Pane { id, state: move state, title: short_name(program), w: 0.0, h: 0.0, folder: folder.clone() }
+    let pane = Pane { id, state: move state, title: short_name(program), w: 0.0, h: 0.0, folder: folder.clone(), lines: app.config.scrollback }
     if app.config.info_bar {
         pane.branch = branch_of(folder)
         pane.engine = project_engine(folder, app.home)

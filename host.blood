@@ -5,6 +5,10 @@ priv const EVENT_CAP: u64 = 64
 priv const IME_CAP: u64 = 1024
 /// Reading stops after this long so that typing stays responsive while a program floods output.
 priv const READ_BUDGET_NS: u64 = 4_000_000
+/// The same for each pane without the focus, for a while after a key. A key that comes during such a read
+/// waits for the end of it.
+priv const SHORT_READ_NS: u64 = 300_000
+priv const TYPING_NS: u64 = 1_000_000_000
 /// Most bytes in one read.
 priv const READ_BYTES: u64 = 65_536
 /// Smallest gap between two frames that only show program output.
@@ -55,6 +59,8 @@ struct Loop {
     urgent: bool = false
     /// Set while a key went to the shell and nothing has come back yet.
     echo_by_ns: Option<u64> = .None
+    /// When a key last went to a shell.
+    typed_ns: u64 = 0
     /// Set while output of panes without the focus waits because a key is being answered.
     others_wait: bool = false
     last_hidden_ns: u64 = 0
@@ -77,6 +83,12 @@ struct Loop {
 }
 
 fn elapsed(from_ns: u64, to_ns: u64) -> u64 { to_ns.saturating_sub(from_ns) }
+
+/// How long to read a pane without the focus, with `panes` in all and `since_key_ns` after the last key.
+fn other_budget(panes: u64, since_key_ns: u64) -> u64 {
+    let share = READ_BUDGET_NS / std.num.max(panes, 1)
+    if since_key_ns < TYPING_NS { std.num.min(share, SHORT_READ_NS) } else { share }
+}
 
 /// When a waiting frame may be drawn, at least `gap_ns` after the last one. An urgent one shows what
 /// the user just did, such as a letter that the shell answered with.
@@ -801,7 +813,10 @@ fn run(command: [str], login_shell: str) -> u8
             handled = true
         }
         if app.leaving { st.open = false }
-        if sent { st.echo_by_ns = .Some(std.sys.Clock.now().saturating_add(ECHO_NS)) }
+        if sent {
+            st.typed_ns = std.sys.Clock.now()
+            st.echo_by_ns = .Some(st.typed_ns.saturating_add(ECHO_NS))
+        }
         if count > 0 {
             // `ui` sends a shape only when it changes, so it has to have its usual one while another shows.
             let side = side_under(app, st)
@@ -860,10 +875,11 @@ fn run(command: [str], login_shell: str) -> u8
             .None => false,
         }
         st.others_wait = answering && shells.len() > 1
+        let share = other_budget(shells.len(), elapsed(st.typed_ns, std.sys.Clock.now()))
         for i in 0..shells.len() {
             if app.panes[i].id != focused {
                 if st.others_wait { continue }
-                let _ = read_shell(mut app, mut shells, win, i, limits, mut rx, READ_BUDGET_NS / shells.len())
+                let _ = read_shell(mut app, mut shells, win, i, limits, mut rx, share)
             }
             let _ = shells[i].watch.rearm()
         }

@@ -24,6 +24,13 @@ test "the shell's answer to a key is drawn at once" {
     assert frame_at(100_000_000, FRAME_NS, .Some(103_000_000), true) == 0
 }
 
+test "other panes are read shortly while someone types" {
+    assert other_budget(2, 5_000_000_000) == 2_000_000
+    assert other_budget(2, 100_000_000) == 300_000
+    // Many of them get no more than their share.
+    assert other_budget(40, 100_000_000) == 100_000
+}
+
 priv fn closing(mods: u32, platform: ui.terminal.HostPlatform) -> bool {
     let quit = ui.engine.HostEvent { kind: ui.engine.EV_QUIT, mods: 0, a: 0, b: 0, t_ns: 0 }
     quit_as_key(quit, mods, platform) is .None

@@ -3,7 +3,7 @@
 # Usage: install-ubuntu.sh --simulate | sudo install-ubuntu.sh
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
-PKGS=(mesa-vulkan-drivers vulkan-tools alacritty foot
+PKGS=(mesa-vulkan-drivers libvulkan-dev vulkan-tools alacritty foot
   libwayland-dev libxkbcommon-dev libxcb1-dev libxcb-randr0-dev
   libfreetype-dev libharfbuzz-dev libfontconfig-dev curl git
   fonts-dejavu-core fonts-dejavu-mono fonts-noto-color-emoji)

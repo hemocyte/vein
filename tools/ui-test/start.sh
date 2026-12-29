@@ -14,7 +14,7 @@ loaded() { grep -cE "$1" "$out/drivers"; }
 start A=1
 is "a driver is loaded" "$([ "$(loaded 'vulkan_(intel|radeon|nouveau)')" -gt 0 ] || grep -qi nvidia /proc/$app/maps && echo yes)" yes
 is "OpenGL is not" "$(loaded 'libE?GL')" 0
-is "the graphics library is inside Vein" "$(grep -c libwgpu /proc/$app/maps)" 0
+is "wgpu-native is not needed" "$(grep -c libwgpu /proc/$app/maps)" 0
 is "nor drivers for other computers" "$(loaded 'vulkan_(asahi|freedreno|lvp|gfxstream|virtio)')" 0
 old=$(cat /sys/bus/pci/devices/*/uevent | awk '/^PCI_CLASS=/ { card = /=3....$/ } card && /^PCI_ID=8086:(01|04|0A|0C|0D|0F|16|22)/' | wc -l)
 is "Intel's older driver only for an older card" "$(loaded 'vulkan_intel_hasvk')" "$((old > 0))"

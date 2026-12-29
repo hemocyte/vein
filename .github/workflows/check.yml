@@ -29,13 +29,6 @@ jobs:
       - run: curl -fsSL "$INSTALLER" | sh -s -- --version "$BLOOD" && echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
         env:
           GH_TOKEN: ${{ github.token }}
-      # Vein's own wgpu-native takes two minutes and seldom changes. build.sh makes it again when it has to.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            build/wgpu/lib
-            build/wgpu/stamp
-          key: wgpu-${{ hashFiles('tools/build-wgpu.sh', 'tools/wgpu-*.patch') }}
       - run: clang --version && tools/build.sh   # Vein needs Clang 19 or newer
       - run: blood check && blood lint
       - run: tools/test.sh

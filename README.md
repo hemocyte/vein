@@ -6,14 +6,14 @@ This is a prototype: one window with tabs in a sidebar, splits and a settings fi
 
 ## Build on Ubuntu
 
-Needs Blood, Clang 19 or newer, Rust from [rustup.rs](https://rustup.rs), and a processor with AVX2, which most have since 2013. For an older one, put `BLOOD_CPU=generic` in front of the second command.
+Needs Blood, Clang 19 or newer, and a processor with AVX2, which most have since 2013. For an older one, put `BLOOD_CPU=generic` in front of the second command.
 
 ```sh
-sudo tools/install-ubuntu.sh   # graphics driver, libraries, and Alacritty and foot to compare with
+sudo tools/install-ubuntu.sh   # graphics driver, headers, libraries, and Alacritty and foot to compare with
 tools/install.sh               # builds Vein and puts it in the app menu, for you alone
 ```
 
-The first build takes about two minutes, because it also makes Vein's own version of the graphics library wgpu-native. That becomes part of the program, so there is nothing else to install.
+The build takes about a minute. If you built Vein before 29 December 2026, run the first command once more, because it now installs the headers of Vulkan too.
 
 Log out and in once after installing, so that you can use the graphics card. Then open Vein from the app menu, where a right click pins it to the dock, or type `vein`. If your shell doesn't find it, add `~/.local/bin` to your `PATH`. `vein -e htop` runs a command instead of your shell.
 

@@ -6,6 +6,7 @@
 #define _GNU_SOURCE
 #include "vulkan.h"
 #include <fcntl.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -433,6 +434,8 @@ static bool renew_glyphs(uint32_t rows, bool keep) {
 // driver then, which takes most of a millisecond, so this happens before `ui` asks for the first frame.
 void vulkan_draw_ahead(void) {
     if (renew_glyphs(FIRST_ROWS, false)) send();
+    // It was not sent, so the first frame starts from nothing.
+    if (now) vulkan_forget_drawing();
 }
 
 // `ui` keeps its own copy of the glyphs, 4 MB, and clears it twice while Vein starts. Clearing it the usual
@@ -505,7 +508,10 @@ WGPUTexture wgpuDeviceCreateTexture(WGPUDevice device, WGPUTextureDescriptor con
     if (!texture) { vulkan_failed(WGPUErrorType_OutOfMemory, "a picture"); return NULL; }
     texture->width = descriptor->size.width;
     texture->height = descriptor->size.height;
-    if (descriptor->format == WGPUTextureFormat_R8Unorm) return texture;
+    if (descriptor->format == WGPUTextureFormat_R8Unorm) {
+        if ((size_t)texture->width * texture->height != GLYPH_BYTES) fprintf(stderr, "vein: `ui` has room for more or fewer glyphs than GLYPH_BYTES in vulkan_draw.c\n");
+        return texture;
+    }
     if (!vulkan_is_lost() && descriptor->format == WGPUTextureFormat_RGBA8UnormSrgb && vulkan_has_device()
         && make_image(texture, VK_FORMAT_R8G8B8A8_SRGB, texture->width, texture->height)) return texture;
     free(texture);

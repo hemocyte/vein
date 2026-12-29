@@ -404,6 +404,22 @@ fn App.program(app: App) -> str {
     if app.config.shell.is_empty() { app.login_shell.clone() } else { app.config.shell.clone() }
 }
 
+/// Terminals on a Mac start login shells. Only those read `~/.zprofile` and `~/.bash_profile`, where Homebrew
+/// adds its folder to `PATH`. Another program from the settings may not know `-l`.
+fn starts_login(program: str, platform: ui.terminal.HostPlatform) -> bool {
+    platform is .MacOs && match short_name(program) {
+        "zsh" | "bash" | "fish" => true,
+        _ => false,
+    }
+}
+
+/// What the program in new tabs and splits is started with.
+fn args_of(program: str, platform: ui.terminal.HostPlatform) -> Vec<str> {
+    if starts_login(program, platform) { ["-l"] } else { [] }
+}
+
+fn App.shell_args(app: App) -> Vec<str> { args_of(app.program(), app.platform) }
+
 /// Starts a program for a pane that the layout already has room for, or takes `early`, which runs already.
 priv fn start_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64, program: str, args: [str], folder: str, move early: Option<Started> = .None) -> bool
     needs { ui.WindowHost, pty.PtySys, std.os.Libc, std.sys.Fs }
@@ -506,7 +522,7 @@ priv fn split_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, cut: Cu
     let id = app.take_id()
     app.tabs[app.active].split(cut, id)
     relayout(mut app, mut shells, win, true, now_ns)
-    if !start_pane(mut app, mut shells, win, id, program, [], folder) {
+    if !start_pane(mut app, mut shells, win, id, program, app.shell_args(), folder) {
         show_message(mut app, "could not start ${program}", now_ns)
         let _ = app.tabs[app.active].remove(id)
         app.tabs[app.active].focused = before
@@ -613,10 +629,10 @@ priv fn wake_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, tab: u64,
     for bed in beds {
         let there = is_folder(bed.folder)
         if !there && !bed.folder.is_empty() { show_message(mut app, "the folder ${bed.folder} is gone", now_ns) }
-        let started = there && start_pane(mut app, mut shells, win, bed.pane, program, [], bed.folder)
+        let started = there && start_pane(mut app, mut shells, win, bed.pane, program, app.shell_args(), bed.folder)
         if started { continue }
         // The folder may be on a drive that isn't there now, or one that this user can't enter.
-        if !start_pane(mut app, mut shells, win, bed.pane, program, [], app.home) {
+        if !start_pane(mut app, mut shells, win, bed.pane, program, app.shell_args(), app.home) {
             failed.push(bed.pane)
             continue
         }
@@ -858,7 +874,7 @@ fn run_command(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, 
     match command {
         .NewTab => {
             let program = app.program()
-            if !open_tab(mut app, mut shells, win, program, [], now_ns) { show_message(mut app, "could not start ${program}", now_ns) }
+            if !open_tab(mut app, mut shells, win, program, app.shell_args(), now_ns) { show_message(mut app, "could not start ${program}", now_ns) }
         }
         .Split(cut) => split_pane(mut app, mut shells, win, cut, now_ns),
         .ClosePane => {

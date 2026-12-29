@@ -11,7 +11,8 @@ font_size = 13
 # solarized-dark, solarized-light or tokyo-night.
 theme = "moss"
 
-# The full path of the program in new tabs and splits. "" is your login shell.
+# The full path of the program in new tabs and splits. "" is the shell of your user account.
+# On a Mac, zsh, bash and fish start as login shells, so they read files such as ~/.zprofile.
 shell = ""
 
 # Size of a new window, in characters: 20 to 500 columns and 5 to 200 rows.

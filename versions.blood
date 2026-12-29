@@ -177,8 +177,9 @@ fn ask_versions(mut app: App, now_ns: u64) needs { AskSys, std.sys.Fs } {
         let of = app.versions[i].of.clone()
         let which = if has_one_file(of.engine) { "printf '${FILE_MARK}'; command -v ${of.engine.name()}; " } else { "" }
         let question = "${which}printf '${MARK}'; ${command_of(of.engine)}"
-        // As in a new pane, where the shell isn't a login shell either.
-        let started = may_ask_in(of.at, app.home) && AskSys.ask(std.bytes.of_str(app.program()).view_of(), std.bytes.of_str("-ic").view_of(), std.bytes.of_str(question).view_of(), std.bytes.of_str(of.at).view_of()) != 0
+        // A login shell where a new pane has one too, so that both find the same engines.
+        let how = if starts_login(app.program(), app.platform) { "-lic" } else { "-ic" }
+        let started = may_ask_in(of.at, app.home) && AskSys.ask(std.bytes.of_str(app.program()).view_of(), std.bytes.of_str(how).view_of(), std.bytes.of_str(question).view_of(), std.bytes.of_str(of.at).view_of()) != 0
         app.versions[i].asking = if started { .Asked } else { .Done }
         app.versions[i].since_ns = now_ns
         if started { return }

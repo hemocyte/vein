@@ -39,3 +39,12 @@ test "a cursor blinks when a program asks for it and shows it" {
     state.feed(std.bytes.of_str("\x1b[2 q").view_of(), 3, mut actions)
     assert !blinks(state.snap.cursor)
 }
+
+test "only known shells on a Mac start as login shells" {
+    for shell in ["/bin/zsh", "/bin/bash", "/opt/homebrew/bin/fish"] {
+        assert starts_login(shell, .MacOs)
+        assert !starts_login(shell, .Other)
+    }
+    assert !starts_login("/opt/homebrew/bin/nu", .MacOs)
+    assert !starts_login("/usr/bin/zsh-wrapper", .MacOs)
+}

@@ -53,7 +53,8 @@ DEVICE_FUNCTIONS(DECLARE)
 // Not every loader has this one. NULL without it.
 extern PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR vkGetPhysicalDeviceSurfaceCapabilities2KHR;
 
-// The colours of the window and of the pipelines. Every desktop has this format.
+// The colours of the window and of the pipelines. A screen with 10 bits per colour may not have this one,
+// and then no window opens.
 #define WINDOW_FORMAT VK_FORMAT_B8G8R8A8_SRGB
 
 enum { QUAD, VIBRANCY, GLYPH, TRIANGLE, STROKE, PICTURE, PIPELINES };

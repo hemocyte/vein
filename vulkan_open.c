@@ -27,7 +27,7 @@ static const char shader_text[] = {
 #embed "ui_shader.wgsl"
 };
 
-// How far the thread is. After HAS_DEVICE it counts the pipelines.
+// How far the thread is.
 enum { CLOSED, OPENING, HAS_CARDS, HAS_DEVICE };
 static _Atomic int step;
 static _Atomic bool ended, stop;
@@ -61,10 +61,6 @@ static bool wait_until(int wanted) {
 }
 
 bool vulkan_has_device(void) { return ahead || wait_until(HAS_DEVICE); }
-
-VkPipeline vulkan_pipeline(int which) {
-    return wait_until(HAS_DEVICE + 1 + which) ? vk.pipelines[which] : VK_NULL_HANDLE;
-}
 
 static bool open_instance(void) {
     static PFN_vkGetInstanceProcAddr find;
@@ -310,17 +306,39 @@ static VkPipeline make_pipeline(VkShaderModule module, int which) {
     return answer == VK_SUCCESS ? made : VK_NULL_HANDLE;
 }
 
-static void make_pipelines(void) {
-    VkShaderModule module = VK_NULL_HANDLE;
-    vkCreateShaderModule(vk.device, &(VkShaderModuleCreateInfo){
+// Who gets to a pipeline first makes it. Normally the thread has them all before the first frame needs one.
+// Without the shader cache of the driver they take 10 to 90 ms each, and then the main thread helps.
+enum { WAITING, MAKING, MADE, FAILED };
+static _Atomic int made[PIPELINES];
+static VkShaderModule module;
+
+static bool make_one(int which) {
+    int waiting = WAITING;
+    if (!atomic_compare_exchange_strong(&made[which], &waiting, MAKING)) return false;
+    vk.pipelines[which] = make_pipeline(module, which);
+    pthread_mutex_lock(&mutex);
+    made[which] = vk.pipelines[which] ? MADE : FAILED;
+    pthread_cond_broadcast(&moved);
+    pthread_mutex_unlock(&mutex);
+    return true;
+}
+
+VkPipeline vulkan_pipeline(int which) {
+    if (made[which] == MADE) return vk.pipelines[which];
+    if (!vulkan_has_device()) return VK_NULL_HANDLE;
+    make_one(which);
+    // Another thread is making it, so this one makes what else the first window needs.
+    for (int i = 0; made[which] == MAKING && i < STROKE; i++) make_one(i);
+    pthread_mutex_lock(&mutex);
+    while (made[which] == MAKING) pthread_cond_wait(&moved, &mutex);
+    pthread_mutex_unlock(&mutex);
+    return vk.pipelines[which];
+}
+
+static bool make_module(void) {
+    return vkCreateShaderModule(vk.device, &(VkShaderModuleCreateInfo){
         .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = sizeof shader, .pCode = (const uint32_t *)shader,
-    }, NULL, &module);
-    for (int i = 0; module && !stop && i < PIPELINES; i++) {
-        vk.pipelines[i] = make_pipeline(module, i);
-        if (!vk.pipelines[i]) break;
-        reached(HAS_DEVICE + 1 + i);
-    }
-    vkDestroyShaderModule(vk.device, module, NULL);
+    }, NULL, &module) == VK_SUCCESS;
 }
 
 static void *open_all(void *again) {
@@ -330,12 +348,16 @@ static void *open_all(void *again) {
             choose_card(0);
             reached(HAS_CARDS);
         }
-        if (card_count && open_device() && make_layouts()) {
+        if (card_count && open_device() && make_layouts() && make_module()) {
             ahead = true;
             vulkan_draw_ahead();
             ahead = false;
             reached(HAS_DEVICE);
-            make_pipelines();
+            for (int i = 0; !stop && i < PIPELINES; i++) make_one(i);
+            // Nobody starts another one now, and the shader takes some memory.
+            bool making = false;
+            for (int i = 0; i < PIPELINES; i++) making |= made[i] == WAITING || made[i] == MAKING;
+            if (!making) { vkDestroyShaderModule(vk.device, module, NULL); module = VK_NULL_HANDLE; }
         }
     }
     // The compiler of the driver leaves a few MB of free memory behind.
@@ -367,6 +389,9 @@ static void close_device(void) {
     vulkan_forget_window();
     vulkan_forget_drawing();
     for (int i = 0; i < PIPELINES; i++) vkDestroyPipeline(vk.device, vk.pipelines[i], NULL);
+    vkDestroyShaderModule(vk.device, module, NULL);
+    module = VK_NULL_HANDLE;
+    for (int i = 0; i < PIPELINES; i++) made[i] = WAITING;
     vkDestroyPipelineLayout(vk.device, vk.layout, NULL);
     vkDestroyDescriptorSetLayout(vk.device, vk.frame_set, NULL);
     vkDestroyDescriptorSetLayout(vk.device, vk.picture_set, NULL);

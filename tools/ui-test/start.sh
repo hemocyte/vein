@@ -36,6 +36,16 @@ is "and still opens a window" "$([ -s "$work/env" ] && echo yes)" yes
 is "with all drivers to choose from" "$([ "$(loaded vulkan_lvp)$(loaded 'vulkan_(intel|radeon|nouveau)')" != 00 ] && echo yes)" yes
 stop
 
+# Without the shaders that the driver keeps, two threads make the pipelines. The picture has to be the same.
+export MESA_SHADER_CACHE_DIR=$work/shaders; mkdir -p "$work/conf/vein"; echo 'cursor_blink = false' > "$work/conf/vein/config.toml"
+for shaders in new kept; do
+  XDG_CONFIG_HOME=$work/conf "$vein" -e sh -c "ls --color=always -la /usr; printf '\\e[4;31mred\\e[0m 中 🙂'; sleep 9" 2> "$out/errors" & app=$!; opened; sleep 1
+  shot "$shaders"; is "with $shaders shaders nothing is on standard error" "$(cat "$out/errors")" ""; stop
+done
+is "and the picture is the same" "$(cmp "$out/new.png" "$out/kept.png" && echo yes)" yes
+is "and shows the text" "$([ "$(wc -c < "$out/new.png")" -gt 9000 ] && echo yes)" yes
+unset MESA_SHADER_CACHE_DIR
+
 # The shell starts before the window and before the graphics drivers, so nothing of theirs may reach it.
 cat > shell <<END
 #!/bin/bash

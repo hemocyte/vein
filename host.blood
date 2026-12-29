@@ -647,6 +647,9 @@ fn run(command: [str], login_shell: str) -> u8
     let (cols, rows) = (found.config.columns.to_f32(), found.config.rows.to_f32())
     let base = ui.terminal.CellMetrics.default_mono()
     let below = if found.config.info_bar { INFO_H } else { 0.0 }
+    // This takes half a millisecond, and until the graphics card answers there is nothing else to do.
+    let scene: ui.Scene<u8> = ui.Scene.open<u8>(512, 0.0, 0.0)
+    scene.prefer(.Instant)
     let win = open_window(cols * base.cell_w + base.pad_x * 2.0 + MARGIN * 2.0, rows * base.cell_h + base.pad_y * 2.0 + below + MARGIN * 2.0)
     if !win.is_open() {
         warn("could not open a window")
@@ -698,8 +701,8 @@ fn run(command: [str], login_shell: str) -> u8
     if !pins_wrong.is_empty() { show_message(mut app, pins_wrong, std.sys.Clock.now()) }
     win.set_visible(true)
 
-    let scene: ui.Scene<u8> = ui.Scene.open<u8>(512, width, height)
-    scene.prefer(.Instant)
+    scene.slab.v.vw = width
+    scene.slab.v.vh = height
     // Pictures come as data only. With a path, text from another computer could find out which files are here.
     let limits = ui.terminal.KittyTransferLimits.none()
     let tracker = ui.terminal.InputTracker.new()

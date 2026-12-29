@@ -305,3 +305,46 @@ Tried, and not worth it:
 - Showing the Vulkan loader only the file of the right driver: less than 0.1 ms.
 - Making the surface of the window before the device, with the fonts on two threads: 15.6 ms both ways. The main thread waits for Fontconfig then.
 - Reading the driver ahead from the disk: 58.2 ms before and 56.2 ms after when nothing is in memory, but 16.9 and 17.1 ms when it is.
+
+## Real programs, 29 December 2026
+
+Programs were recorded once in a window of 241 or 213 columns and then played back at their own pace, with the font and colours of the settings. The recordings of an agent, a progress bar, small output and a spinner are made up. The agent marks its pictures with mode 2026. Before and after the changes, with Alacritty next to it, on an Intel card at 60 Hz. Processor and graphics time are in ms for the whole recording of 3 or 4 seconds:
+
+| | Processor | Graphics | Frames |
+|---|---|---|---|
+| vim | 53 → 46, Alacritty 62 | 90 → 66, 98 | 69 → 55, 69 |
+| `less` | 27 → 27, 41 | 52 → 38, 64 | 36 → 26, 37 |
+| htop | 48 → 49, 97 | 33 → 34, 293 | 66 → 66, 92 |
+| tmux with two panes | 85 → 88, 125 | 201 → 203, 295 | 159 → 160, 160 |
+| Shell, `ls` and `git` | 21 → 22, 36 | 36 → 35, 65 | 29 → 28, 40 |
+| Progress bar | 74 → 77, 109 | 37 → 37, 188 | 188 → 187, 189 |
+| 50 bytes, 100 times a second | 68 → 69, 106 | 34 → 34, 172 | 188 → 188, 189 |
+| Agent, 30 pictures a second | 42 → 43, 53 | 25 → 25, 100 | 91 → 91, 91 |
+| Agent, 120 pictures a second | 101 → 101, 132 | 50 → 50, 238 | 188 → 188, 189 |
+
+And without the pauses:
+
+| | Before | After | Alacritty |
+|---|---|---|---|
+| Build log in 226,000 pieces, processor ms | 385 | 66 | 513 |
+| The same, times Vein woke up | 49,000 | 900 | 48,000 |
+| The same, ms until all is read | 525 | 482 | 556 |
+| Agent at 120 pictures a second, longest time between two frames, ms | 123 | 17 | 17 |
+| The same, ms until all is read | 185 | 190 | |
+| Agent at 60 pictures a second, ms until all is read | 66 | 72 | |
+| `less`, from the last byte of a page to the frame with all of it, ms | 8.5 | 0.9 | 0.8 |
+| vim, the same for its pictures, mean, ms | 5.2 to 7.1 | 3.9 to 4.5 | 5.4 |
+| Typing delay in vim, letters and commands, ms | 2.94, 3.00 | 2.95, 2.95 | |
+| Typing delay in front of a hidden tab that prints words, ms | 2.28 | 2.21 | |
+| Typing delay next to a pane that prints words, ms | 6.76 | 6.81 | |
+
+- One small chunk costs about 0.36 ms from reading to the picture. About 45% of that is the graphics driver, 36% the layout in `ui`, 1% reading, and 2% Vein's own work on the frame.
+- In a flood `vt` takes about 80% of the main thread. For `git log -p` that is 46% in its main loop, 14% in colours and cursor movement and 12% in scrolling. In programs with pauses it is 2.5 to 4%.
+- Three things got slower. An agent that never pauses is read 3 to 8% slower, because its pictures are now drawn. The key that vim shows in the corner while it works, such as `^F`, comes about 4 ms later. And a program that prints 1000 words without a pause and then asks something waits up to 1 ms longer for one in twenty answers.
+- sway works about twice as long on a frame of Vein as on one of Alacritty. Both send one picture a frame, but the Vulkan driver adds sync points and a frame callback of its own. Whether that is the cause was not tested.
+
+Tried, and left out:
+
+- Drawing at once instead of 8 ms later when a second picture follows a pause: htop shows its picture after 0.6 ms instead of 7.7. But a shell command then takes 69 frames instead of 60 and 15% more processor time.
+- 30 frames a second for steady output: 40% less processor time for the agent at 60 pictures a second and for small output, 27% less for tmux. But text comes 17 ms later on average.
+- Leaving out frames where nothing changed: only vim has them, 13 of 71. It saves 6% of the graphics time and nothing of Vein's processor time.

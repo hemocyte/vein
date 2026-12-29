@@ -28,14 +28,14 @@ Medians on an Intel i5-9500T with UHD 630 graphics, 29 December 2026:
 
 | | Vein | Alacritty |
 |---|---|---|
-| Start, ms | 23.2 | 65.4 |
-| Typing delay, full screen, ms | 2.13 | 2.68 |
-| Memory, MB | 22.7 | 59.2 |
-| Memory after 60 MB of text, MB | 38.8 | 118.9 |
-| Graphics memory, MB | 31.9 | 27.5 |
-| Plain text, MB/s | 312 | 59 |
-| Coloured text, MB/s | 181 | 65 |
-| Unicode text, MB/s | 190 | 80 |
+| Start, ms | 21.7 | 65.6 |
+| Typing delay, full screen, ms | 2.09 | 2.65 |
+| Memory, MB | 15.1 | 43.6 |
+| Memory after 60 MB of text, MB | 31.4 | 103.6 |
+| Graphics memory, MB | 30.4 | 27.5 |
+| Plain text, MB/s | 314 | 59 |
+| Coloured text, MB/s | 184 | 65 |
+| Unicode text, MB/s | 195 | 80 |
 
 [measurements.md](measurements.md) has how this was measured, and the numbers from before and after each step.
 

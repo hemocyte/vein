@@ -227,3 +227,31 @@ Medians, before and after the changes that came from a review of the whole code.
 | Memory, MB | 22.7 | 22.7 |
 
 An idle window uses no measurable processor time, before and after.
+
+## Without wgpu-native, 29 December 2026
+
+Vein's own layer on Vulkan (`vulkan_*.c`) against wgpu-native with twelve patches. Two runs each, all three programs in turn, with the same font:
+
+| | Before | After | Alacritty |
+|---|---|---|---|
+| Start, ms | 23.3, 23.5 | 21.6, 21.7 | 65.4, 65.9 |
+| Typing delay, full screen, ms | 2.18, 2.15 | 2.11, 2.06 | 2.64, 2.66 |
+| Typing delay, 800x600, ms | 2.09, 2.09 | 2.07, 1.96 | 1.95, 2.02 |
+| Memory, MB | 21.2, 21.2 | 15.1, 15.1 | 43.7, 43.5 |
+| Graphics memory, MB | 31.9, 31.9 | 30.4, 30.4 | 27.5, 27.5 |
+| Memory after 60 MB of text, MB | 37.3, 37.4 | 31.4, 31.3 | 103.5, 103.6 |
+| Plain text, MB/s | 309, 308 | 309, 318 | 59, 59 |
+| Coloured text, MB/s | 180, 189 | 187, 182 | 65, 65 |
+| Unicode text, MB/s | 194, 193 | 194, 196 | 79, 80 |
+| Ten tabs with 10,000 lines each, MB | 200, 200 | 194, 194 | |
+| Graphics memory with ten tabs, MB | 33.4, 33.4 | 30.9, 30.9 | |
+| Processor time per key, ms | 1.04, 1.05 | 1.03, 1.04 | |
+| Size of the program, MB | 8.4 | 4.5 | |
+| Clean build, seconds | 135 | 59 | |
+
+- 71 of the 135 seconds were for wgpu-native.
+- The processor time per key stays the same, so it is not in the graphics library but in `ui` and Vein.
+- `ANV_DEBUG=no-slab` still helps. Without it: 46.3 MB of graphics memory instead of 30.4, and a start of 23.0 ms instead of 21.7.
+- Making the first images of the window on another thread, as one of the patches did, is not worth it any more. It takes 0.7 ms. The first card is there after 5.6 ms, the last pipeline after 7.8 ms and the first picture after 18.5 ms.
+
+Pictures of the same 18 very full screens are the same to the last pixel, under Wayland, under X11 (Xwayland) and drawn by the processor. So are 27 others at 100%, 150% and 200%, with splits, the sidebar, a picture, emoji, the search, a light theme, a message, and after another window size.

@@ -5,9 +5,11 @@
 // computer anyway, and on the others it is a few KB per frame.
 #define _GNU_SOURCE
 #include "vulkan.h"
+#include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <unistd.h>
 
 // Every place in a block starts at a multiple of this. No card asks for more.
 #define PLACE 256u
@@ -452,13 +454,32 @@ static bool is_empty(const uint8_t *row, size_t width) {
     return !all;
 }
 
+// How many rows there are when the empty ones at the end don't count. Most of them never got memory, so
+// they are zero, and reading them would take 1 ms. Linux says for each page in 8 bytes whether it is in
+// memory or swapped out. Without that answer this reads them all.
+static uint32_t rows_with_glyphs(const uint8_t *bytes, uint32_t rows, uint32_t width) {
+    static uint64_t pages[GLYPH_BYTES / 4096 + 1];
+    const size_t page = (size_t)sysconf(_SC_PAGESIZE), first = (uintptr_t)bytes / page;
+    const size_t size = (((uintptr_t)bytes + (size_t)rows * width - 1) / page - first + 1) * sizeof pages[0];
+    const int file = size <= sizeof pages ? open("/proc/self/pagemap", O_RDONLY | O_CLOEXEC) : -1;
+    const bool known = file >= 0 && pread(file, pages, size, (off_t)(first * sizeof pages[0])) == (ssize_t)size;
+    if (file >= 0) close(file);
+    for (; rows > 0; rows--) {
+        const uint8_t *row = bytes + (size_t)(rows - 1) * width;
+        bool has_memory = !known;
+        for (size_t i = (uintptr_t)row / page; !has_memory && i <= ((uintptr_t)row + width - 1) / page; i++) has_memory = pages[i - first] >> 62;
+        if (has_memory && !is_empty(row, width)) break;
+    }
+    return rows;
+}
+
 // `ui` only writes glyphs this way, in whole rows.
 void wgpuQueueWriteTexture(WGPUQueue queue, WGPUTexelCopyTextureInfo const *to, void const *data, size_t size, WGPUTexelCopyBufferLayout const *layout, WGPUExtent3D const *extent) {
     (void)queue; (void)layout; (void)size;
     const uint32_t width = to->texture->width, top = to->origin.y;
     uint32_t rows = extent->height;
     const bool all = rows == to->texture->height;
-    if (all) while (rows > 0 && is_empty((const uint8_t *)data + (size_t)(rows - 1) * width, width)) rows--;
+    if (all) rows = rows_with_glyphs(data, rows, width);
     uint32_t height = all || !glyphs.image ? FIRST_ROWS : glyphs.height;
     while (height < top + rows) height *= 2;
     if ((all || height != glyphs.height) && !renew_glyphs(height, !all)) return;

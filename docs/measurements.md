@@ -278,6 +278,28 @@ What 10,000 lines cost in `vt`, in kB, and how long one page of 256 kB takes. A 
 
 Vein leaves the pane on screen to `ui`, which packs it after three quiet seconds. Packing it also while it goes on printing was tried, with 10,000 lines in it. That took 23 MB instead of 42, but a search letter then took 25 ms instead of 14, and a new font size 22 ms instead of 10.
 
+## Quiet windows, keys and scrolling, 29 December 2026
+
+Processor time in ms, medians. "Before" already draws without wgpu-native and packs hidden tabs. The last two rows are ms per second, measured once:
+
+| | Before | After |
+|---|---|---|
+| One key | 1.05 | 0.89 |
+| One scroll step | 1.44 | 1.14 |
+| Going to another tab | 1.08 | 0.91 |
+| A split | 8.5 | 6.8 |
+| Another font size | 9.4 | 8.6 |
+| An empty prompt | 1.60 | 0.06 |
+| A prompt with 10,000 lines behind it | 2.40 | 0.06 |
+
+- `ui` drew a frame for every blink of the cursor, also when the cursor doesn't blink. That was nearly all of the time in the last two rows. The sections above call an idle window free, but this closer look found that it wasn't.
+- `ui` asks the driver about a frame that it has just sent, which takes 0.18 ms. Vein now leaves that question out.
+- Without those frames, the memory of a sent picture stayed until the next key. With a picture of 1600x900 on the screen that was 42.4 MB of graphics memory instead of 36.6. Vein now frees it while nothing is drawn, so it is 36.6 MB again.
+- Typing above a pane that prints without end: 13.0 to 12.1 ms at 60 Hz and 3.9 to 2.7 ms at 144 Hz, 300 keys, from reading that pane for a shorter time. The last section has what came after that.
+- The start, the typing delay with one pane, memory and text speed stayed the same.
+- At 3840x2160 a key takes 2.1 ms to the screen, in Alacritty 5.5. At 144 Hz it is 1.7 and 2.5 ms.
+- Of 4,500 keys, 7 took longer than 9 ms. In most of them a thread waited for a processor core, or the measuring tool wrote to the disk.
+
 ## Starting sooner, 29 December 2026
 
 The first column is the main branch, the second the branch before these changes. Medians, all programs in turn, with a font in the settings, on an Intel card:
@@ -368,3 +390,14 @@ The first tab now keeps all lines from the settings. 12,000 numbered lines in a 
 | Frames a second meanwhile | 35 | 19 |
 
 Typing without such a pane is the same, 2.07 and 2.04 ms.
+
+More lines also take longer to go through. In the first tab, with 10,000 coloured lines printed in a full-screen window, processor time in ms, medians of two rounds:
+
+| | Before | After |
+|---|---|---|
+| A letter in the search | 6.2 | 9.3 |
+| A split | 7.1 | 10.1 |
+| Closing a split | 8.4 | 15.6 |
+| Another font size | 8.7 | 11.3 |
+
+A key, a scroll step, going to another tab and ten tabs together (50 MB) stay the same.

@@ -39,7 +39,7 @@ Medians on an Intel i5-9500T with UHD 630 graphics, 29 December 2026, all with t
 | Coloured text, MB/s | 189 | 181 | 64 |
 | Unicode text, MB/s | 190 | 193 | 80 |
 
-Vein keeps 10,000 lines in this test. In the morning it kept only 4,500 of them, which took 12 MB less and made plain text 10% faster. About five seconds after the last output the history is packed, and that difference is gone.
+Vein keeps 10,000 lines in this test. In the morning it kept only 4,500 of them. That took 12 MB less and made plain text 10% faster. About five seconds after the last output the history is packed, and the difference in memory is gone. Searching and splitting in a full first tab take longer too, because there are twice as many lines.
 
 [measurements.md](measurements.md) has how this was measured, and the numbers from before and after each step.
 

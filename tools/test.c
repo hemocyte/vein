@@ -1,9 +1,10 @@
-// Tests of the C files that need no window: reading ahead, asking a program for something, and which rows
-// a frame draws.
+// Tests of the C files that need no window: reading ahead, asking a program for something, which rows a
+// frame draws, and the speed of a terminal.
 // tools/test.sh builds and runs it.
 #include "../read_ahead.c"
 #include "../open.c"
 #include "../changed_area.c"
+#include "../terminal_speed.c"
 #include <stdio.h>
 
 static int failed;
@@ -222,6 +223,29 @@ static void draws_what_changed(void) {
 }
 #endif
 
+#if defined(__linux__)
+// Sets a speed and reads the mode back. The bytes that nobody fills in then stay 0xAA, and don't fit the speed.
+static struct termios mode_at(int fd, speed_t speed) {
+    struct termios mode;
+    tcgetattr(fd, &mode);
+    cfsetispeed(&mode, speed);
+    cfsetospeed(&mode, speed);
+    tcsetattr(fd, TCSANOW, &mode);
+    memset(&mode, 0xAA, sizeof mode);
+    tcgetattr(fd, &mode);
+    return mode;
+}
+
+static void reads_the_speed(void) {
+    const int fd = posix_openpt(O_RDWR | O_NOCTTY);
+    const struct termios slow = mode_at(fd, B9600), fast = mode_at(fd, B38400), again = mode_at(fd, B9600);
+    check("the speed of a terminal is the one that was set", speed_in(&slow) == B9600 && speed_out(&slow) == B9600);
+    check("another speed is not the same", speed_in(&slow) != speed_in(&fast) && speed_out(&slow) != speed_out(&fast));
+    check("and the first one is again", speed_in(&slow) == speed_in(&again) && speed_out(&slow) == speed_out(&again));
+    close(fd);
+}
+#endif
+
 int main(void) {
     signal(SIGPIPE, SIG_IGN);   // as in Vein
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -231,6 +255,7 @@ int main(void) {
     closes_in_a_flood();
 #if defined(__linux__)
     draws_what_changed();
+    reads_the_speed();
 #endif
     return failed;
 }

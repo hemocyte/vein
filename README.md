@@ -4,6 +4,8 @@ A small, fast terminal for Ubuntu and macOS, written in [Blood](https://blood-la
 
 This is a prototype: one window with tabs in a sidebar, splits and a settings file. [docs/plan.md](docs/plan.md) has the decisions and the next steps.
 
+Vein runs on Ubuntu 24.04 and 26.04, with an Intel or AMD processor. Build it on 26.04. The program from there runs on both, and nobody has tried to build it on 24.04.
+
 ## Build on Ubuntu
 
 Needs Blood, Clang 19 or newer, and a processor with AVX2, which most have since 2013. For an older one, put `BLOOD_CPU=generic` in front of the second command.

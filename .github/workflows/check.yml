@@ -30,6 +30,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - run: clang --version && tools/build.sh   # Vein needs Clang 19 or newer
+      - run: tools/check-glibc.sh   # so that it starts on Ubuntu 24.04 too
       - run: blood check && blood lint
       - run: tools/test.sh
       # compositor.sh uses the unpacked sway. Installing it as well brings the libraries it needs.

@@ -254,9 +254,17 @@ What daily use on Ubuntu needed. It was tested without a screen, and not yet use
 - `copy = "ctrl+c"` copies a selection once and takes it away, so the next press stops the program.
 - There is no list of the current shortcuts in the window. The settings file is that list.
 
+## Ubuntu 24.04
+
+A Vein built on Ubuntu 26.04 also starts on 24.04, which has glibc 2.39. Blood's standard library calls `cfgetispeed` and `cfgetospeed`, and a build on 26.04 takes the versions from glibc 2.42. `terminal_speed.c` stands in for both.
+
+On 29 December 2026 the same program ran in Docker on 24.04.5 and 26.04.1, with only packages of the standard desktop and sway without a screen. It opened, ran commands, split the pane and closed on both. The processor drew the window.
+
+Not tried yet on 24.04: a graphics card, GNOME, X11 and building Vein there.
+
 ## Checks on GitHub
 
-`check.yml` builds Vein, runs `blood check` and `blood lint`, and runs the unit tests. Ubuntu runs after every push that changes more than Markdown files, the Mac only for `main` or by hand, because a private repo has 2,000 free minutes a month and one on a Mac counts as ten. The Mac passed for the first time on 28 December 2026. Ubuntu also runs six of the window tests, with the processor drawing in place of a graphics card (`VEIN_SOFTWARE=1`). All others but `start.sh` pass that way too, but take more minutes. Blood's installer and the two actions are pinned to a commit.
+`check.yml` builds Vein, runs `blood check` and `blood lint`, and runs the unit tests. On Ubuntu `tools/check-glibc.sh` also checks that the program needs no newer glibc than 2.39. Ubuntu runs after every push that changes more than Markdown files, the Mac only for `main` or by hand, because a private repo has 2,000 free minutes a month and one on a Mac counts as ten. The Mac passed for the first time on 28 December 2026. Ubuntu also runs six of the window tests, with the processor drawing in place of a graphics card (`VEIN_SOFTWARE=1`). All others but `start.sh` pass that way too, but take more minutes. Blood's installer and the two actions are pinned to a commit.
 
 ## Line with the engine and the branch
 

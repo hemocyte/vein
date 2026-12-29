@@ -145,7 +145,7 @@ static bool open_device(void) {
     vk.takes_rows = false;
     for (uint32_t i = 0; i < count; i++) vk.takes_rows |= strcmp(has[i].extensionName, VK_KHR_INCREMENTAL_PRESENT_EXTENSION_NAME) == 0;
     static const char *const names[] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_KHR_INCREMENTAL_PRESENT_EXTENSION_NAME };
-    // Reading past the end of a buffer gives zeros then, and not the memory behind it.
+    // Reading past the end of a buffer then stays inside of the memory that belongs to it.
     VkPhysicalDeviceFeatures can;
     vkGetPhysicalDeviceFeatures(vk.card, &can);
     const VkResult answer = vkCreateDevice(vk.card, &(VkDeviceCreateInfo){

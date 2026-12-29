@@ -250,7 +250,7 @@ Vein's own layer on Vulkan (`vulkan_*.c`) against wgpu-native with twelve patche
 | Clean build, seconds | 135 | 59 | |
 
 - 71 of the 135 seconds were for wgpu-native.
-- The processor time per key stays the same, so it is not in the graphics library but in `ui` and Vein.
+- The processor time per key stays the same, so it was not in wgpu-native. It is in Vein, `ui` or the driver.
 - `ANV_DEBUG=no-slab` still helps. Without it: 46.3 MB of graphics memory instead of 30.4, and a start of 23.0 ms instead of 21.7.
 - Making the first images of the window on another thread, as one of the patches did, is not worth it any more. It takes 0.7 ms. The first card is there after 5.6 ms, the last pipeline after 7.8 ms and the first picture after 18.5 ms.
 

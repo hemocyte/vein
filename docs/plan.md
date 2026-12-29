@@ -144,7 +144,7 @@ Not tried: old pixels under GNOME's compositor, an AMD or Nvidia card, a real X1
 - When `ui` has another shader than Vein, Vein says so and opens no window. Before, it compiled the one of `ui` instead. That needs a compiler in the program, and it can only happen after a new Blood version.
 - The layer knows how `ui` draws: one pass per frame, six pipelines, one texture with glyphs. A new version of `ui` that calls another function doesn't link. One that uses a known function in a new way can draw wrongly, and `changed.sh`, `images.sh` and `emoji.sh` are there to see it.
 - When the graphics card stops, Vein says so. Before the first picture it also ends, because there would be no window to close.
-- Vein only opens on a screen that takes 8 bits per colour in the order blue, green, red (`B8G8R8A8_SRGB`). Intel's driver and the one for the processor do, and others are untested.
+- Vein only opens on a screen that takes 8 bits per colour in the order blue, green, red (`B8G8R8A8_SRGB`). Intel's driver and the one for the processor do, and others are untested. With wgpu-native it also opened in other formats, such as those with 10 bits per colour that X11 can be set to.
 
 `start.sh` checks which drivers and libraries get loaded, and the fallback. Not tried: AMD, Nvidia, a computer with two cards, ARM. Nothing changes on a Mac, where `ui` uses Metal.
 

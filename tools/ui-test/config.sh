@@ -42,4 +42,13 @@ ln -s "$work/other" linked; printf 'shell = "%s/linked"\n' "$work" > "$conf"; op
 is "a shell can be a link" "$(ask 'echo ${OTHER:-no}')" yes; quit
 printf 'shell = "%s/other"\n' "$work" > "$conf"; open
 is "the first tab runs the shell from the file" "$(ask 'echo ${OTHER:-no}')" yes; quit
+
+# How many different pictures there are in two blinks, and the processor time of three seconds in microseconds.
+pictures() { for _ in $(seq 12); do part "0,0 870x560"; sleep 0.15; done | sort -u | wc -l; }
+spent() { awk '{s += $1} END {print int(s / 1000)}' /proc/$app/task/*/schedstat; }
+rm "$conf"; open; run "printf '\e[1 q'"; sleep 0.5; is "a program can ask for a cursor that blinks" "$(pictures)" 2
+run "printf '\e[2 q'"; sleep 0.5; is "and for one that doesn't" "$(pictures)" 1
+before=$(spent); sleep 3; took=$(($(spent) - before)); is "then Vein sleeps" "$([ $took -lt 2000 ] && echo yes || echo "no, $took µs in three seconds")" yes
+run "printf '\e[1 q'"; save 'cursor_blink = false\n'; is "the setting keeps it still" "$(pictures)" 1
+save 'cursor_blink = true\n'; is "and lets it blink again" "$(pictures)" 2; quit
 finish

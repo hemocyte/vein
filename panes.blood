@@ -343,6 +343,22 @@ priv fn set_up(mut state: ui.terminal.PaneState, app: App) {
     if app.platform is .MacOs { state.set_option_as_alt(if app.config.option_as_alt { .Both } else { .None }) }
 }
 
+/// Whether the cursor on the screen goes on and off. A program has to ask for that.
+fn blinks(cursor: vt.CursorSnapshot) -> bool {
+    match cursor {
+        .Visible { blink, .. } => blink,
+        _ => false,
+    }
+}
+
+/// `ui` makes a frame for each blink, also when the cursor is hidden or steady and the frame shows nothing
+/// new. That was nearly all of the processor time of an idle window.
+fn blink_if_seen(mut app: App) {
+    for i in 0..app.panes.len() {
+        app.panes[i].state.cursor_blink_enabled = app.config.cursor_blink && blinks(app.panes[i].state.snap.cursor)
+    }
+}
+
 /// Takes over `next`, in every pane that is open too. A font that can't be used is reported, and
 /// the one before it stays.
 fn apply_config(mut app: App, mut win: ui.Window, move next: Config, move problems: Vec<str>) needs { ui.WindowHost, FaceSys } {

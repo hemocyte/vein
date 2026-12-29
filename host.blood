@@ -687,6 +687,7 @@ fn run(command: [str], login_shell: str) -> u8
     let look_at_shells_ns: u64 = 0
 
     while st.open {
+        blink_if_seen(mut app)
         let before = std.sys.Clock.now()
         let until: u64 = if st.first_frame {
             before

@@ -8,3 +8,4 @@
 *.obj
 /vein
 /build/
+/dist/

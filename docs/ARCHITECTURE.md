@@ -49,7 +49,7 @@ Tests are next to the code, in files that end in `_tests.blood`.
 | `tests/window` | Tests that press keys and click in a real window without a screen. `lib.sh` has the helpers. |
 | `tests/c` | Tests of the C files that need no window |
 | `bench` | The benchmark, and `baseline.json` with the numbers to compare with |
-| `packaging` | The menu entry and the icon |
+| `packaging` | The menu entry and the icon, which `scripts/package.sh` adds to a release |
 
 ## The C code
 
@@ -94,6 +94,6 @@ An own copy of `ui`, as Switchblade has, could replace some of these files. Bloo
 
 1. Change the version in `workspace.blood`, and the version and checksums in `scripts/toolchain.sh`. Run `scripts/install-toolchain.sh` and `scripts/blood.sh pkg update`.
 2. Compare `linux/wgpu_linux.c` of the `ui` package with the one before. A new function doesn't link, but a new use of a known one can draw wrongly. When the shader reads something new for a whole frame, `FRAME_PARTS` in `vulkan.h` and `vulkan_buffer_kind` in `vulkan_open.c` change too. In `linux/fc_linux.h`, compare the questions for Fontconfig with those that `fast_start.c` answers ahead: a different one still finds the font, but searches for it again.
-3. When `tests/window/start.sh` says that the shader differs, copy `linux/shaders.wgsl.inc` from `ui` to `packages/vein_host/ui_shader.wgsl` and run `scripts/build-shader.sh`.
+3. When `tests/window/start.sh` says that the shader differs, copy `linux/shaders.wgsl.inc` from `ui` to `packages/vein_host/ui_shader.wgsl` and run `scripts/build-shader.sh`. Don't add a notice to it, because `ui` needs the same text. That's in `THIRD-PARTY-NOTICES.md`.
 4. Go through the first table under "The C code". Vein says so on standard error, and `start.sh` fails, when `ui` has more or less than 4 MB of glyphs.
 5. Run `scripts/check.py` and `scripts/bench-check.py` on a computer with a graphics card.

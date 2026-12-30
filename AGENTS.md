@@ -15,6 +15,7 @@ scripts/test-window.sh tabs keys # some window tests. --vein PATH tests another 
 scripts/blood.sh check           # the pinned Blood with the right C compiler: also lint, show, guide
 scripts/bench.sh latency 1       # Vein next to Alacritty and foot: start, latency or speed
 scripts/bench-check.py --vs PATH # whether Vein got slower than another one
+scripts/package.sh               # packs build/vein for a release, in dist/
 ```
 
 - Run `scripts/blood.sh guide` for the syntax of Blood and `scripts/blood.sh guide std` for its standard library.
@@ -23,7 +24,8 @@ scripts/bench-check.py --vs PATH # whether Vein got slower than another one
 ## Rules
 
 - **Never start a test Vein outside of `scripts/compositor.sh` or `scripts/mutter.sh`.** It changes the user's pinned tabs.
-- Never push to `main`, and never merge a pull request unless you're asked to. Its title has to be a [conventional commit](https://www.conventionalcommits.org), such as `fix: ...`.
+- The title of a pull request has to be a [conventional commit](https://www.conventionalcommits.org), such as `fix: ...`. It becomes the commit message and the line in the changelog.
+- Keep the version in all files as it is. release-please changes it, and [docs/releasing.md](docs/releasing.md) explains how.
 - Speed wins. A feature that measurably slows typing or start is fixed or dropped, so run `scripts/bench-check.py --vs` with the Vein from before a change to the window loop or to drawing.
 - Before a pull request, run `scripts/check.py --quick` and the window tests for what you changed.
 - A new check has to fail on a Vein without the change. `scripts/test-window.sh --vein PATH` runs it on one.
@@ -37,6 +39,17 @@ scripts/bench-check.py --vs PATH # whether Vein got slower than another one
 - New measurements go to the end of [docs/measurements.md](docs/measurements.md). When they change the current state, measure Vein, Alacritty and foot again in the same runs and update "Today" at the top of that file.
 - For a newer Blood, follow the [steps in the architecture](docs/ARCHITECTURE.md#a-newer-blood).
 - Give actions in workflows as a full commit with the version in a comment. Pass titles, branch names and other outside text to shell commands in environment variables.
+
+## What you may do on GitHub
+
+You may push branches and open pull requests. Only the maintainer does these, also when your login could:
+
+- approve workflow runs of outside contributors
+- merge pull requests, and turn on auto-merge
+- make tags and releases, and merge the pull request of a release
+- change the settings of the repository. They're in [hemocyte/.github](https://github.com/hemocyte/.github).
+
+Never push to `main`.
 
 ## Window tests
 

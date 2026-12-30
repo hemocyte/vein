@@ -4,11 +4,43 @@ A small, fast terminal for Ubuntu and macOS, written in [Blood](https://blood-la
 
 This is a prototype: one window with tabs in a sidebar, splits and a settings file. [docs/decisions.md](docs/decisions.md) has the reasons behind it, and [docs/plan.md](docs/plan.md) what comes next.
 
-Vein runs on Ubuntu 24.04 and 26.04, with an Intel or AMD processor. Build it on 26.04. The program from there runs on both, and nobody has tried to build it on 24.04.
+Vein runs on Ubuntu 24.04 and 26.04, with an Intel or AMD processor that has AVX2, which most have since 2013. For a Mac, you [build it yourself](#build-on-a-mac).
+
+## Install on Ubuntu
+
+Download Vein, and check it before you use it. `gh` is the [GitHub CLI](https://cli.github.com), and that line checks that a workflow of this repository built it.
+
+<!-- x-release-please-start-version -->
+
+```sh
+version=0.1.0
+curl -fLO "https://github.com/hemocyte/vein/releases/download/v$version/vein-$version-linux-x64.tar.gz"
+curl -fLO "https://github.com/hemocyte/vein/releases/download/v$version/SHA256SUMS"
+sha256sum --check SHA256SUMS
+gh attestation verify "vein-$version-linux-x64.tar.gz" --repo hemocyte/vein
+```
+
+<!-- x-release-please-end -->
+
+Then install the libraries that it needs, which a desktop has most of, and Vein itself for you alone:
+
+```sh
+sudo apt install mesa-vulkan-drivers libvulkan1 libwayland-client0 libxkbcommon0 libxcb1 libxcb-randr0 \
+  libharfbuzz0b libfontconfig1 libfreetype6 fonts-dejavu-core fonts-dejavu-mono fonts-noto-color-emoji
+sudo usermod -aG render "$USER"   # lets you use the graphics card without root
+tar -xzf "vein-$version-linux-x64.tar.gz"
+cd "vein-$version-linux-x64" && scripts/install.sh vein
+```
+
+Log out and in once. Then open Vein from the app menu, where a right click pins it to the dock, or type `vein`. If your shell doesn't find it, add `~/.local/bin` to your `PATH`. `vein -e htop` runs a command instead of your shell.
+
+To update, download the new version and run its `scripts/install.sh vein`. A window that is open keeps running the old version. `scripts/install.sh --remove` takes Vein away and leaves your settings and pinned tabs. Vein goes to `~/.local/bin/vein`.
 
 ## Build on Ubuntu
 
-Needs Clang 19 or newer and a processor with AVX2, which most have since 2013. For an older one, put `BLOOD_CPU=generic` in front of `scripts/install.sh`.
+Build it on 26.04. The program from there runs on 24.04 too, and nobody has tried to build it there.
+
+Needs Clang 19 or newer. For a processor without AVX2, put `BLOOD_CPU=generic` in front of `scripts/install.sh`.
 
 ```sh
 sudo scripts/install-ubuntu.sh   # graphics driver, headers, libraries, and Alacritty and foot to compare with
@@ -18,9 +50,7 @@ scripts/install.sh               # builds Vein and puts it in the app menu, for 
 
 The build takes about a minute. If you built Vein before 29 December 2026, run the first command once more, because it now installs the headers of Vulkan too.
 
-Log out and in once after installing, so that you can use the graphics card. Then open Vein from the app menu, where a right click pins it to the dock, or type `vein`. If your shell doesn't find it, add `~/.local/bin` to your `PATH`. `vein -e htop` runs a command instead of your shell.
-
-Run `scripts/install.sh` again to update. A window that is open keeps running the old version. `scripts/install.sh --remove` takes Vein away and leaves your settings and pinned tabs. Vein goes to `~/.local/bin/vein`.
+Log out and in once after that, so that you can use the graphics card. Run `scripts/install.sh` again to update.
 
 `scripts/build.sh` only builds, into `build/vein`, which leaves the installed one alone. Both use the same settings and pinned tabs.
 
@@ -151,7 +181,7 @@ When something in the file is wrong, a bar at the bottom of the window says what
 
 `scripts/check.py` builds Vein and runs every test, and skips what your computer can't do. `scripts/check.py --quick` leaves out most window tests. Run `scripts/setup.sh` once first. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. The window tests also need `jq`, and the one in GNOME's window manager `python3-gi` and `scripts/setup.sh --gnome`.
 
-GitHub runs the quick one for pull requests and for `main`, without a graphics card. On a Mac it runs only for `main` or by hand, because minutes on a Mac cost ten times as much.
+GitHub runs the quick one for pull requests and for `main`, on Ubuntu without a graphics card and on a Mac. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to make a change.
 
 `scripts/bench.sh` compares Vein with Alacritty and foot, and `scripts/bench-check.py` compares it with the numbers in `bench/baseline.json`. Both only work on Linux:
 
@@ -169,3 +199,8 @@ VEIN_SIZE=800x600 scripts/bench.sh latency 1
 - [Measurements](docs/measurements.md): all numbers
 - [Plan](docs/plan.md): what comes next
 - [AGENTS.md](AGENTS.md): commands, rules and which test belongs to which change
+- [Releases](docs/releasing.md): how a version comes out
+
+## License
+
+Vein is under the [MIT license](LICENSE). [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists what comes from others.

@@ -3,7 +3,8 @@
 # Run it like tabs.sh. Needs jq.
 export VEIN_LAYOUT=dk
 source "$(dirname "$0")/lib.sh"
-export HOME=$work XDG_STATE_HOME=$work/state LANG=C.UTF-8
+export HOME=$work XDG_STATE_HOME=$work/state XDG_CONFIG_HOME=$work/conf LANG=C.UTF-8
+mkdir -p "$work/conf/vein"; printf '[keys]\nsplit_below = "ctrl+/"\n' > "$work/conf/vein/config.toml"
 "$vein" 2>> "$out/errors" & app=$!; opened
 # types WHAT EXPECTED COMMAND...   what a program without line editing gets from the keys of COMMAND.
 types() {
@@ -40,5 +41,6 @@ key ctrl+Tab; is "every tab changes" "$(grid)" "$larger"
 key ctrl+0; is "Ctrl and 0" "$(grid)" "$usual"
 d hold ctrl+minus; key ctrl+minus; small=$(grid); key ctrl+minus; is "there is a smallest size" "$(grid)" "$small"; shot smallest
 key ctrl+0; is "and back" "$(grid)" "$usual"
+key ctrl+slash; is "a shortcut with a sign that needs Shift" "$(shells)" 4
 key ctrl+shift+q; wait $app 2>/dev/null
 finish

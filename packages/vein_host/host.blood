@@ -62,6 +62,12 @@ pub extern service FrameSys {
     fn key_presses() -> u32 = "vein_key_presses"
 }
 
+/// See `dead_keys.c`.
+pub extern service KeySys {
+    /// The sign that the key of `sign` gives with Shift, or 0 when that key wasn't pressed with Shift yet.
+    fn with_shift(sign: i32) -> i32 = "vein_with_shift"
+}
+
 /// See `read_ahead.c`.
 pub extern service ReadSys {
     fn read(fd: i32, mut out: [u8]) -> i64 = "vein_read"

@@ -88,6 +88,8 @@ static bool drivers_are_chosen(void) {
 // takes 0.2 ms. So the answers are kept, and the thread that reads the font settings asks for the
 // usual ones before `ui` does. These three functions replace the ones in Fontconfig for Vein's own
 // code. The first two do nothing, because their work is only needed for a font that isn't kept yet.
+// A name from a font file is looked up without the settings, as `ui` wants it: those would add the usual
+// font to the search, and that one wins from the name.
 // They are hidden, so that a library that draws text itself, such as Pango, gets the real ones.
 static struct { FcPattern *wanted, *found; bool ready; } kept[64];
 static size_t kept_count;
@@ -126,7 +128,8 @@ HIDDEN FcPattern *FcFontMatch(FcConfig *config, FcPattern *p, FcResult *result) 
         *result = found ? FcResultMatch : FcResultNoMatch;
         return found;
     }
-    real.substitute(config, p, FcMatchPattern);
+    FcChar8 *family;
+    if (FcPatternGetString(p, FC_FAMILY, 0, &family) == FcResultMatch) real.substitute(config, p, FcMatchPattern);
     real.defaults(p);
     found = real.match(config, p, result);
     if (keep) {
@@ -140,12 +143,10 @@ HIDDEN FcPattern *FcFontMatch(FcConfig *config, FcPattern *p, FcResult *result) 
     return found;
 }
 
-// Keeps an answer that is known already. `found` may be NULL, for no font.
-static void keep(const char *kind, const char *name, int weight, FcPattern *found) {
-    FcPattern *p = FcPatternCreate();
+// Keeps an answer that is known already. `found` may be NULL, for no font. This frees `p`, which has to be
+// the question that `ui` asks: see `ui_fc_find_family` and `ui_fc_find_postscript` in its linux/fc_linux.h.
+static void keep(FcPattern *p, FcPattern *found) {
     if (!p) return;
-    FcPatternAddString(p, kind, (const FcChar8 *)name);
-    FcPatternAddInteger(p, FC_WEIGHT, weight);
     pthread_mutex_lock(&kept_mutex);
     size_t i = 0;
     while (i < kept_count && !FcPatternEqual(kept[i].wanted, p)) i++;
@@ -159,6 +160,10 @@ static void keep(const char *kind, const char *name, int weight, FcPattern *foun
     }
     pthread_mutex_unlock(&kept_mutex);
     if (p) FcPatternDestroy(p);
+}
+
+static FcPattern *family_question(const char *family, int weight) {
+    return FcPatternBuild(NULL, FC_FAMILY, FcTypeString, (const FcChar8 *)family, FC_WEIGHT, FcTypeInteger, weight, (char *)NULL);
 }
 
 // Forgets the answers, for a font that was installed after the start. Not while a thread still looks.
@@ -178,19 +183,17 @@ void vein_fonts_again(void) {
     pthread_mutex_unlock(&kept_mutex);
 }
 
-static FcPattern *match(const char *kind, const char *name, int weight) {
-    FcPattern *p = FcPatternCreate();
+static FcPattern *match(const char *family, int weight) {
+    FcPattern *p = family_question(family, weight);
     if (!p) return NULL;
-    FcPatternAddString(p, kind, (const FcChar8 *)name);
-    FcPatternAddInteger(p, FC_WEIGHT, weight);
     FcResult result;
     FcPattern *found = FcFontMatch(NULL, p, &result);
     FcPatternDestroy(p);
     return found;
 }
 
-static void look_up(const char *kind, const char *name, int weight) {
-    FcPattern *found = match(kind, name, weight);
+static void look_up(const char *family, int weight) {
+    FcPattern *found = match(family, weight);
     if (found) FcPatternDestroy(found);
 }
 
@@ -242,7 +245,7 @@ static const char *usual_family(void) {
     static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
     pthread_mutex_lock(&mutex);
     if (!chosen[0]) {
-        FcPattern *found = match(FC_FAMILY, "monospace", FC_WEIGHT_REGULAR);
+        FcPattern *found = match("monospace", FC_WEIGHT_REGULAR);
         FcChar8 *name;
         if (found && FcPatternGetString(found, FC_FAMILY, 0, &name) == FcResultMatch) snprintf(chosen, sizeof chosen, "%s", (const char *)name);
         if (found) FcPatternDestroy(found);
@@ -267,8 +270,8 @@ static int face_name(const char *family, int style, char *out, size_t cap) {
     if (n) {
         // `ui` asks for this name next, as a family first. Without these it would search all fonts twice more.
         const int weight = style & BOLD ? FC_WEIGHT_BOLD : FC_WEIGHT_REGULAR;
-        keep(FC_FAMILY, out, weight, NULL);
-        keep(FC_POSTSCRIPT_NAME, out, weight, found);
+        keep(family_question(out, weight), NULL);
+        keep(FcPatternBuild(NULL, FC_POSTSCRIPT_NAME, FcTypeString, (const FcChar8 *)out, FC_VARIABLE, FcTypeBool, FcFalse, (char *)NULL), found);
     }
     FcPatternDestroy(found);
     return n;
@@ -299,10 +302,10 @@ static void *read_font_settings(void *unused) {
     FcInit();
     // What `ui_text_create` and fonts.blood ask for, in that order.
     static const int weights[] = { FC_WEIGHT_REGULAR, FC_WEIGHT_MEDIUM, FC_WEIGHT_SEMIBOLD, FC_WEIGHT_BOLD };
-    for (int i = 0; i < 4; i++) look_up(FC_FAMILY, "sans-serif", weights[i]);
-    look_up(FC_FAMILY, "monospace", FC_WEIGHT_REGULAR);
-    look_up(FC_FAMILY, "sans-serif", FC_WEIGHT_LIGHT);
-    look_up(FC_FAMILY, "DejaVu Sans", FC_WEIGHT_REGULAR);
+    for (int i = 0; i < 4; i++) look_up("sans-serif", weights[i]);
+    look_up("monospace", FC_WEIGHT_REGULAR);
+    look_up("sans-serif", FC_WEIGHT_LIGHT);
+    look_up("DejaVu Sans", FC_WEIGHT_REGULAR);
     if (!wanted_family[0] || !look_up_faces(wanted_family)) look_up_faces("");
     return unused;
 }

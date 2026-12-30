@@ -200,13 +200,13 @@ priv fn draw_branch(x: f32, y: f32, color: ui.Color, mut v: ui.View<u8>) {
 
 /// The colour that each one uses for itself. Bun's own cream looks like plain text, so it gets the pink of
 /// its cheeks.
-priv fn color_of(e: project.Engine) -> ui.terminal.Srgb {
+priv fn color_of(e: project.Engine) -> vt.Rgb {
     match e {
-        .Node => ui.terminal.Srgb { r: 0x5F, g: 0xA0, b: 0x4E },
-        .Bun => ui.terminal.Srgb { r: 0xF4, g: 0x72, b: 0xB6 },
-        .Blood => ui.terminal.Srgb { r: 0xFF, g: 0x41, b: 0x57 },
-        .Rust => ui.terminal.Srgb { r: 0xDE, g: 0xA5, b: 0x84 },
-        .Go => ui.terminal.Srgb { r: 0x00, g: 0xAD, b: 0xD8 },
+        .Node => vt.Rgb { r: 0x5F, g: 0xA0, b: 0x4E },
+        .Bun => vt.Rgb { r: 0xF4, g: 0x72, b: 0xB6 },
+        .Blood => vt.Rgb { r: 0xFF, g: 0x41, b: 0x57 },
+        .Rust => vt.Rgb { r: 0xDE, g: 0xA5, b: 0x84 },
+        .Go => vt.Rgb { r: 0x00, g: 0xAD, b: 0xD8 },
     }
 }
 
@@ -257,8 +257,8 @@ fn draw(app: App, mut v: ui.View<u8>) {
         for p in app.layout.places {
             let .Some(i) = app.index_of(p.pane) else { continue }
             let color = pane_background(app.panes[i].state)
-            let edge: Option<ui.terminal.Srgb> = if several && p.pane == app.focused() { .Some(app.chrome.edge) } else { .None }
-            let info: Option<ui.terminal.Srgb> = if app.text_area(p.area) == p.area { .None } else { .Some(app.chrome.info) }
+            let edge: Option<vt.Rgb> = if several && p.pane == app.focused() { .Some(app.chrome.edge) } else { .None }
+            let info: Option<vt.Rgb> = if app.text_area(p.area) == p.area { .None } else { .Some(app.chrome.info) }
             panels.push(Panel { area: p.area, color, filled: !app.cleared || color != app.theme.bg, edge, info })
         }
         draw_panels(mut v, panels, app.chrome.ground)

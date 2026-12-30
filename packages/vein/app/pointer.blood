@@ -258,6 +258,13 @@ fn as_link_click(ev: ui.engine.HostEvent, held_mods: u32, platform: ui.terminal.
     if m.ctrl && m.shift { ui.engine.HostEvent { mods: ev.mods | MOD_SUPER, ..ev } } else { ev }
 }
 
+/// `ui` counts a step of the wheel as 120 points on Linux, and its terminal takes 40 points for three lines.
+/// Nine lines are too many. On a Mac a step is smaller.
+fn wheel_step(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform) -> ui.engine.HostEvent {
+    let steps = ev.kind == ui.engine.EV_SCROLL && (ev.mods & ui.engine.WHEEL_NOTCH) != 0
+    if steps && !(platform is ui.terminal.HostPlatform.MacOs) { ui.engine.HostEvent { b: ev.b / 3, ..ev } } else { ev }
+}
+
 /// A hand only shows when a click would open the link.
 priv fn pointer_shape(app: App, st: Loop) -> ui.PointerCursor {
     if st.drag is .Some(.SideEdge(_)) || (st.drag is .None && st.held is .None && on_side_edge(app, st)) { return .ResizeEW }

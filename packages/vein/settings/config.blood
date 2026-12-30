@@ -106,7 +106,7 @@ priv fn set_colors(mut c: Config, value: toml.Value, mut problems: Vec<str>) {
             problems.push("there is no color called ${e.key}")
             continue
         }
-        let color: Option<ui.terminal.Srgb> = match e.value {
+        let color: Option<vt.Rgb> = match e.value {
             .Str { v } => parse_color(v),
             _ => .None,
         }

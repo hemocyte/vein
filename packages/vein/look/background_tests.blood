@@ -24,7 +24,7 @@ test "a program can change its background, reset it and reverse the screen" {
     pane.set_custom_theme(dark_theme(), .Dark)
     assert pane_background(pane) == theme.bg
     show(mut pane, "\x1b]11;#204060\x07")
-    assert pane_background(pane) == ui.terminal.Srgb { r: 32, g: 64, b: 96 }
+    assert pane_background(pane) == vt.Rgb { r: 32, g: 64, b: 96 }
     show(mut pane, "\x1b]111\x07")
     assert pane_background(pane) == theme.bg
     show(mut pane, "\x1b[?5h")

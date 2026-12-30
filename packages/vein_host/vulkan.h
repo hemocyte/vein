@@ -5,7 +5,7 @@
 //   vulkan_draw.c     memory, pictures, glyphs, and the commands of a frame
 //   vulkan_window.c   the images of the window, and showing one
 // `ui` is the only caller, and it makes one renderer with one window. So the state is in plain
-// variables, and what `ui` does with every handle is known. The list of its 62 functions is what the
+// variables, and what `ui` does with every handle is known. The list of its 64 functions is what the
 // linker asks for: a new version of `ui` that needs another one doesn't link.
 #pragma once
 #define VK_NO_PROTOTYPES
@@ -57,6 +57,9 @@ extern PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR vkGetPhysicalDeviceSurface
 // and then no window opens.
 #define WINDOW_FORMAT VK_FORMAT_B8G8R8A8_SRGB
 
+// What the shader reads for a whole frame: the entries of `@group(0)` in ui_shader.wgsl.
+enum { FRAME_PARTS = 10 };
+
 enum { QUAD, VIBRANCY, GLYPH, TRIANGLE, STROKE, PICTURE, PIPELINES };
 
 // Written while the graphics card opens, and only read after that.
@@ -83,6 +86,7 @@ void vulkan_open(void);
 void vulkan_opened(void);
 bool vulkan_has_device(void);
 VkPipeline vulkan_pipeline(int which);
+VkDescriptorType vulkan_buffer_kind(uint32_t part);
 // Tells `ui` that something didn't work, the way wgpu does.
 void vulkan_failed(WGPUErrorType type, const char *what);
 // What a function of Vulkan answered. False when that is an error, and `ui` hears about it.

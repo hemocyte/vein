@@ -7,13 +7,13 @@
 namespace vein
 
 /// Programs can change the background colour of their pane or reverse its screen at any time.
-fn pane_background(pane: ui.terminal.PaneState) -> ui.terminal.Srgb {
+fn pane_background(pane: ui.terminal.PaneState) -> vt.Rgb {
     let c = pane.snap_palette.get(if pane.snap_reverse_video { .Foreground } else { .Background })
-    ui.terminal.Srgb { r: c.r, g: c.g, b: c.b }
+    vt.Rgb { r: c.r, g: c.g, b: c.b }
 }
 
 /// Fills an area with one colour. Everything drawn after it in the same view lies on top.
-fn fill_area(mut v: ui.View<u8>, a: layout.Area, color: ui.terminal.Srgb) {
+fn fill_area(mut v: ui.View<u8>, a: layout.Area, color: vt.Rgb) {
     let ink = ui.terminal.srgb_to_ui(color, 1.0)
     let (right, bottom) = (a.x + a.w, a.y + a.h)
     v.tris([
@@ -30,13 +30,13 @@ priv const EDGE: f32 = 1.0
 @derive(Copy)
 struct Panel {
     area: layout.Area
-    color: ui.terminal.Srgb
+    color: vt.Rgb
     /// Set when the window doesn't have this colour already.
     filled: bool
     /// The colour of the line around it.
-    edge: Option<ui.terminal.Srgb>
+    edge: Option<vt.Rgb>
     /// The colour of the line at its bottom.
-    info: Option<ui.terminal.Srgb>
+    info: Option<vt.Rgb>
 }
 
 priv fn Panel.corner(p: Panel) -> f32 { std.f32.min(CORNER, std.f32.min(p.area.w, p.area.h) / 2.0) }
@@ -56,7 +56,7 @@ priv fn inside(a: layout.Area, by: f32) -> layout.Area {
 }
 
 /// A circle in each corner of an area. `low` is the colour of the two at the bottom.
-priv fn round_corners(mut v: ui.View<u8>, a: layout.Area, r: f32, high: ui.terminal.Srgb, low: ui.terminal.Srgb) {
+priv fn round_corners(mut v: ui.View<u8>, a: layout.Area, r: f32, high: vt.Rgb, low: vt.Rgb) {
     let (right, bottom) = (a.x + a.w - r * 2.0, a.y + a.h - r * 2.0)
     for (x, y, color) in [(a.x, a.y, high), (right, a.y, high), (a.x, bottom, low), (right, bottom, low)] {
         let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, y, r * 2.0, r * 2.0), fill: ui.terminal.srgb_to_ui(color, 1.0), radius: r })
@@ -73,7 +73,7 @@ priv fn fill_info(mut v: ui.View<u8>, p: Panel) {
 
 /// Draws the panels. `ground` lies around them already, but not yet in their corners. A layer draws
 /// every kind of shape in one go, so what lies on top of something else needs a layer of its own.
-fn draw_panels(mut v: ui.View<u8>, panels: Vec<Panel>, ground: ui.terminal.Srgb) {
+fn draw_panels(mut v: ui.View<u8>, panels: Vec<Panel>, ground: vt.Rgb) {
     v.stack("corners", ui.Box.fill()) { mut v =>
         for p in panels {
             let (a, r) = (p.area, p.corner())

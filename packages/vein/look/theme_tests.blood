@@ -19,10 +19,10 @@ test "own colours go on top of the theme" {
     let parsed = parse_config("theme = \"nord\"\n[colors]\nred = \"#FF0000\"\nbackground = \"#000000\"\n")
     assert parsed.problems.is_empty()
     let theme = theme_with(parsed.config.theme, parsed.config.colors)
-    assert theme.ansi[1] == ui.terminal.Srgb { r: 255, g: 0, b: 0 }
-    assert theme.bg == ui.terminal.Srgb { r: 0, g: 0, b: 0 }
+    assert theme.ansi[1] == vt.Rgb { r: 255, g: 0, b: 0 }
+    assert theme.bg == vt.Rgb { r: 0, g: 0, b: 0 }
     assert theme.cursor_text == theme.bg
-    assert theme.ansi[2] == ui.terminal.Srgb { r: 163, g: 190, b: 140 }
+    assert theme.ansi[2] == vt.Rgb { r: 163, g: 190, b: 140 }
 }
 
 test "wrong themes and colours are named" {

@@ -2,7 +2,7 @@
 namespace vein
 
 /// `ui`'s own dark background.
-priv const DARK: ui.terminal.Srgb = ui.terminal.Srgb { r: 22, g: 22, b: 24 }
+priv const DARK: vt.Rgb = vt.Rgb { r: 22, g: 22, b: 24 }
 
 fn dark_theme() -> ui.terminal.Theme {
     ui.terminal.Theme { bg: DARK, cursor_text: DARK, ..ui.terminal.Theme.dark() }
@@ -25,7 +25,7 @@ priv const SELECTION_ALPHA: f32 = 0.25
 struct OwnColor {
     /// Its place in `COLOR_NAMES`.
     slot: u64
-    color: ui.terminal.Srgb
+    color: vt.Rgb
 }
 
 /// `colors` holds the background, the text, the cursor, the text under the cursor and then the
@@ -51,7 +51,7 @@ priv fn presets() -> Vec<Preset> { [
 ] }
 
 /// Reads `rrggbb`.
-priv fn hex(text: str) -> Option<ui.terminal.Srgb> {
+priv fn hex(text: str) -> Option<vt.Rgb> {
     if text.len() != 6 { return .None }
     let digits: [u32; 6] = [0; 6]
     for i in 0..6 {
@@ -66,7 +66,7 @@ priv fn hex(text: str) -> Option<ui.terminal.Srgb> {
             return .None
         }
     }
-    .Some(ui.terminal.Srgb {
+    .Some(vt.Rgb {
         r: (digits[0] * 16 + digits[1]).to_u8(),
         g: (digits[2] * 16 + digits[3]).to_u8(),
         b: (digits[4] * 16 + digits[5]).to_u8(),
@@ -81,13 +81,13 @@ fn color_slot(name: str) -> Option<u64> {
     .None
 }
 
-fn parse_color(text: str) -> Option<ui.terminal.Srgb> {
+fn parse_color(text: str) -> Option<vt.Rgb> {
     if text.starts_with("#") { hex(text[1..text.len()].clone()) } else { .None }
 }
 
-fn is_light(c: ui.terminal.Srgb) -> bool {
-    let black = ui.terminal.Srgb { r: 0, g: 0, b: 0 }
-    let white = ui.terminal.Srgb { r: 255, g: 255, b: 255 }
+fn is_light(c: vt.Rgb) -> bool {
+    let black = vt.Rgb { r: 0, g: 0, b: 0 }
+    let white = vt.Rgb { r: 255, g: 255, b: 255 }
     ui.terminal.srgb_contrast_ratio(c, black) > ui.terminal.srgb_contrast_ratio(c, white)
 }
 
@@ -106,7 +106,7 @@ fn named_theme(name: str) -> Option<ui.terminal.Theme> {
     if name == "light" { return .Some(ui.terminal.Theme.light()) }
     for p in presets() {
         if p.name != name { continue }
-        let c: Vec<ui.terminal.Srgb> = []
+        let c: Vec<vt.Rgb> = []
         for word in p.colors.split(" ") {
             let .Some(color) = hex(word) else { return .None }
             c.push(color)
@@ -156,18 +156,18 @@ fn theme_with(name: str, own: Vec<OwnColor>) -> ui.terminal.Theme {
 @derive(Copy)
 struct Chrome {
     /// Behind the panels and the sidebar.
-    ground: ui.terminal.Srgb
+    ground: vt.Rgb
     /// The row of the tab in front, and of the one under the pointer.
-    row: ui.terminal.Srgb
-    hover: ui.terminal.Srgb
+    row: vt.Rgb
+    hover: vt.Rgb
     /// Around the pane with the focus.
-    edge: ui.terminal.Srgb
-    ink: ui.terminal.Srgb
+    edge: vt.Rgb
+    ink: vt.Rgb
     /// The line at the bottom of a pane, and the text in it.
-    info: ui.terminal.Srgb
-    info_ink: ui.terminal.Srgb
+    info: vt.Rgb
+    info_ink: vt.Rgb
     /// The mark for new output.
-    mark: ui.terminal.Srgb
+    mark: vt.Rgb
 }
 
 /// Below this a background is too dark for a ground that is darker still.
@@ -176,18 +176,18 @@ priv const NEARLY_BLACK: u8 = 20
 priv fn blend(a: u8, b: u8, percent: u32) -> u8 { ((a.to_u32() * (100 - percent) + b.to_u32() * percent + 50) / 100).to_u8() }
 
 /// `a` with some percent of `b` in it.
-priv fn toned(a: ui.terminal.Srgb, b: ui.terminal.Srgb, percent: u32) -> ui.terminal.Srgb {
-    ui.terminal.Srgb { r: blend(a.r, b.r, percent), g: blend(a.g, b.g, percent), b: blend(a.b, b.b, percent) }
+priv fn toned(a: vt.Rgb, b: vt.Rgb, percent: u32) -> vt.Rgb {
+    vt.Rgb { r: blend(a.r, b.r, percent), g: blend(a.g, b.g, percent), b: blend(a.b, b.b, percent) }
 }
 
 /// The colour, or one close to it that can be read on both backgrounds. `harder` is the one that is
 /// closer to the colour of the text.
-priv fn readable(c: ui.terminal.Srgb, easier: ui.terminal.Srgb, harder: ui.terminal.Srgb, ratio: f32) -> ui.terminal.Srgb {
+priv fn readable(c: vt.Rgb, easier: vt.Rgb, harder: vt.Rgb, ratio: f32) -> vt.Rgb {
     ui.terminal.ensure_min_contrast(ui.terminal.ensure_min_contrast(c, easier, ratio), harder, ratio)
 }
 
 fn chrome_for(theme: ui.terminal.Theme) -> Chrome {
-    let black = ui.terminal.Srgb { r: 0, g: 0, b: 0 }
+    let black = vt.Rgb { r: 0, g: 0, b: 0 }
     let bg = theme.bg
     let fg = ui.terminal.ensure_min_contrast(theme.fg, bg, 4.5)
     let (ground, row) = if is_light(bg) {

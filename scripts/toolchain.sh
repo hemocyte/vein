@@ -2,16 +2,16 @@
 # source this one. It sets BLOOD to the compiler, and stops when that isn't there or is another one.
 #
 # workspace.blood names the same version, and scripts/check-version.py compares the two.
-BLOOD_VERSION=0.0.25
+BLOOD_VERSION=0.0.28
 case "$(uname -s)/$(uname -m)" in
   Linux/x86_64)
     BLOOD_SYSTEM=linux-x86_64
-    BLOOD_ARCHIVE_SHA256=0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84
-    BLOOD_SHA256=1b4f8035447afe307ce1c48239579948ddab8b0014e09f44661e7eafd63192de ;;
+    BLOOD_ARCHIVE_SHA256=6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b
+    BLOOD_SHA256=988ce52183d0709b86602a9cc49d8a83282b25a636c196c384806868568cba10 ;;
   Darwin/arm64)
     BLOOD_SYSTEM=macos-arm64
-    BLOOD_ARCHIVE_SHA256=d480f13c805a11a829297fd5dcc9cb0cef71fbcbbacae87725dd3edaabdbe566
-    BLOOD_SHA256=50913458f1b8177e8a094bb49efec55f5c7d13c6fedd06feef828207a2eba1c6 ;;
+    BLOOD_ARCHIVE_SHA256=67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1
+    BLOOD_SHA256=b08e3888f5d24aa9f7974c3585361fc6866b51a3793bbb1fc89dbab342969eef ;;
   *) echo "Vein needs Linux on x86-64 or a Mac with Apple Silicon" >&2; exit 1 ;;
 esac
 

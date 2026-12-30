@@ -48,6 +48,9 @@ run "stty -ixon; cat > $work/seen"; key ctrl+q; run "after"; key ctrl+d
 is "Ctrl+Q reaches the program" "$(od -An -c "$work/seen" | tr -d ' \n')" '021after\n'
 run "seq 1 200"; d move 100 300; bottom=$(part "18,20 100x400"); d scroll -5; sleep 0.4; shot scrolled
 differs "the wheel scrolls" "$(part "18,20 100x400")" "$bottom"
+# A program that uses the mouse hears of every line.
+run "printf '\e[?1000;1006h'; stty -echo -icanon; timeout 1 cat > $work/lines; stty sane; printf '\e[?1000;1006l'"
+d scroll 1; sleep 1.2; is "three lines at a step" "$(grep -ao '<65;' "$work/lines" | wc -l)" 3
 
 d hold ctrl+shift+w; sleep 0.25; is "holding the shortcut closes only one pane" "$(shells)" 3
 # On this keyboard + is Shift with =.

@@ -35,8 +35,6 @@ priv const SAVE_TRIES: u64 = 50
 /// How often Vein asks whether the shells still run, for one that ends while its terminal stays open.
 priv const LOOK_AT_SHELLS_NS: u64 = 250_000_000
 
-priv const INSERT_SIGN: i32 = 0xE227
-
 struct Loop {
     open: bool = true
     first_frame: bool = true
@@ -238,7 +236,7 @@ priv fn is_typing(ev: ui.engine.HostEvent) -> bool {
 
 /// Handles a key while a tab is being named. A shortcut keeps the name and then does what it does.
 priv fn on_naming_key(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, now_ns: u64)
-    needs { ui.WindowHost, pty.PtySys, vein_host.ReadSys, std.os.Libc, vein_host.FolderSys, std.sys.Fs, std.sys.Clock }
+    needs { ui.WindowHost, pty.PtySys, vein_host.KeySys, vein_host.ReadSys, std.os.Libc, vein_host.FolderSys, std.sys.Fs, std.sys.Clock }
 {
     if ev.kind == ui.engine.EV_KEY {
         let cancel = ev.a == ui.engine.HOST_KEY_ESCAPE
@@ -247,7 +245,7 @@ priv fn on_naming_key(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Lea
             return finish_naming(mut app, mut shells, win, !cancel, now_ns)
         }
     }
-    if command_for(ev, app.platform, app.config.keys) is .Some(shortcut) {
+    if command_for(with_shift(ev, app.platform), app.platform, app.config.keys) is .Some(shortcut) {
         if shortcut is .Copy || shortcut is .Paste {
             let letter = if shortcut is .Copy { 99 } else { 118 }
             return type_name(mut app, win, ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods: CTRL, a: letter, b: 0, t_ns: ev.t_ns })
@@ -278,10 +276,12 @@ fn quit_as_key(ev: ui.engine.HostEvent, held_mods: u32, platform: ui.terminal.Ho
     .Some(ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods: held_mods, a: 113, b: 0, t_ns: ev.t_ns })
 }
 
-/// The Insert key, which comes from `dead_keys.c` as a sign without a meaning.
-fn insert_key(ev: ui.engine.HostEvent) -> Option<ui.engine.HostEvent> {
-    if !((ev.kind == ui.engine.EV_KEY && ev.a == INSERT_SIGN) || (ev.kind == ui.engine.EV_TEXT && ev.b == INSERT_SIGN)) { return .None }
-    .Some(ui.engine.HostEvent { kind: ui.engine.EV_KEY, a: ui.engine.HOST_KEY_INSERT, b: 0, ..ev })
+/// The key press with the sign that Shift gives, for shortcuts such as Ctrl+/ on a keyboard where / is Shift
+/// with 7. `ui` reports the 7, and that is what programs want.
+priv fn with_shift(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform) -> ui.engine.HostEvent needs { vein_host.KeySys } {
+    if ev.kind != ui.engine.EV_KEY || !ui.terminal.mods_from_host_for(ev.mods, platform).shift || is_letter_key(ev.a) { return ev }
+    let sign = vein_host.KeySys.with_shift(ev.a)
+    if sign == 0 { ev } else { ui.engine.HostEvent { a: sign, ..ev } }
 }
 
 /// Whether this Ctrl+Q comes from keys that are still down. `ui` doesn't mark it as a repeat, and holding
@@ -349,7 +349,7 @@ priv fn open_window(width: f32, height: f32) -> ui.Window needs { ui.WindowHost,
 
 /// `command` runs in the first tab, if there is one. Every other tab and split runs the shell.
 fn run(command: [str], login_shell: str) -> u8
-    needs { ui.WindowHost, pty.PtySys, std.sys.Fs, ui.terminal.KittyTransferSys, vein_host.FaceSys, vein_host.FolderSys, vein_host.OpenSys, vein_host.AskSys, vein_host.AreaSys, vein_host.EmojiSys, vein_host.FrameSys, vein_host.ReadSys, vein_host.StartSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
+    needs { ui.WindowHost, pty.PtySys, std.sys.Fs, ui.terminal.KittyTransferSys, vein_host.FaceSys, vein_host.FolderSys, vein_host.OpenSys, vein_host.AskSys, vein_host.AreaSys, vein_host.EmojiSys, vein_host.FrameSys, vein_host.KeySys, vein_host.ReadSys, vein_host.StartSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
 {
     let tracing = std.sys.Env.var("VEIN_TRACE") is .Some(_)
     trace(tracing, "start")
@@ -495,7 +495,7 @@ fn run(command: [str], login_shell: str) -> u8
         for n in 0..count {
             let raw = events.get(n)
             let now = std.sys.Clock.now()
-            let ev = quit_as_key(raw, tracker.tracked_mods, app.platform) ?? insert_key(raw) ?? raw
+            let ev = quit_as_key(raw, tracker.tracked_mods, app.platform) ?? wheel_step(raw, app.platform)
             if raw.kind == ui.engine.EV_QUIT && ev.kind == ui.engine.EV_KEY && quit_is_held(mut st) { ev.mods = ev.mods | ui.engine.MOD_REPEAT }
             // When the desktop is gone, nobody can see a question any more. Then a title can't be set either.
             if ev.kind == ui.engine.EV_QUIT && (!win.set_title(app.window_title) || may_close(mut app, shells, .Window, now)) { st.open = false }
@@ -540,7 +540,7 @@ fn run(command: [str], login_shell: str) -> u8
                 handled = true
                 continue
             }
-            if command_for(ev, app.platform, app.config.keys) is .Some(shortcut) {
+            if command_for(with_shift(ev, app.platform), app.platform, app.config.keys) is .Some(shortcut) {
                 if (ev.mods & ui.engine.MOD_REPEAT) != 0 && !repeats(shortcut) { continue }
                 if run_command(mut app, mut shells, mut leaving, mut win, shortcut, now) {
                     // The divider may be gone now, or belong to a tab that is no longer in front.

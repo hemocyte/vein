@@ -28,6 +28,7 @@ scripts/bench-check.py --vs PATH # whether Vein got slower than another one
 - Before a pull request, run `scripts/check.py --quick` and the window tests for what you changed.
 - A new check has to fail on a Vein without the change. `scripts/test-window.sh --vein PATH` runs it on one.
 - `libs/layout` only calculates, and `libs/project` only reads files. Both get what they need from their caller.
+- A source file has at most 800 lines. Split a longer one by what its parts do.
 - All C code is in `libs/vein_host`. Declare its functions in `host.blood` there, and add their names to `symbols` in `package.blood`.
 - `changed_area.blood` has to count everything that can change a pixel. When Vein starts to draw something new, add it to `tests/window/changed.sh`.
 - Vein has to start on Ubuntu 24.04, with glibc 2.39. `scripts/check-glibc.sh` fails when it needs a newer one, and names the functions.

@@ -1,4 +1,4 @@
-/// The tabs and panes of the window, and everything that opens, closes, resizes or focuses them.
+/// The panes of the window, and everything that starts, closes, resizes, reads or focuses them.
 /// Shells sit in a list of their own, because drawing may read the panes but never a shell.
 /// `panes[i]` always belongs to `shells[i]`.
 namespace vein
@@ -39,7 +39,7 @@ struct Pane {
 }
 
 /// The folder to start in next time.
-priv fn Pane.saved_folder(p: Pane) -> str { if p.missed.is_empty() { p.folder.clone() } else { p.missed.clone() } }
+fn Pane.saved_folder(p: Pane) -> str { if p.missed.is_empty() { p.folder.clone() } else { p.missed.clone() } }
 
 /// The sidebar on its way to being open or closed.
 @derive(Copy, Eq, Show)
@@ -184,7 +184,7 @@ priv fn App.tab_of(app: App, pane: u64) -> Option<u64> {
 
 fn App.shows(app: App, pane: u64) -> bool { app.layout.place_of(pane) is .Some(_) }
 
-priv fn App.take_id(mut app: App) -> u64 {
+fn App.take_id(mut app: App) -> u64 {
     let id = app.next_id
     app.next_id += 1
     id
@@ -478,47 +478,6 @@ priv fn current_folder(app: App, shells: Vec<Shell>) -> str needs { vein_host.Fo
     }
 }
 
-/// Brings an awake tab to the front. The next layout pass shows it.
-priv fn show_tab(mut app: App, tab: u64, now_ns: u64) {
-    leave_link(mut app)
-    app.hovered = .None
-    if app.active < app.tabs.len() {
-        app.tabs[app.active].left_ns = now_ns
-        for i in 0..app.panes.len() { if app.shows(app.panes[i].id) { app.panes[i].packing.hide(now_ns) } }
-    }
-    app.active = tab
-    if app.naming.tab != app.tabs[tab].id { app.naming = Naming {} }
-    app.tabs[tab].unseen = false
-    app.scroll = app.rows().reveal(app.scroll, tab)
-    if app.config.info_bar {
-        // What happened in it while it was hidden doesn't show in its panes yet. A new tab has none so far.
-        for i in 0..app.panes.len() {
-            if !app.tabs[tab].has(app.panes[i].id) { continue }
-            app.panes[i].printed = true
-            app.look_at_ns = std.num.min(app.look_at_ns, now_ns)
-        }
-    }
-}
-
-fn open_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, program: str, args: [str], now_ns: u64, move early: Option<Started> = .None) -> bool
-    needs { ui.WindowHost, pty.PtySys, std.os.Libc, vein_host.FolderSys, std.sys.Fs }
-{
-    let folder = current_folder(app, shells)
-    let before = app.active
-    let id = app.take_id()
-    app.tabs.push(layout.Tab.new(id))
-    let tab = app.tabs.len() - 1
-    show_tab(mut app, tab, now_ns)
-    relayout(mut app, mut shells, win, true, now_ns)
-    let started = start_pane(mut app, mut shells, win, id, program, args, folder, move early)
-    if !started {
-        let _ = take_at(mut app.tabs, app.active)
-        app.active = before
-    }
-    relayout(mut app, mut shells, win, true, now_ns)
-    started
-}
-
 /// Whether both halves of the focused pane would still be usable.
 priv fn has_room(app: App, cut: layout.Cut) -> bool {
     let .Some(area) = app.layout.place_of(app.focused()) else { return false }
@@ -545,26 +504,6 @@ priv fn split_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, cut: la
     }
     if app.tabs[app.active].is_pinned() { app.unsaved = true }
     relayout(mut app, mut shells, win, true, now_ns)
-}
-
-/// Puts another awake tab in front, the nearest one after `from` if there is one.
-priv fn choose_tab(mut app: App, from: u64) {
-    let next = app.tabs.len()
-    for t in 0..app.tabs.len() {
-        if app.tabs[t].sleeps() { continue }
-        next = t
-        if t >= from { break }
-    }
-    app.active = next
-    if next < app.tabs.len() { show_tab(mut app, next, 0) }
-}
-
-priv fn forget_tab(mut app: App, tab: u64) {
-    if take_at(mut app.tabs, tab) is .Some(gone) {
-        if gone.is_pinned() { app.unsaved = true }
-    }
-    if app.active > tab { app.active -= 1 } else if app.active == tab { choose_tab(mut app, tab) }
-    app.scroll = app.rows().clamp(app.scroll)
 }
 
 /// With `ended` the program ended by itself, and then the last pane of a pinned tab leaves the tab
@@ -598,130 +537,12 @@ fn close_pane(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, m
     relayout(mut app, mut shells, win, true, now_ns)
 }
 
-/// Closes a tab with all its panes. That unpins it too.
-fn close_tab(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, mut win: ui.Window, tab: u64, now_ns: u64)
-    needs { ui.WindowHost, pty.PtySys, vein_host.ReadSys, vein_host.FolderSys, std.os.Libc }
-{
-    if tab >= app.tabs.len() { return }
-    if app.tabs[tab].sleeps() {
-        forget_tab(mut app, tab)
-        relayout(mut app, mut shells, win, true, now_ns)
-        return
-    }
-    let gone: Vec<u64> = []
-    for p in app.panes { if app.tabs[tab].has(p.id) { gone.push(p.id) } }
-    for pane in gone { close_pane(mut app, mut shells, mut leaving, mut win, pane, false, now_ns) }
-}
-
 fn focus_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, pane: u64, now_ns: u64)
     needs { ui.WindowHost, pty.PtySys, std.os.Libc }
 {
     if pane == app.focused() || !app.shows(pane) { return }
     app.tabs[app.active].focused = pane
     relayout(mut app, mut shells, win, true, now_ns)
-}
-
-priv fn is_folder(path: str) -> bool needs { std.sys.Fs } {
-    if path.is_empty() { return false }
-    try {
-        // A link to a folder is fine too.
-        std.sys.Fs.stat(std.sys.Fs.resolve(path)?)?.kind == .Dir
-    } catch {
-        std.sys.IoError { .. } => false,
-    }
-}
-
-/// Starts the shells of a sleeping tab and shows it.
-priv fn wake_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, tab: u64, now_ns: u64)
-    needs { ui.WindowHost, pty.PtySys, std.os.Libc, std.sys.Fs }
-{
-    let before = app.active
-    let program = app.program()
-    let beds: Vec<layout.Bed> = app.tabs[tab].beds.clone()
-    app.tabs[tab].beds = []
-    show_tab(mut app, tab, now_ns)
-    relayout(mut app, mut shells, win, true, now_ns)
-    let failed: Vec<u64> = []
-    for bed in beds {
-        let there = is_folder(bed.folder)
-        if !there && !bed.folder.is_empty() { show_message(mut app, "the folder ${bed.folder} is gone", now_ns) }
-        let started = there && start_pane(mut app, mut shells, win, bed.pane, program, app.shell_args(), bed.folder)
-        if started { continue }
-        // The folder may be on a drive that isn't there now, or one that this user can't enter.
-        if !start_pane(mut app, mut shells, win, bed.pane, program, app.shell_args(), app.home) {
-            failed.push(bed.pane)
-            continue
-        }
-        app.panes[app.panes.len() - 1].missed = bed.folder.clone()
-        if there { show_message(mut app, "can't start in the folder ${bed.folder}", now_ns) }
-    }
-    if failed.len() == beds.len() {
-        app.tabs[tab].beds = beds.clone()
-        app.active = before
-        show_message(mut app, "could not start ${program}", now_ns)
-    } else {
-        for pane in failed { let _ = app.tabs[tab].remove(pane) }
-        // Until a program sets another title, the tab keeps its name.
-        if app.index_of(app.focused()) is .Some(i) {
-            if !app.tabs[tab].name.is_empty() { app.panes[i].title = app.tabs[tab].name.clone() }
-        }
-    }
-    relayout(mut app, mut shells, win, true, now_ns)
-}
-
-fn go_to_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, tab: u64, now_ns: u64)
-    needs { ui.WindowHost, pty.PtySys, std.os.Libc, std.sys.Fs }
-{
-    if tab == app.active || tab >= app.tabs.len() { return }
-    if app.tabs[tab].sleeps() { return wake_tab(mut app, mut shells, win, tab, now_ns) }
-    show_tab(mut app, tab, now_ns)
-    relayout(mut app, mut shells, win, true, now_ns)
-}
-
-/// The awake tab after the one in front, or before it, in a circle. None when there is no other.
-priv fn App.next_awake(app: App, back: bool) -> Option<u64> {
-    let tabs = app.tabs.len()
-    for n in 1..tabs {
-        let t = (app.active + (if back { tabs - n } else { n })) % tabs
-        if !app.tabs[t].sleeps() { return .Some(t) }
-    }
-    .None
-}
-
-/// Moves a tab to another place in the list.
-fn move_tab(mut app: App, from: u64, to: u64) {
-    let at = from
-    while at > to {
-        app.tabs.swap(at, at - 1)
-        at -= 1
-    }
-    while at < to {
-        app.tabs.swap(at, at + 1)
-        at += 1
-    }
-    app.active = layout.index_after_move(app.active, from, to)
-    app.redraw = true
-}
-
-/// The place of a tab in the list.
-fn App.index_of_tab(app: App, id: u64) -> Option<u64> {
-    for t in 0..app.tabs.len() { if app.tabs[t].id == id { return .Some(t) } }
-    .None
-}
-
-/// Pinned tabs come first, and the newest pin is the last of them. A sleeping tab is only there
-/// because it is pinned, so taking the pin out removes it.
-fn toggle_pin(mut app: App, tab: u64, now_ns: u64) needs { std.sys.Clock } {
-    if tab >= app.tabs.len() { return }
-    app.unsaved = true
-    app.redraw = true
-    if app.tabs[tab].sleeps() { return forget_tab(mut app, tab) }
-    let pinned = app.rows().pinned
-    let to = if app.tabs[tab].is_pinned() { pinned - 1 } else { pinned }
-    app.tabs[tab].pin = if app.tabs[tab].is_pinned() { "" } else { "${std.sys.Clock.wall().ns}-${app.tabs[tab].focused}" }
-    move_tab(mut app, tab, to)
-    app.scroll = app.rows().reveal(app.scroll, app.active)
-    look_everywhere(mut app, now_ns)
 }
 
 fn toggle_sidebar(mut app: App, mut shells: Vec<Shell>, win: ui.Window, now_ns: u64)
@@ -832,54 +653,6 @@ fn look_at_folders(mut app: App, shells: Vec<Shell>, now_ns: u64) needs { vein_h
     for t in mut app.tabs {
         for b in mut t.beds { b.branch = project.branch_of(b.folder) }
     }
-}
-
-/// What the sidebar and the window call a tab.
-fn App.tab_name(app: App, tab: u64) -> str {
-    if app.tabs[tab].given.is_empty() { app.tab_title(tab) } else { app.tabs[tab].given.clone() }
-}
-
-/// The title that the programs in a tab have set.
-priv fn App.tab_title(app: App, tab: u64) -> str {
-    if app.tabs[tab].sleeps() { return app.tabs[tab].name.clone() }
-    match app.index_of(app.tabs[tab].focused) {
-        .Some(i) => app.panes[i].title.clone(),
-        .None => "",
-    }
-}
-
-/// The folder and the branch that the sidebar shows for a tab.
-fn App.tab_place(app: App, tab: u64) -> (str, str) {
-    let pane = app.tabs[tab].focused
-    for b in app.tabs[tab].beds { if b.pane == pane { return (b.folder.clone(), b.branch.clone()) } }
-    match app.index_of(pane) {
-        .Some(i) => (app.panes[i].folder.clone(), app.panes[i].branch.clone()),
-        .None => ("", ""),
-    }
-}
-
-/// What the next start needs.
-fn App.to_save(app: App) -> Saved {
-    let tabs: Vec<SavedTab> = []
-    for t in 0..app.tabs.len() {
-        if !app.tabs[t].is_pinned() { continue }
-        let beds: Vec<layout.Bed> = app.tabs[t].beds.clone()
-        if beds.is_empty() {
-            for p in app.panes { if app.tabs[t].has(p.id) { beds.push(layout.Bed { pane: p.id, folder: p.saved_folder() }) } }
-        }
-        tabs.push(pack(app.tabs[t], app.tab_title(t), beds))
-    }
-    Saved { sidebar: app.sidebar, width: app.side_width, tabs: move tabs }
-}
-
-/// Puts the saved tabs in the list, all asleep.
-fn restore(mut app: App, saved: Saved) {
-    app.sidebar = saved.sidebar
-    app.side_width = saved.width
-    for t in saved.tabs {
-        if unpack(t, mut app.next_id) is .Some(tab) { app.tabs.push(move tab) }
-    }
-    app.active = app.tabs.len()
 }
 
 /// Returns false when there was nothing to do, so that the key can go to the program instead.

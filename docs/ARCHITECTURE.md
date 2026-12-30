@@ -25,13 +25,13 @@ Settings are a folder of the app and not a package. They use the colours of `ui.
 
 ## Folders in `src`
 
-All of them share the namespace `vein`, so a function can move between files without a change to its callers.
+All of them share the namespace `vein`, so a function can move between files without a change to its callers. Only a method with `priv` can't be called from another file.
 
 | Folder | What is in it |
 |---|---|
 | `src` | `main.blood` provides the services and starts the loop, `args.blood` reads the command line |
-| `app` | `host.blood` is the window loop: it waits, reads the shells, handles events and draws. `drip.blood` and `redraws.blood` decide when it reads and draws. `closing.blood` asks before closing. |
-| `panes` | `panes.blood` has the state of the window, `App`, and opens, splits, resizes and closes panes. `shell.blood` is the program behind a pane, `packing.blood` packs the history of hidden tabs, `versions.blood` asks the shell for the version of an engine. |
+| `app` | `host.blood` is the window loop: it waits, reads the shells, handles events and draws. `pointer.blood` has what the mouse does. `drip.blood` and `redraws.blood` decide when it reads and draws. `closing.blood` asks before closing. |
+| `panes` | `panes.blood` has the state of the window, `App`, and opens, splits, resizes and closes panes. `tabs.blood` does that for tabs, and says what of them is saved. `shell.blood` is the program behind a pane, `packing.blood` packs the history of hidden tabs, `versions.blood` asks the shell for the version of an engine. |
 | `sidebar` | `pins.blood` keeps the pinned tabs between starts, `naming.blood` gives a tab a name |
 | `input` | `keys.blood` has the shortcuts, `shortcuts.blood` those from the settings, `links.blood` what a click opens |
 | `look` | `view.blood` draws the sidebar and the panels, `background.blood` what is behind the text. `theme.blood`, `fonts.blood`, `emoji.blood` and `pictures.blood` are what they say. `changed_area.blood` finds the rows that changed. |

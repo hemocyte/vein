@@ -27,7 +27,8 @@ scripts/bench-check.py --vs PATH # whether Vein got slower than another one
 - Speed wins. A feature that measurably slows typing or start is fixed or dropped, so run `scripts/bench-check.py --vs` with the Vein from before a change to the window loop or to drawing.
 - Before a pull request, run `scripts/check.py --quick` and the window tests for what you changed.
 - A new check has to fail on a Vein without the change. `scripts/test-window.sh --vein PATH` runs it on one.
-- `packages/layout` only calculates, and `packages/project` only reads files. Both get what they need from their caller.
+- `packages/layout` only calculates, `packages/project` only reads files, and `packages/saved_tabs` only reads and writes the pinned tabs. They get what they need from their caller.
+- Code that needs neither `App` nor the window can be a package of its own. The rest belongs in a folder of `packages/vein`.
 - A source file has at most 800 lines. Split a longer one by what its parts do.
 - All C code is in `packages/vein_host`. Declare its functions in `host.blood` there, and add their names to `symbols` in `package.blood`.
 - `changed_area.blood` has to count everything that can change a pixel. When Vein starts to draw something new, add it to `tests/window/changed.sh`.

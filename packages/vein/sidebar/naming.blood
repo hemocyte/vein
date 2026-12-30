@@ -2,8 +2,6 @@
 /// be named, and its panes don't have the focus meanwhile.
 namespace vein
 
-/// The most letters of a name.
-const NAME_LETTERS: u64 = 200
 /// The room for the text of the field, in the row of the tab.
 priv const FIELD_TOP: f32 = 5.0
 priv const FIELD_H: f32 = 18.0
@@ -20,23 +18,11 @@ struct Naming {
     field: ui.TextField = ui.TextField {}
 }
 
-/// Without the spaces around it, and not too long for the file with the pinned tabs.
-fn clean_name(text: str) -> str {
-    let name = text.trim()
-    let at: u64 = 0
-    let letters = 0u64
-    while at < name.len && letters < NAME_LETTERS {
-        at = name.next_grapheme(at)
-        letters += 1
-    }
-    name[0..at].trim().clone()
-}
-
 /// The name that a tab gets when `text` is in the field, or "" for the title that its programs set.
 /// `given` is the name from before. Leaving the title as it is doesn't make a name of it.
 fn name_from(text: str, given: str, was: str) -> str {
-    let name = clean_name(text)
-    if given.is_empty() && name == clean_name(was) { "" } else { move name }
+    let name = saved_tabs.clean_name(text)
+    if given.is_empty() && name == saved_tabs.clean_name(was) { "" } else { move name }
 }
 
 /// The place in the list of the tab that is being named.

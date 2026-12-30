@@ -357,7 +357,7 @@ fn run(command: [str], login_shell: str) -> u8
     // The system names every folder without links, and Vein compares them with this one.
     let real_home: str = try { std.sys.Fs.resolve(home)? } catch { std.sys.IoError { .. } => home.clone() }
     let path = config_path(std.sys.Env.var("XDG_CONFIG_HOME") ?? "", home)
-    let (pins, saved, pins_wrong) = PinFile.open(pins_path(std.sys.Env.var("XDG_STATE_HOME") ?? "", home))
+    let (pins, saved, pins_wrong) = saved_tabs.PinFile.open(saved_tabs.pins_path(std.sys.Env.var("XDG_STATE_HOME") ?? "", home))
     let (file, found) = ConfigFile.open(path, std.sys.Clock.now())
     vein_host.StartSys.font(std.bytes.of_str(found.config.font).view_of())
     // The shell needs longer than the window, so it starts first. It gets the size that the first pane is made

@@ -6,10 +6,12 @@ failed=0
 fail() { echo "FAIL  $1" >&2; failed=1; }
 
 # Blood lets a package without rights ask its callers for them. `packages/layout` only calculates, and
-# `packages/project` only reads files, so they may not ask for more than that.
+# `packages/project` and `packages/saved_tabs` only use files, so they may not ask for more than that.
 asks() { grep -nE '\bneeds \{|\bextern service\b|\bprovide \{' "$@" /dev/null; }
 while read -r line; do fail "$line: packages/layout may not ask for anything"; done < <(asks $(ls packages/layout/*.blood | grep -v _tests))
-while read -r line; do fail "$line: packages/project may only ask for std.sys.Fs"; done < <(asks $(ls packages/project/*.blood | grep -v _tests) | grep -v 'needs { std\.sys\.Fs }')
+for name in project saved_tabs; do
+    while read -r line; do fail "$line: packages/$name may only ask for std.sys.Fs"; done < <(asks $(ls packages/$name/*.blood | grep -v _tests) | grep -v 'needs { std\.sys\.Fs }')
+done
 
 # A longer file does more than one thing. Split it by what its parts do.
 MOST_LINES=800

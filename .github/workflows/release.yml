@@ -43,7 +43,7 @@ jobs:
           permission-issues: write
           permission-pull-requests: write
       # Also finds the draft release of this commit, which the other jobs are for.
-      - uses: hemocyte/.github/actions/release-please@cc2cb65e98fed5b21918f3de70d66fed0cfc5761 # main
+      - uses: hemocyte/.github/actions/release-please@a4e21d9310dcd256d2c93462d1ff80624b07d4cf # v0.1.0
         id: release
         with:
           token: ${{ steps.app.outputs.token }}

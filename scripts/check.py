@@ -51,10 +51,11 @@ def main():
     built = step("packages", "scripts/blood.sh", "pkg", "fetch") and together(
         ("version", "scripts/check-version.py"),
         ("style", "scripts/style-lint.sh"),
-        ("types", "scripts/blood.sh", "check"),
         ("tests", "scripts/test.sh"),
         ("build", "scripts/build.sh"),
     )
+    # Not next to the tests. With an empty cache Blood stops the older one of `check` and `test`.
+    step("types", "scripts/blood.sh", "check")
     step("lint", "scripts/blood.sh", "lint")
     if LINUX and dict(results).get("build") == "ok":
         step("glibc", "scripts/check-glibc.sh")

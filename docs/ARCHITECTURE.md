@@ -7,29 +7,29 @@ Vein is a terminal for Linux and macOS, written in Blood. Blood's `vt` reads wha
 `workspace.blood` lists the packages, pins the version of Blood, and grants the rights that `ui.terminal` passes on to `http`.
 
 ```
-src (vein) ─► libs/layout
-     ├──────► libs/project
-     └──────► libs/vein_host
+vein ─► layout
+  ├───► project
+  └───► vein_host
 ```
 
 | Package | What it does | What it may do |
 |---|---|---|
-| `src`, namespace `vein` | The app | Everything |
-| `libs/layout` | Where panes, tabs and the rows of the sidebar are, and what is under the pointer | Only calculate |
-| `libs/project` | The Git branch and the engine of the project that a folder is in | Read files |
-| `libs/vein_host` | All C code, and the declarations for it in `host.blood` | Call C |
+| `packages/vein` | The app | Everything |
+| `packages/layout` | Where panes, tabs and the rows of the sidebar are, and what is under the pointer | Only calculate |
+| `packages/project` | The Git branch and the engine of the project that a folder is in | Read files |
+| `packages/vein_host` | All C code, and the declarations for it in `host.blood` | Call C |
 
 `layout` and `project` declare no rights. Blood then refuses them access to the system, but a function there can still ask its caller for it with `needs`. `scripts/style-lint.sh` fails when `layout` asks for anything, or `project` for more than files.
 
 Settings are a folder of the app and not a package. They use the colours of `ui.terminal`, and that asks for the network and processes from every package that uses it, so a package of their own would be allowed all of that too.
 
-## Folders in `src`
+## Folders in `packages/vein`
 
 All of them share the namespace `vein`, so a function can move between files without a change to its callers. Only a method with `priv` can't be called from another file.
 
 | Folder | What is in it |
 |---|---|
-| `src` | `main.blood` provides the services and starts the loop, `args.blood` reads the command line |
+| `packages/vein` | `main.blood` provides the services and starts the loop, `args.blood` reads the command line |
 | `app` | `host.blood` is the window loop: it waits, reads the shells, handles events and draws. `pointer.blood` has what the mouse does. `drip.blood` and `redraws.blood` decide when it reads and draws. `closing.blood` asks before closing. |
 | `panes` | `panes.blood` has the state of the window, `App`, and opens, splits, resizes and closes panes. `tabs.blood` does that for tabs, and says what of them is saved. `shell.blood` is the program behind a pane, `packing.blood` packs the history of hidden tabs, `versions.blood` asks the shell for the version of an engine. |
 | `sidebar` | `pins.blood` keeps the pinned tabs between starts, `naming.blood` gives a tab a name |
@@ -53,7 +53,7 @@ Tests are next to the code, in files that end in `_tests.blood`.
 
 `ui` calls libraries of the system, and Vein puts functions with the same names in front of some of them. After a new version of Blood, check that `ui`, `pty` and the standard library still call the same ones.
 
-| File in `libs/vein_host` | Stands in for | Because |
+| File in `packages/vein_host` | Stands in for | Because |
 |---|---|---|
 | `vulkan_open.c`, `vulkan_draw.c`, `vulkan_window.c` | the 62 functions of wgpu-native that `ui` calls | wgpu-native is large and slow to start. These only do what `ui` needs, in the way it uses them. |
 | `vulkan_draw.c` | `memset`, for Vein's own code | `ui` clears 4 MB of glyphs twice at start |
@@ -92,6 +92,6 @@ An own copy of `ui`, as Switchblade has, could replace some of these files. Bloo
 
 1. Change the version in `workspace.blood`, and the version and checksums in `scripts/toolchain.sh`. Run `scripts/install-toolchain.sh` and `scripts/blood.sh pkg update`.
 2. Compare `linux/wgpu_linux.c` of the `ui` package with the one before. A new function doesn't link, but a new use of a known one can draw wrongly.
-3. When `tests/window/start.sh` says that the shader differs, copy `linux/shaders.wgsl.inc` from `ui` to `libs/vein_host/ui_shader.wgsl` and run `scripts/build-shader.sh`.
+3. When `tests/window/start.sh` says that the shader differs, copy `linux/shaders.wgsl.inc` from `ui` to `packages/vein_host/ui_shader.wgsl` and run `scripts/build-shader.sh`.
 4. Go through the first table under "The C code". Vein says so on standard error, and `start.sh` fails, when `ui` has more or less than 4 MB of glyphs.
 5. Run `scripts/check.py` and `scripts/bench-check.py` on a computer with a graphics card.

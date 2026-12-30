@@ -5,11 +5,11 @@ cd "$(dirname "$0")/.."
 failed=0
 fail() { echo "FAIL  $1" >&2; failed=1; }
 
-# Blood lets a package without rights ask its callers for them. `libs/layout` only calculates, and
-# `libs/project` only reads files, so they may not ask for more than that.
+# Blood lets a package without rights ask its callers for them. `packages/layout` only calculates, and
+# `packages/project` only reads files, so they may not ask for more than that.
 asks() { grep -nE '\bneeds \{|\bextern service\b|\bprovide \{' "$@" /dev/null; }
-while read -r line; do fail "$line: libs/layout may not ask for anything"; done < <(asks $(ls libs/layout/*.blood | grep -v _tests))
-while read -r line; do fail "$line: libs/project may only ask for std.sys.Fs"; done < <(asks $(ls libs/project/*.blood | grep -v _tests) | grep -v 'needs { std\.sys\.Fs }')
+while read -r line; do fail "$line: packages/layout may not ask for anything"; done < <(asks $(ls packages/layout/*.blood | grep -v _tests))
+while read -r line; do fail "$line: packages/project may only ask for std.sys.Fs"; done < <(asks $(ls packages/project/*.blood | grep -v _tests) | grep -v 'needs { std\.sys\.Fs }')
 
 # A longer file does more than one thing. Split it by what its parts do.
 MOST_LINES=800

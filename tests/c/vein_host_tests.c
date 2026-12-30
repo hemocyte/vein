@@ -1,10 +1,10 @@
 // Tests of the C files that need no window: reading ahead, asking a program for something, which rows a
 // frame draws, and the speed of a terminal.
 // scripts/test.sh builds and runs it.
-#include "../../libs/vein_host/read_ahead.c"
-#include "../../libs/vein_host/open.c"
-#include "../../libs/vein_host/changed_area.c"
-#include "../../libs/vein_host/terminal_speed.c"
+#include "../../packages/vein_host/read_ahead.c"
+#include "../../packages/vein_host/open.c"
+#include "../../packages/vein_host/changed_area.c"
+#include "../../packages/vein_host/terminal_speed.c"
 #include <stdio.h>
 
 static int failed;

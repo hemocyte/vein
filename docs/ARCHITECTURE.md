@@ -9,6 +9,7 @@ Vein is a terminal for Linux and macOS, written in Blood. Blood's `vt` reads wha
 ```
 vein ─► layout
   ├───► project
+  ├───► saved_tabs ─► layout, project
   └───► vein_host
 ```
 
@@ -17,9 +18,10 @@ vein ─► layout
 | `packages/vein` | The app | Everything |
 | `packages/layout` | Where panes, tabs and the rows of the sidebar are, and what is under the pointer | Only calculate |
 | `packages/project` | The Git branch and the engine of the project that a folder is in | Read files |
+| `packages/saved_tabs` | The file with the pinned tabs, which all windows share | Read and write files |
 | `packages/vein_host` | All C code, and the declarations for it in `host.blood` | Call C |
 
-`layout` and `project` declare no rights. Blood then refuses them access to the system, but a function there can still ask its caller for it with `needs`. `scripts/style-lint.sh` fails when `layout` asks for anything, or `project` for more than files.
+`layout`, `project` and `saved_tabs` declare no rights. Blood then refuses them access to the system, but a function there can still ask its caller for it with `needs`. `scripts/style-lint.sh` fails when `layout` asks for anything, or the other two for more than files.
 
 Settings are a folder of the app and not a package. They use the colours of `ui.terminal`, and that asks for the network and processes from every package that uses it, so a package of their own would be allowed all of that too.
 
@@ -32,7 +34,7 @@ All of them share the namespace `vein`, so a function can move between files wit
 | `packages/vein` | `main.blood` provides the services and starts the loop, `args.blood` reads the command line |
 | `app` | `host.blood` is the window loop: it waits, reads the shells, handles events and draws. `pointer.blood` has what the mouse does. `drip.blood` and `redraws.blood` decide when it reads and draws. `closing.blood` asks before closing. |
 | `panes` | `panes.blood` has the state of the window, `App`, and opens, splits, resizes and closes panes. `tabs.blood` does that for tabs, and says what of them is saved. `shell.blood` is the program behind a pane, `packing.blood` packs the history of hidden tabs, `versions.blood` asks the shell for the version of an engine. |
-| `sidebar` | `pins.blood` keeps the pinned tabs between starts, `naming.blood` gives a tab a name |
+| `sidebar` | `naming.blood` gives a tab a name |
 | `input` | `keys.blood` has the shortcuts, `shortcuts.blood` those from the settings, `links.blood` what a click opens |
 | `look` | `view.blood` draws the sidebar and the panels, `background.blood` what is behind the text. `theme.blood`, `fonts.blood`, `emoji.blood` and `pictures.blood` are what they say. `changed_area.blood` finds the rows that changed. |
 | `settings` | `config.blood` checks the settings, `config_file.blood` finds and reads the file |

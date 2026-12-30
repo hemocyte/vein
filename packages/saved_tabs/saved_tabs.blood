@@ -2,11 +2,13 @@
 ///
 /// Every window has the pinned tabs, and every window is a program of its own. So a window saves only
 /// what it changed: under a lock it reads the file again and puts its own changes in.
-namespace vein
+namespace saved_tabs
 
 priv const PINS_BYTES: u64 = 1_048_576
 /// Most panes and splits in a saved tab.
 priv const MAX_NODES: u64 = 255
+/// The most letters of a name.
+priv const NAME_LETTERS: u64 = 200
 priv const RIGHT: str = "right"
 priv const DOWN: str = "down"
 
@@ -100,7 +102,7 @@ priv fn in_order(tabs: Vec<SavedTab>, wanted: Vec<SavedTab>) -> Vec<SavedTab> {
 
 /// Puts what changed from `before` to `now` into `file`. A tab that is gone from `file` stays gone,
 /// because another window unpinned it.
-fn merge(file: Saved, before: Saved, now: Saved) -> Saved {
+priv fn merge(file: Saved, before: Saved, now: Saved) -> Saved {
     let tabs: Vec<SavedTab> = []
     for t in file.tabs {
         let old = find_tab(before.tabs, t.pin)
@@ -174,6 +176,18 @@ priv fn unpack_node(saved: Vec<SavedNode>, mut at: u64, mut into: layout.Tab, mu
     let cut: layout.Cut = if saved[n].split == RIGHT { .Beside } else { .Below }
     into.nodes[here] = layout.Node.Split { cut, share: layout.usable_share(saved[n].share), first, second }
     true
+}
+
+/// A name without the spaces around it, and not too long for the file.
+fn clean_name(text: str) -> str {
+    let name = text.trim()
+    let at: u64 = 0
+    let letters = 0u64
+    while at < name.len && letters < NAME_LETTERS {
+        at = name.next_grapheme(at)
+        letters += 1
+    }
+    name[0..at].trim().clone()
 }
 
 /// A sleeping tab, or None when the file does not describe one. `next_id` counts up for its panes.

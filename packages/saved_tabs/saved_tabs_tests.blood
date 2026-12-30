@@ -1,4 +1,4 @@
-namespace vein
+namespace saved_tabs
 
 priv const PINS: str = "/state/vein/tabs.json"
 
@@ -51,6 +51,15 @@ test "a name comes back, and a file from before names still works" {
     let named = Saved { tabs: [SavedTab { given: "server", ..pinned("a", "zsh") }] }
     let both = merge(Saved { tabs: [pinned("a", "zsh"), pinned("b", "vim")] }, before, named)
     assert both.tabs.len() == 2 && both.tabs[0].given == "server"
+}
+
+test "a name loses the spaces around it and what is too much" {
+    assert clean_name("  api server ") == "api server"
+    assert clean_name(" \t ") == ""
+    assert clean_name("æøå") == "æøå"
+    let long = ""
+    for _ in 0..NAME_LETTERS + 50 { long = "${long}å" }
+    assert clean_name(long).len() == NAME_LETTERS * 2
 }
 
 test "a tab that makes no sense is left out" {

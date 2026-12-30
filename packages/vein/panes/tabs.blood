@@ -205,25 +205,25 @@ fn App.tab_place(app: App, tab: u64) -> (str, str) {
 }
 
 /// What the next start needs.
-fn App.to_save(app: App) -> Saved {
-    let tabs: Vec<SavedTab> = []
+fn App.to_save(app: App) -> saved_tabs.Saved {
+    let tabs: Vec<saved_tabs.SavedTab> = []
     for t in 0..app.tabs.len() {
         if !app.tabs[t].is_pinned() { continue }
         let beds: Vec<layout.Bed> = app.tabs[t].beds.clone()
         if beds.is_empty() {
             for p in app.panes { if app.tabs[t].has(p.id) { beds.push(layout.Bed { pane: p.id, folder: p.saved_folder() }) } }
         }
-        tabs.push(pack(app.tabs[t], app.tab_title(t), beds))
+        tabs.push(saved_tabs.pack(app.tabs[t], app.tab_title(t), beds))
     }
-    Saved { sidebar: app.sidebar, width: app.side_width, tabs: move tabs }
+    saved_tabs.Saved { sidebar: app.sidebar, width: app.side_width, tabs: move tabs }
 }
 
 /// Puts the saved tabs in the list, all asleep.
-fn restore(mut app: App, saved: Saved) {
+fn restore(mut app: App, saved: saved_tabs.Saved) {
     app.sidebar = saved.sidebar
     app.side_width = saved.width
     for t in saved.tabs {
-        if unpack(t, mut app.next_id) is .Some(tab) { app.tabs.push(move tab) }
+        if saved_tabs.unpack(t, mut app.next_id) is .Some(tab) { app.tabs.push(move tab) }
     }
     app.active = app.tabs.len()
 }

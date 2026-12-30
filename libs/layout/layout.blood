@@ -1,5 +1,5 @@
 /// Where tabs, panes and the lines between them sit in the window. No drawing and no I/O.
-namespace vein
+namespace layout
 
 /// The line at the bottom that shows a message.
 const BAR_H: f32 = 28.0
@@ -64,7 +64,8 @@ struct Bed {
 
 /// One tab: a tree of splits with a pane at every end. The root is always node 0.
 struct Tab {
-    priv nodes: Vec<Node>
+    /// `pins.blood` writes them to the file and reads them back.
+    nodes: Vec<Node>
     focused: u64
     /// The first pane it had. Stays the same when that pane is gone.
     id: u64

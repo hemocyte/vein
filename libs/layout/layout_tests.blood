@@ -1,4 +1,4 @@
-namespace vein
+namespace layout
 
 priv const WINDOW: Area = Area { x: 0.0, y: 0.0, w: 808.0, h: 608.0 }
 

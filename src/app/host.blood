@@ -42,7 +42,7 @@ priv const DRAG_FROM: f32 = 5.0
 /// What the pointer drags.
 @derive(Copy, Eq)
 enum Drag {
-    Divider(Divider)
+    Divider(layout.Divider)
     /// The right edge of the sidebar. The number is how far to the right of it the pointer went down.
     SideEdge(f32)
     /// The row of a tab, by its `id`, from where the pointer went down. It only moves with `moving`.
@@ -117,29 +117,10 @@ priv fn next_frame(app: App, st: Loop, now_ns: u64) -> u64 {
     std.num.max(frame_at(st.last_present_ns, frame_gap(app, elapsed(st.typed_ns, now_ns)), st.echo_by_ns, st.urgent), st.rest_ns)
 }
 
-/// See `frame_wait.c` and `window_frame.c`.
-extern service FrameSys {
-    priv fn frame_waits() -> i32 = "vein_frame_waits"
-    /// Whether nobody draws a title bar around the window.
-    priv fn bare() -> i32 = "vein_window_bare"
-    /// Lets the pointer drag the window while its button is down.
-    priv fn move_along() = "vein_window_move"
-    /// The sides of the window that the user may drag, counted as in `side_at`.
-    priv fn sides() -> i32 = "vein_window_sides"
-    /// Lets the pointer drag one of them, or a corner, while its button is down.
-    priv fn resize(side: i32) = "vein_window_resize"
-    /// Shows the pointer for one of them, or the usual one for 0.
-    priv fn point(side: i32) = "vein_window_point"
-    priv fn hide() = "vein_window_hide"
-    priv fn zoom() = "vein_window_zoom"
-    /// How often a key went down, or 0 when the system doesn't tell. A held key counts once.
-    priv fn key_presses() -> u32 = "vein_key_presses"
-}
-
 /// Whether the compositor still has to show the last frame. `ui` would wait for that before it shows
 /// another one, and nothing gets read in that time.
-priv fn screen_is_busy(last_present_ns: u64, now_ns: u64) -> bool needs { FrameSys } {
-    FrameSys.frame_waits() != 0 && elapsed(last_present_ns, now_ns) < FRAME_WAIT_NS
+priv fn screen_is_busy(last_present_ns: u64, now_ns: u64) -> bool needs { vein_host.FrameSys } {
+    vein_host.FrameSys.frame_waits() != 0 && elapsed(last_present_ns, now_ns) < FRAME_WAIT_NS
 }
 
 /// Milliseconds the loop may sleep before `until`.
@@ -154,7 +135,7 @@ fn wait_ms(now_ns: u64, until: u64) -> u64 {
 /// when the frame has to be made again, because it was made for a part of the window and then the
 /// whole window was needed.
 priv fn present(mut scene: ui.Scene<u8>, mut win: ui.Window, mut changed: ChangedArea, mut emoji: EmojiSheet, kind: ui.engine.FrameKind, app: App) -> bool
-    needs { ui.WindowHost, AreaSys, EmojiSys }
+    needs { ui.WindowHost, vein_host.AreaSys, vein_host.EmojiSys }
 {
     let scale = window_scale(win)
     if !(app.platform is .MacOs) {
@@ -186,15 +167,15 @@ priv fn present(mut scene: ui.Scene<u8>, mut win: ui.Window, mut changed: Change
     // `ui` moves letters by less than a pixel while something is in motion.
     let moving = scene.wants_frame()
     if moving { rows.clear() }
-    AreaSys.changed_rows(rows.view_of())
+    vein_host.AreaSys.changed_rows(rows.view_of())
     let drawn: Vec<i32> = [0, 0]
-    let partial = AreaSys.rows_to_draw(mut drawn.view_of_mut()) != 0
+    let partial = vein_host.AreaSys.rows_to_draw(mut drawn.view_of_mut()) != 0
     if partial { leave_out_text(mut win.core.fb.runs, drawn[0], drawn[1], look.scale) }
     let took_us = win.present(mut scene, kind, moving)
-    let used = AreaSys.changed_rows_done() == 1
+    let used = vein_host.AreaSys.changed_rows_done() == 1
     if took_us > 0 && !rows.is_empty() && !used { changed.unused = true }
     changed.presented(took_us > 0 && !moving)
-    AreaSys.next_image()
+    vein_host.AreaSys.next_image()
     took_us > 0 || !partial
 }
 
@@ -220,7 +201,7 @@ priv fn read_ime(win: ui.Window, kind: u32, mut scratch: buf<u8>) -> str needs {
 /// Reads what program `i` has written, for at most `budget_ns`. Returns true when there was any. In a drip it stops
 /// at the first short read, because the program would always have one more piece.
 priv fn read_shell(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, limits: ui.terminal.KittyTransferLimits, mut rx: buf<u8>, budget_ns: u64, mut drip: Drip) -> bool
-    needs { ui.WindowHost, pty.PtySys, ReadSys, ui.terminal.KittyTransferSys, std.os.Libc, std.sys.Clock }
+    needs { ui.WindowHost, pty.PtySys, vein_host.ReadSys, ui.terminal.KittyTransferSys, std.os.Libc, std.sys.Clock }
 {
     let start = std.sys.Clock.now()
     let now = start
@@ -300,7 +281,7 @@ priv fn end_drag(mut app: App, mut st: Loop) {
 
 /// Handles the pointer over the sidebar.
 priv fn on_sidebar(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, now_ns: u64)
-    needs { FrameSys, ui.WindowHost, pty.PtySys, ReadSys, FolderSys, std.os.Libc, std.sys.Fs, std.sys.Clock }
+    needs { vein_host.FrameSys, ui.WindowHost, pty.PtySys, vein_host.ReadSys, vein_host.FolderSys, std.os.Libc, std.sys.Fs, std.sys.Clock }
 {
     if ev.kind == ui.engine.EV_SCROLL {
         app.scroll = app.rows().clamp(app.scroll - ev.b.to_f32() / 16.0)
@@ -327,30 +308,30 @@ priv fn on_sidebar(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leavin
             if may_close(mut app, shells, .Tab(id), now_ns) { close_tab(mut app, mut shells, mut leaving, mut win, tab, now_ns) }
         }
         .Some(.Button(.Quit)) => if may_close(mut app, shells, .Window, now_ns) { st.open = false }
-        .Some(.Button(.Hide)) => FrameSys.hide(),
-        .Some(.Button(.Zoom)) => FrameSys.zoom(),
-        .None => if app.bare { FrameSys.move_along() },
+        .Some(.Button(.Hide)) => vein_host.FrameSys.hide(),
+        .Some(.Button(.Zoom)) => vein_host.FrameSys.zoom(),
+        .None => if app.bare { vein_host.FrameSys.move_along() },
     }
 }
 
 /// The side of the window that a drag from the pointer would move, or 0.
-priv fn side_under(app: App, st: Loop) -> i32 needs { FrameSys } {
+priv fn side_under(app: App, st: Loop) -> i32 needs { vein_host.FrameSys } {
     if st.held is .Some(_) || st.drag is .Some(_) { return 0 }
-    side_at(app.width, app.height, st.ptr_x, st.ptr_y) & FrameSys.sides()
+    layout.side_at(app.width, app.height, st.ptr_x, st.ptr_y) & vein_host.FrameSys.sides()
 }
 
 /// What the pointer is over in the sidebar now.
 priv fn hover_sidebar(mut app: App, st: Loop) {
-    let hit: Option<SideHit> = if st.drag is .Some(.Tab { id, .. }) {
+    let hit: Option<layout.SideHit> = if st.drag is .Some(.Tab { id, .. }) {
         match app.index_of_tab(id) {
             .Some(tab) => .Some(.Row(tab)),
             .None => .None,
         }
     } else if st.held is .None && st.drag is .None {
-        let button: Option<WindowButton> = if app.bare && st.ptr_x < app.side() { button_at(st.ptr_x, st.ptr_y) } else { .None }
+        let button: Option<layout.WindowButton> = if app.bare && st.ptr_x < app.side() { layout.button_at(st.ptr_x, st.ptr_y) } else { .None }
         match button {
             .Some(b) => .Some(.Button(b)),
-            .None => if st.ptr_x < app.side() { app.rows().hit(app.side_full(), app.scroll, st.ptr_x, st.ptr_y - rows_from(app.bare)) } else { .None },
+            .None => if st.ptr_x < app.side() { app.rows().hit(app.side_full(), app.scroll, st.ptr_x, st.ptr_y - layout.rows_from(app.bare)) } else { .None },
         }
     } else {
         .None
@@ -367,7 +348,7 @@ priv fn is_typing(ev: ui.engine.HostEvent) -> bool {
 
 /// Handles a key while a tab is being named. A shortcut keeps the name and then does what it does.
 priv fn on_naming_key(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, now_ns: u64)
-    needs { ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc, FolderSys, std.sys.Fs, std.sys.Clock }
+    needs { ui.WindowHost, pty.PtySys, vein_host.ReadSys, std.os.Libc, vein_host.FolderSys, std.sys.Fs, std.sys.Clock }
 {
     if ev.kind == ui.engine.EV_KEY {
         let cancel = ev.a == ui.engine.HOST_KEY_ESCAPE
@@ -396,7 +377,7 @@ priv fn on_naming_key(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Lea
 /// Whether the pointer is on the ground between the sidebar and the panes.
 priv fn on_side_edge(app: App, st: Loop) -> bool {
     let side = app.side()
-    app.sidebar && st.ptr_x >= side && st.ptr_x < side + MARGIN && st.ptr_y >= MARGIN && st.ptr_y < app.height - MARGIN
+    app.sidebar && st.ptr_x >= side && st.ptr_x < side + layout.MARGIN && st.ptr_y >= layout.MARGIN && st.ptr_y < app.height - layout.MARGIN
 }
 
 /// Handles the pointer while it drags something.
@@ -419,7 +400,7 @@ priv fn on_drag(mut app: App, mut shells: Vec<Shell>, win: ui.Window, ev: ui.eng
                 app.unsaved = true
                 return
             }
-            let width = sidebar_width(st.ptr_x - grabbed, app.width)
+            let width = layout.sidebar_width(st.ptr_x - grabbed, app.width)
             if width == app.side() { return }
             app.side_width = width
             relayout(mut app, mut shells, win, false, now_ns)
@@ -439,7 +420,7 @@ priv fn on_drag(mut app: App, mut shells: Vec<Shell>, win: ui.Window, ev: ui.eng
             // The second click of a pair starts naming, and this was no click.
             st.clicked_tab = 0
             let rows = app.rows()
-            let to = rows.drop_at(app.scroll, tab, st.ptr_y - rows_from(app.bare))
+            let to = rows.drop_at(app.scroll, tab, st.ptr_y - layout.rows_from(app.bare))
             if to != tab { move_tab(mut app, tab, to) }
             app.scroll = rows.reveal(app.scroll, to)
             hover_sidebar(mut app, st)
@@ -450,7 +431,7 @@ priv fn on_drag(mut app: App, mut shells: Vec<Shell>, win: ui.Window, ev: ui.eng
 /// Routes the pointer: to the sidebar, to a divider, or to the pane under it.
 /// Returns true when that sent something to a program.
 priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, mut tracker: ui.terminal.InputTracker, now_ns: u64) -> bool
-    needs { FrameSys, ui.WindowHost, pty.PtySys, ReadSys, FolderSys, std.os.Libc, std.sys.Fs, std.sys.Clock }
+    needs { vein_host.FrameSys, ui.WindowHost, pty.PtySys, vein_host.ReadSys, vein_host.FolderSys, std.os.Libc, std.sys.Fs, std.sys.Clock }
 {
     let left = ui.engine.button_from_mods(ev.mods) is .Left
     if ev.kind == ui.engine.EV_DOWN || ev.kind == ui.engine.EV_UP {
@@ -463,7 +444,7 @@ priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leavin
         return false
     }
     if app.naming.tab != 0 {
-        let area = app.name_area() ?? Area { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+        let area = app.name_area() ?? layout.Area { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
         let inside = name_box(area).contains(st.ptr_x, st.ptr_y)
         if ev.kind == ui.engine.EV_DOWN && !inside {
             finish_naming(mut app, mut shells, win, true, now_ns)
@@ -476,7 +457,7 @@ priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leavin
     let side = side_under(app, st)
     if side != 0 && ev.kind == ui.engine.EV_DOWN && left {
         // The button comes up in the compositor, so nothing here may wait for it.
-        FrameSys.resize(side)
+        vein_host.FrameSys.resize(side)
         return false
     }
     if st.held is .None && st.ptr_x >= 0.0 && st.ptr_x < app.side() {
@@ -489,7 +470,7 @@ priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leavin
         st.drag = .Some(.SideEdge(st.ptr_x - app.side()))
         return false
     }
-    let line: Option<Divider> = if st.held is .None { app.layout.divider_at(st.ptr_x, st.ptr_y) } else { .None }
+    let line: Option<layout.Divider> = if st.held is .None { app.layout.divider_at(st.ptr_x, st.ptr_y) } else { .None }
     if ev.kind == ui.engine.EV_DOWN && left && st.held is .None {
         if line is .Some(d) {
             st.drag = .Some(.Divider(d))
@@ -514,7 +495,7 @@ priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leavin
         if ev.kind == ui.engine.EV_DOWN && over is .Some(p) { focus_pane(mut app, mut shells, win, p.pane, now_ns) }
         // The ground above the panels is what one moves a window without a title bar by. On the other
         // sides a selection that starts next to the text would move it, out of full size too.
-        if ev.kind == ui.engine.EV_DOWN && app.bare && st.ptr_y < MARGIN && left { FrameSys.move_along() }
+        if ev.kind == ui.engine.EV_DOWN && app.bare && st.ptr_y < layout.MARGIN && left { vein_host.FrameSys.move_along() }
         return false
     }
     if ev.kind == ui.engine.EV_DOWN {
@@ -544,7 +525,7 @@ fn as_link_click(ev: ui.engine.HostEvent, held_mods: u32, platform: ui.terminal.
 /// A hand only shows when a click would open the link.
 priv fn pointer_shape(app: App, st: Loop) -> ui.PointerCursor {
     if st.drag is .Some(.SideEdge(_)) || (st.drag is .None && st.held is .None && on_side_edge(app, st)) { return .ResizeEW }
-    let line: Option<Divider> = match st.drag {
+    let line: Option<layout.Divider> = match st.drag {
         .Some(.Divider(d)) => .Some(d),
         .Some(_) => return .Default,
         .None => if st.held is .None { app.layout.divider_at(st.ptr_x, st.ptr_y) } else { .None },
@@ -580,8 +561,8 @@ fn insert_key(ev: ui.engine.HostEvent) -> Option<ui.engine.HostEvent> {
 
 /// Whether this Ctrl+Q comes from keys that are still down. `ui` doesn't mark it as a repeat, and holding
 /// the shortcut would answer the question whether to close.
-priv fn quit_is_held(mut st: Loop) -> bool needs { FrameSys } {
-    let presses = FrameSys.key_presses()
+priv fn quit_is_held(mut st: Loop) -> bool needs { vein_host.FrameSys } {
+    let presses = vein_host.FrameSys.key_presses()
     if presses != 0 && presses == st.quit_press { return true }
     st.quit_press = presses
     false
@@ -629,32 +610,21 @@ priv fn tick_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, 
     run_output(mut app, mut shells, win, i, move actions, now_ns)
 }
 
-/// See `fast_start.c`, which chooses the graphics drivers.
-extern service StartSys {
-    /// Lets the next program that starts go first, and begins right after it.
-    priv fn after_program() = "vein_start_after_program"
-    /// Does nothing when that program has started.
-    priv fn begin(every_driver: i32) = "vein_start_begin"
-    priv fn end() = "vein_start_end"
-    /// The font from the settings, to look for while the window opens.
-    priv fn font(family: [u8]) = "vein_start_font"
-}
-
 /// Call `StartSys.begin(0)` first. Tries the graphics drivers that fit this computer, and then all of them.
-priv fn open_window(width: f32, height: f32) -> ui.Window needs { ui.WindowHost, StartSys } {
+priv fn open_window(width: f32, height: f32) -> ui.Window needs { ui.WindowHost, vein_host.StartSys } {
     let mode = ui.SurfaceMode.Standard { start_hidden: true, min_w_pt: 240.0, min_h_pt: 140.0, tabbed: true }
     let win = ui.Window.open(width, height, "Vein", ui.tokens.Theme.Dark, mode)
-    StartSys.end()
+    vein_host.StartSys.end()
     if win.is_open() { return win }
-    StartSys.begin(1)
+    vein_host.StartSys.begin(1)
     win = ui.Window.open(width, height, "Vein", ui.tokens.Theme.Dark, mode)
-    StartSys.end()
+    vein_host.StartSys.end()
     win
 }
 
 /// `command` runs in the first tab, if there is one. Every other tab and split runs the shell.
 fn run(command: [str], login_shell: str) -> u8
-    needs { ui.WindowHost, pty.PtySys, std.sys.Fs, ui.terminal.KittyTransferSys, FaceSys, FolderSys, OpenSys, AskSys, AreaSys, EmojiSys, FrameSys, ReadSys, StartSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
+    needs { ui.WindowHost, pty.PtySys, std.sys.Fs, ui.terminal.KittyTransferSys, vein_host.FaceSys, vein_host.FolderSys, vein_host.OpenSys, vein_host.AskSys, vein_host.AreaSys, vein_host.EmojiSys, vein_host.FrameSys, vein_host.ReadSys, vein_host.StartSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
 {
     let tracing = std.sys.Env.var("VEIN_TRACE") is .Some(_)
     trace(tracing, "start")
@@ -664,22 +634,22 @@ fn run(command: [str], login_shell: str) -> u8
     let path = config_path(std.sys.Env.var("XDG_CONFIG_HOME") ?? "", home)
     let (pins, saved, pins_wrong) = PinFile.open(pins_path(std.sys.Env.var("XDG_STATE_HOME") ?? "", home))
     let (file, found) = ConfigFile.open(path, std.sys.Clock.now())
-    StartSys.font(std.bytes.of_str(found.config.font).view_of())
+    vein_host.StartSys.font(std.bytes.of_str(found.config.font).view_of())
     // The shell needs longer than the window, so it starts first. It gets the size that the first pane is made
     // for. A command from the user has to wait for the window, because it must not run without one.
     let early: Option<Started> = if command.len > 0 { .None } else {
         let shell = if found.config.shell.is_empty() { login_shell } else { found.config.shell }
-        StartSys.after_program()
+        vein_host.StartSys.after_program()
         start_program(shell, args_of(shell, ui.terminal.HostPlatform.current()), "", vt.GridSize { rows: found.config.rows, cols: found.config.columns })
     }
-    StartSys.begin(0)
+    vein_host.StartSys.begin(0)
     let (cols, rows) = (found.config.columns.to_f32(), found.config.rows.to_f32())
     let base = ui.terminal.CellMetrics.default_mono()
-    let below = if found.config.info_bar { INFO_H } else { 0.0 }
+    let below = if found.config.info_bar { layout.INFO_H } else { 0.0 }
     // This takes half a millisecond, and until the graphics card answers there is nothing else to do.
     let scene: ui.Scene<u8> = ui.Scene.open<u8>(512, 0.0, 0.0)
     scene.prefer(.Instant)
-    let win = open_window(cols * base.cell_w + base.pad_x * 2.0 + MARGIN * 2.0, rows * base.cell_h + base.pad_y * 2.0 + below + MARGIN * 2.0)
+    let win = open_window(cols * base.cell_w + base.pad_x * 2.0 + layout.MARGIN * 2.0, rows * base.cell_h + base.pad_y * 2.0 + below + layout.MARGIN * 2.0)
     if !win.is_open() {
         warn("could not open a window")
         if move early is .Some(started) { started.give_up() }
@@ -708,14 +678,14 @@ fn run(command: [str], login_shell: str) -> u8
     apply_config(mut app, mut win, move chosen, move problems)
     let cell = app.cell
     restore(mut app, saved)
-    let width: f32 = std.f32.ceil(cols * cell.cell_w + cell.pad_x * 2.0) + MARGIN * 2.0
+    let width: f32 = std.f32.ceil(cols * cell.cell_w + cell.pad_x * 2.0) + layout.MARGIN * 2.0
     // The sidebar comes on top of the columns from the settings.
-    if app.sidebar { width += sidebar_width(app.side_width, std.f32.MAX) }
-    let height: f32 = std.f32.ceil(rows * cell.cell_h + cell.pad_y * 2.0) + below + MARGIN * 2.0
+    if app.sidebar { width += layout.sidebar_width(app.side_width, std.f32.MAX) }
+    let height: f32 = std.f32.ceil(rows * cell.cell_h + cell.pad_y * 2.0) + below + layout.MARGIN * 2.0
     win.set_logical_size(width.to_u32(), height.to_u32())
     app.width = width
     app.height = height
-    app.bare = FrameSys.bare() != 0
+    app.bare = vein_host.FrameSys.bare() != 0
     let shells: Vec<Shell> = []
     let leaving: Vec<Leaving> = []
     trace(tracing, "fonts")
@@ -790,7 +760,7 @@ fn run(command: [str], login_shell: str) -> u8
         }
 
         // The compositor may take its title bar away, or say only now that it draws none.
-        if (FrameSys.bare() != 0) != app.bare {
+        if (vein_host.FrameSys.bare() != 0) != app.bare {
             app.bare = !app.bare
             app.scroll = app.rows().reveal(app.scroll, app.active)
             app.redraw = true
@@ -880,9 +850,9 @@ fn run(command: [str], login_shell: str) -> u8
         if count > 0 {
             // `ui` sends a shape only when it changes, so it has to have its usual one while another shows.
             let side = side_under(app, st)
-            if side == 0 { FrameSys.point(0) }
+            if side == 0 { vein_host.FrameSys.point(0) }
             let _ = win.set_cursor(if side == 0 { pointer_shape(app, st) } else { .Default })
-            if side != 0 { FrameSys.point(side) }
+            if side != 0 { vein_host.FrameSys.point(side) }
         }
 
         if app.clicked.clone() is .Some(link) {
@@ -1023,7 +993,7 @@ fn run(command: [str], login_shell: str) -> u8
             scene.invalidate()
             lay_out_name(mut app, win)
             let bg = app.theme.bg
-            app.cleared = AreaSys.clear_to((bg.r.to_i32() << 16) | (bg.g.to_i32() << 8) | bg.b.to_i32()) != 0
+            app.cleared = vein_host.AreaSys.clear_to((bg.r.to_i32() << 16) | (bg.g.to_i32() << 8) | bg.b.to_i32()) != 0
             let kind = scene.step_host_with(app, mut win, draw)
             if !present(mut scene, mut win, mut changed, mut emoji, kind, app) { app.redraw = true }
             for i in 0..app.panes.len() {
@@ -1036,7 +1006,7 @@ fn run(command: [str], login_shell: str) -> u8
             }
             st.first_frame = false
         } else if count == 0 && !got_output {
-            AreaSys.free_old()
+            vein_host.AreaSys.free_old()
             pack_a_page(mut app, now)
         }
     }
@@ -1050,7 +1020,7 @@ fn run(command: [str], login_shell: str) -> u8
         std.sys.Clock.sleep(std.time.nanos(SAVE_AGAIN_NS))
     }
     for i in 0..app.panes.len() { app.panes[i].state.release_gpu_media(mut win) }
-    AskSys.give_up()
+    vein_host.AskSys.give_up()
     scene.close()
     win.close()
     stop_all(move shells, move leaving)

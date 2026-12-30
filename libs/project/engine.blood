@@ -1,5 +1,5 @@
 /// Which engine a folder's project runs on, for the line at the bottom of a pane.
-namespace vein
+namespace project
 
 @derive(Copy, Eq, Show)
 enum Engine { Node, Bun, Blood, Rust, Go }
@@ -21,18 +21,6 @@ struct EngineAt {
     at: str
     /// The file of the program, while it runs.
     file: str = ""
-}
-
-/// The colour that each one uses for itself. Bun's own cream looks like plain text, so it gets the pink of
-/// its cheeks.
-fn Engine.color(e: Engine) -> ui.terminal.Srgb {
-    match e {
-        .Node => ui.terminal.Srgb { r: 0x5F, g: 0xA0, b: 0x4E },
-        .Bun => ui.terminal.Srgb { r: 0xF4, g: 0x72, b: 0xB6 },
-        .Blood => ui.terminal.Srgb { r: 0xFF, g: 0x41, b: 0x57 },
-        .Rust => ui.terminal.Srgb { r: 0xDE, g: 0xA5, b: 0x84 },
-        .Go => ui.terminal.Srgb { r: 0x00, g: 0xAD, b: 0xD8 },
-    }
 }
 
 /// The engine that a program file belongs to. `npm` and `vite` are node here, because node runs them.

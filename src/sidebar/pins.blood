@@ -35,7 +35,7 @@ struct SavedTab {
 struct Saved {
     sidebar: bool = false
     /// Of the sidebar, in points. Older files don't have it.
-    width: f32 = SIDEBAR_W
+    width: f32 = layout.SIDEBAR_W
     tabs: Vec<SavedTab> = []
 }
 
@@ -124,7 +124,7 @@ fn merge(file: Saved, before: Saved, now: Saved) -> Saved {
     }
 }
 
-priv fn pack_node(t: Tab, node: u64, beds: Vec<Bed>, mut into: SavedTab) {
+priv fn pack_node(t: layout.Tab, node: u64, beds: Vec<layout.Bed>, mut into: SavedTab) {
     match t.nodes[node] {
         .Pane(pane) => {
             if pane == t.focused {
@@ -145,7 +145,7 @@ priv fn pack_node(t: Tab, node: u64, beds: Vec<Bed>, mut into: SavedTab) {
 }
 
 /// `beds` has the folder of every pane, also when the tab is awake.
-fn pack(t: Tab, title: str, beds: Vec<Bed>) -> SavedTab {
+fn pack(t: layout.Tab, title: str, beds: Vec<layout.Bed>) -> SavedTab {
     let out = SavedTab { pin: t.pin.clone(), name: title.clone(), given: t.given.clone(), focused: 0, nodes: [] }
     pack_node(t, 0, beds, mut out)
     out
@@ -153,7 +153,7 @@ fn pack(t: Tab, title: str, beds: Vec<Bed>) -> SavedTab {
 
 /// Reads one pane, or a split with both its sides, from `at` on. Every call takes a node, so even a
 /// file full of nonsense ends.
-priv fn unpack_node(saved: Vec<SavedNode>, mut at: u64, mut into: Tab, mut next_id: u64) -> bool {
+priv fn unpack_node(saved: Vec<SavedNode>, mut at: u64, mut into: layout.Tab, mut next_id: u64) -> bool {
     if at >= saved.len() { return false }
     let n = at
     at += 1
@@ -161,25 +161,25 @@ priv fn unpack_node(saved: Vec<SavedNode>, mut at: u64, mut into: Tab, mut next_
     if saved[n].split.is_empty() {
         let pane = next_id
         next_id += 1
-        into.nodes.push(Node.Pane(pane))
-        into.beds.push(Bed { pane, folder: saved[n].folder.clone() })
+        into.nodes.push(layout.Node.Pane(pane))
+        into.beds.push(layout.Bed { pane, folder: saved[n].folder.clone() })
         return true
     }
     if saved[n].split != RIGHT && saved[n].split != DOWN { return false }
-    into.nodes.push(Node.Free)
+    into.nodes.push(layout.Node.Free)
     let first = into.nodes.len()
     if !unpack_node(saved, mut at, mut into, mut next_id) { return false }
     let second = into.nodes.len()
     if !unpack_node(saved, mut at, mut into, mut next_id) { return false }
-    let cut: Cut = if saved[n].split == RIGHT { .Beside } else { .Below }
-    into.nodes[here] = Node.Split { cut, share: usable_share(saved[n].share), first, second }
+    let cut: layout.Cut = if saved[n].split == RIGHT { .Beside } else { .Below }
+    into.nodes[here] = layout.Node.Split { cut, share: layout.usable_share(saved[n].share), first, second }
     true
 }
 
 /// A sleeping tab, or None when the file does not describe one. `next_id` counts up for its panes.
-fn unpack(saved: SavedTab, mut next_id: u64) -> Option<Tab> {
+fn unpack(saved: SavedTab, mut next_id: u64) -> Option<layout.Tab> {
     if saved.pin.is_empty() || saved.nodes.is_empty() || saved.nodes.len() > MAX_NODES { return .None }
-    let tab = Tab { nodes: [], focused: 0, id: next_id, pin: saved.pin.clone(), name: saved.name.clone(), given: clean_name(saved.given) }
+    let tab = layout.Tab { nodes: [], focused: 0, id: next_id, pin: saved.pin.clone(), name: saved.name.clone(), given: clean_name(saved.given) }
     let at: u64 = 0
     if !unpack_node(saved.nodes, mut at, mut tab, mut next_id) || at != saved.nodes.len() { return .None }
     tab.focused = tab.beds[if saved.focused < tab.beds.len() { saved.focused } else { 0 }].pane
@@ -203,7 +203,7 @@ priv fn read_saved(path: str) -> Found needs { std.sys.Fs } {
 priv fn set_aside(path: str) -> Option<str> needs { std.sys.Fs } {
     for n in 1..100 {
         let to = if n == 1 { "${path}.damaged" } else { "${path}.damaged-${n}" }
-        if kind_at(to) is .Some(_) { continue }
+        if project.kind_at(to) is .Some(_) { continue }
         return try {
             std.sys.Fs.rename(path, to)?
             .Some(to)
@@ -261,17 +261,17 @@ priv fn PinFile.save_locked(f: PinFile, now: Saved) -> SaveResult needs { std.sy
 fn PinFile.save(mut f: PinFile, move now: Saved) -> SaveResult needs { std.sys.Fs } {
     if now == f.known { return .Done }
     if f.path.is_empty() { return .Failed }
-    let folder = parent_folder(f.path)
+    let folder = project.parent_folder(f.path)
     let opened: Option<std.os.Fd> = try {
-        if kind_at(folder) is .None {
-            std.sys.Fs.make_dir_all(parent_folder(folder))?
+        if project.kind_at(folder) is .None {
+            std.sys.Fs.make_dir_all(project.parent_folder(folder))?
             // Folder names and titles are nobody else's business.
             let made = try {
                 std.sys.Fs.create_dir_mode_os(std.path.OsPath.from_str(folder), 0o700)?
                 true
             } catch {
                 // Another window may have been faster.
-                std.sys.IoError { .. } => kind_at(folder) is .Some(_),
+                std.sys.IoError { .. } => project.kind_at(folder) is .Some(_),
             }
             if !made { return .Failed }
         }

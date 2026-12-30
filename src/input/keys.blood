@@ -4,9 +4,9 @@ namespace vein
 @derive(Copy, Eq, Show)
 enum Command {
     NewTab
-    Split(Cut)
+    Split(layout.Cut)
     ClosePane
-    Focus(Side)
+    Focus(layout.Side)
     NextTab
     PreviousTab
     /// Counted from 0.
@@ -40,7 +40,7 @@ priv fn size_change(code: i32, shift: bool) -> Option<SizeChange> {
 
 priv fn is_letter(code: i32, letter: i32) -> bool { code == letter || code == letter - 32 }
 
-priv fn arrow(code: i32) -> Option<Side> {
+priv fn arrow(code: i32) -> Option<layout.Side> {
     if code == ui.engine.HOST_KEY_LEFT { return .Some(.Left) }
     if code == ui.engine.HOST_KEY_RIGHT { return .Some(.Right) }
     if code == ui.engine.HOST_KEY_UP { return .Some(.Up) }

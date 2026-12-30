@@ -1,4 +1,4 @@
-namespace vein
+namespace project
 
 test "the version comes out of what an engine prints" {
     assert version_in("vein-version v24.19.0\n") == "24.19.0"

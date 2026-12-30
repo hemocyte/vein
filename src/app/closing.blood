@@ -37,7 +37,7 @@ fn question(names: Vec<str>) -> str {
 
 /// Whether `what` may close now. When not, the line at the bottom says why. Only a question that is still
 /// there, about the same programs, can be answered.
-fn may_close(mut app: App, shells: Vec<Shell>, what: Closing, now_ns: u64) -> bool needs { FolderSys } {
+fn may_close(mut app: App, shells: Vec<Shell>, what: Closing, now_ns: u64) -> bool needs { vein_host.FolderSys } {
     let names: Vec<str> = []
     for i in 0..shells.len() {
         let pane = app.panes[i].id

@@ -1,4 +1,4 @@
-namespace vein
+namespace project
 
 test "a program file tells its engine" {
     assert engine_running("/home/me/.local/share/fnm/node") == .Some(.Node)

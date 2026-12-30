@@ -28,7 +28,7 @@ struct Pane {
     /// shell goes to another folder than the one it started in.
     missed: str = ""
     branch: str = ""
-    engine: Option<EngineAt> = .None
+    engine: Option<project.EngineAt> = .None
     /// Set when it printed something since then.
     printed: bool = false
     /// Whether its last output looks unfinished.
@@ -70,18 +70,18 @@ struct App {
     /// Nobody draws a title bar around the window, so the sidebar has its buttons.
     bare: bool = false
     panes: Vec<Pane> = []
-    tabs: Vec<Tab> = []
+    tabs: Vec<layout.Tab> = []
     /// Never a sleeping tab. As large as the number of tabs when none is awake.
     active: u64 = 0
     sidebar: bool = false
     /// Set while the sidebar opens or closes.
     slide: Option<Slide> = .None
     /// The width of the sidebar that the user chose. A narrow window shows less of it.
-    side_width: f32 = SIDEBAR_W
+    side_width: f32 = layout.SIDEBAR_W
     /// How far the list in the sidebar is scrolled.
     scroll: f32 = 0.0
     /// What the pointer is over in the sidebar.
-    side_hover: Option<SideHit> = .None
+    side_hover: Option<layout.SideHit> = .None
     naming: Naming = Naming {}
     /// Set when the file with the pinned tabs is out of date.
     unsaved: bool = false
@@ -93,7 +93,7 @@ struct App {
     /// Set when the branches of all tabs have to be read, also of those where nothing was printed.
     priv every_branch: bool = false
     /// Of the active tab, with the sidebar as wide as it is now. The panes in it are the ones on screen.
-    layout: Layout = Layout {}
+    layout: layout.Layout = layout.Layout {}
     window_focused: bool = true
     window_title: str = "Vein"
     /// The link that was just clicked.
@@ -144,23 +144,23 @@ fn App.side(app: App) -> f32 {
 }
 
 /// The width of the whole sidebar, also while it is closed.
-fn App.side_full(app: App) -> f32 { sidebar_width(app.side_width, app.width) }
+fn App.side_full(app: App) -> f32 { layout.sidebar_width(app.side_width, app.width) }
 
 /// The part of a pane on screen where its program is.
-fn App.text_area(app: App, pane: Area) -> Area { text_area(pane, app.config.info_bar) }
+fn App.text_area(app: App, pane: layout.Area) -> layout.Area { layout.text_area(pane, app.config.info_bar) }
 
 /// The panes in front, next to a sidebar that takes `side`.
-priv fn App.layout_beside(app: App, side: f32) -> Layout {
-    if app.none_awake() { return Layout {} }
-    app.tabs[app.active].layout(panes_area(app.width, app.height, side, !app.notice.is_empty()))
+priv fn App.layout_beside(app: App, side: f32) -> layout.Layout {
+    if app.none_awake() { return layout.Layout {} }
+    app.tabs[app.active].layout(layout.panes_area(app.width, app.height, side, !app.notice.is_empty()))
 }
 
 /// The tabs as rows in the sidebar.
-fn App.rows(app: App) -> Rows {
+fn App.rows(app: App) -> layout.Rows {
     let pinned = 0u64
     for t in app.tabs { if t.is_pinned() { pinned += 1 } }
-    let below = panes_area(app.width, app.height, 0.0, !app.notice.is_empty())
-    Rows { tabs: app.tabs.len(), pinned, height: std.f32.max(0.0, below.y + below.h - rows_from(app.bare)) }
+    let below = layout.panes_area(app.width, app.height, 0.0, !app.notice.is_empty())
+    layout.Rows { tabs: app.tabs.len(), pinned, height: std.f32.max(0.0, below.y + below.h - layout.rows_from(app.bare)) }
 }
 
 /// Then the window closes. Pinned tabs may still be there, asleep.
@@ -366,10 +366,10 @@ fn blink_if_seen(mut app: App) {
 
 /// Takes over `next`, in every pane that is open too. A font that can't be used is reported, and
 /// the one before it stays.
-fn apply_config(mut app: App, mut win: ui.Window, move next: Config, move problems: Vec<str>) needs { ui.WindowHost, FaceSys } {
+fn apply_config(mut app: App, mut win: ui.Window, move next: Config, move problems: Vec<str>) needs { ui.WindowHost, vein_host.FaceSys } {
     if next.font != app.config.font {
         // Not at the start, where another thread has just looked.
-        if app.panes.len() > 0 { FaceSys.again() }
+        if app.panes.len() > 0 { vein_host.FaceSys.again() }
         let faces = bind_faces(mut win, next.font)
         let wrong = match faces {
             .Some(f) => if next.font.is_empty() || is_monospaced(win, f.regular) { "" } else { "font ${next.font} is not monospaced" },
@@ -463,15 +463,15 @@ priv fn start_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64
     // A size of 0 makes the next layout pass the real one on.
     let pane = Pane { id, state: move state, title: short_name(program), w: 0.0, h: 0.0, folder: folder.clone(), lines: app.config.scrollback }
     if app.config.info_bar {
-        pane.branch = branch_of(folder)
-        pane.engine = project_engine(folder, app.home)
+        pane.branch = project.branch_of(folder)
+        pane.engine = project.project_engine(folder, app.home)
         if pane.engine is .Some(found) { want_version(mut app, found, 0) }
     }
     app.panes.push(move pane)
     true
 }
 
-priv fn current_folder(app: App, shells: Vec<Shell>) -> str needs { FolderSys } {
+priv fn current_folder(app: App, shells: Vec<Shell>) -> str needs { vein_host.FolderSys } {
     match app.index_of(app.focused()) {
         .Some(i) => shells[i].folder(),
         .None => "",
@@ -501,12 +501,12 @@ priv fn show_tab(mut app: App, tab: u64, now_ns: u64) {
 }
 
 fn open_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, program: str, args: [str], now_ns: u64, move early: Option<Started> = .None) -> bool
-    needs { ui.WindowHost, pty.PtySys, std.os.Libc, FolderSys, std.sys.Fs }
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc, vein_host.FolderSys, std.sys.Fs }
 {
     let folder = current_folder(app, shells)
     let before = app.active
     let id = app.take_id()
-    app.tabs.push(Tab.new(id))
+    app.tabs.push(layout.Tab.new(id))
     let tab = app.tabs.len() - 1
     show_tab(mut app, tab, now_ns)
     relayout(mut app, mut shells, win, true, now_ns)
@@ -520,16 +520,16 @@ fn open_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, program: str, 
 }
 
 /// Whether both halves of the focused pane would still be usable.
-priv fn has_room(app: App, cut: Cut) -> bool {
+priv fn has_room(app: App, cut: layout.Cut) -> bool {
     let .Some(area) = app.layout.place_of(app.focused()) else { return false }
-    let half = if cut == .Beside { Area { w: (area.w - GAP) / 2.0, ..area } } else { Area { h: (area.h - GAP) / 2.0, ..area } }
+    let half = if cut == .Beside { layout.Area { w: (area.w - layout.GAP) / 2.0, ..area } } else { layout.Area { h: (area.h - layout.GAP) / 2.0, ..area } }
     let text = app.text_area(half)
     let size = app.cell.grid_for(text.w, text.h)
     size.cols >= MIN_COLS && size.rows >= MIN_ROWS
 }
 
-priv fn split_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, cut: Cut, now_ns: u64)
-    needs { ui.WindowHost, pty.PtySys, std.os.Libc, FolderSys, std.sys.Fs }
+priv fn split_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, cut: layout.Cut, now_ns: u64)
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc, vein_host.FolderSys, std.sys.Fs }
 {
     if !has_room(app, cut) { return }
     let folder = current_folder(app, shells)
@@ -570,7 +570,7 @@ priv fn forget_tab(mut app: App, tab: u64) {
 /// With `ended` the program ended by itself, and then the last pane of a pinned tab leaves the tab
 /// asleep. Otherwise the user closed the pane, and a tab without panes goes.
 fn close_pane(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, mut win: ui.Window, pane: u64, ended: bool, now_ns: u64)
-    needs { ui.WindowHost, pty.PtySys, ReadSys, FolderSys, std.os.Libc }
+    needs { ui.WindowHost, pty.PtySys, vein_host.ReadSys, vein_host.FolderSys, std.os.Libc }
 {
     let .Some(i) = app.index_of(pane) else { return }
     if app.tab_of(pane) is .Some(t) {
@@ -578,7 +578,7 @@ fn close_pane(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, m
         if !app.tabs[t].remove(pane) {
             if ended && app.tabs[t].is_pinned() {
                 app.tabs[t].name = app.panes[i].title.clone()
-                app.tabs[t].beds = [Bed { pane, folder: app.panes[i].saved_folder(), branch: app.panes[i].branch.clone() }]
+                app.tabs[t].beds = [layout.Bed { pane, folder: app.panes[i].saved_folder(), branch: app.panes[i].branch.clone() }]
                 app.tabs[t].unseen = false
                 if app.active == t { choose_tab(mut app, t) }
             } else {
@@ -600,7 +600,7 @@ fn close_pane(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, m
 
 /// Closes a tab with all its panes. That unpins it too.
 fn close_tab(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, mut win: ui.Window, tab: u64, now_ns: u64)
-    needs { ui.WindowHost, pty.PtySys, ReadSys, FolderSys, std.os.Libc }
+    needs { ui.WindowHost, pty.PtySys, vein_host.ReadSys, vein_host.FolderSys, std.os.Libc }
 {
     if tab >= app.tabs.len() { return }
     if app.tabs[tab].sleeps() {
@@ -637,7 +637,7 @@ priv fn wake_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, tab: u64,
 {
     let before = app.active
     let program = app.program()
-    let beds: Vec<Bed> = app.tabs[tab].beds.clone()
+    let beds: Vec<layout.Bed> = app.tabs[tab].beds.clone()
     app.tabs[tab].beds = []
     show_tab(mut app, tab, now_ns)
     relayout(mut app, mut shells, win, true, now_ns)
@@ -699,7 +699,7 @@ fn move_tab(mut app: App, from: u64, to: u64) {
         app.tabs.swap(at, at + 1)
         at += 1
     }
-    app.active = index_after_move(app.active, from, to)
+    app.active = layout.index_after_move(app.active, from, to)
     app.redraw = true
 }
 
@@ -742,7 +742,7 @@ fn slide_on(mut app: App, mut shells: Vec<Shell>, win: ui.Window, now_ns: u64) n
     let .Some(slide) = app.slide else { return }
     // One frame ahead, because the first one would look like the one before it.
     let began = slide.began_ns ?? now_ns.saturating_sub(FRAME_NS)
-    match slide_width(slide.from, if app.sidebar { app.side_full() } else { 0.0 }, elapsed(began, now_ns)) {
+    match layout.slide_width(slide.from, if app.sidebar { app.side_full() } else { 0.0 }, elapsed(began, now_ns)) {
         .Some(width) => {
             app.slide = .Some(Slide { width, began_ns: .Some(began), ..slide })
             app.layout = app.layout_beside(width)
@@ -782,7 +782,7 @@ fn note_output(mut app: App, i: u64, now_ns: u64) {
 }
 
 /// Reads the folder, and where it shows also the branch and the engine, of every pane that printed something.
-fn look_at_folders(mut app: App, shells: Vec<Shell>, now_ns: u64) needs { FolderSys, std.sys.Fs } {
+fn look_at_folders(mut app: App, shells: Vec<Shell>, now_ns: u64) needs { vein_host.FolderSys, std.sys.Fs } {
     app.look_at_ns = std.u64.MAX
     app.looked_ns = now_ns
     for i in 0..app.panes.len() {
@@ -801,11 +801,11 @@ fn look_at_folders(mut app: App, shells: Vec<Shell>, now_ns: u64) needs { Folder
         if app.config.info_bar && t == app.active {
             // Rust and Go programs run under their own names, so mostly the files of the project tell.
             let file = shells[i].program_file()
-            let here = project_engine(app.panes[i].folder, app.home)
-            let found: Option<EngineAt> = match engine_running(file) {
+            let here = project.project_engine(app.panes[i].folder, app.home)
+            let found: Option<project.EngineAt> = match project.engine_running(file) {
                 .Some(engine) => {
                     let at = if here is .Some(project) && project.engine == engine { project.at.clone() } else { app.panes[i].folder.clone() }
-                    .Some(EngineAt { engine, at, file })
+                    .Some(project.EngineAt { engine, at, file })
                 }
                 .None => here,
             }
@@ -815,14 +815,14 @@ fn look_at_folders(mut app: App, shells: Vec<Shell>, now_ns: u64) needs { Folder
                 app.redraw = true
             }
         }
-        let branch = branch_of(app.panes[i].folder)
+        let branch = project.branch_of(app.panes[i].folder)
         if branch != app.panes[i].branch { app.every_branch = true }
     }
     if !app.every_branch { return }
     // Other panes may be in the repository whose branch just changed.
     app.every_branch = false
     for p in mut app.panes {
-        let branch = branch_of(p.folder)
+        let branch = project.branch_of(p.folder)
         if branch == p.branch { continue }
         p.branch = move branch
         app.redraw = true
@@ -830,7 +830,7 @@ fn look_at_folders(mut app: App, shells: Vec<Shell>, now_ns: u64) needs { Folder
     if !app.sidebar { return }
     app.redraw = true
     for t in mut app.tabs {
-        for b in mut t.beds { b.branch = branch_of(b.folder) }
+        for b in mut t.beds { b.branch = project.branch_of(b.folder) }
     }
 }
 
@@ -863,9 +863,9 @@ fn App.to_save(app: App) -> Saved {
     let tabs: Vec<SavedTab> = []
     for t in 0..app.tabs.len() {
         if !app.tabs[t].is_pinned() { continue }
-        let beds: Vec<Bed> = app.tabs[t].beds.clone()
+        let beds: Vec<layout.Bed> = app.tabs[t].beds.clone()
         if beds.is_empty() {
-            for p in app.panes { if app.tabs[t].has(p.id) { beds.push(Bed { pane: p.id, folder: p.saved_folder() }) } }
+            for p in app.panes { if app.tabs[t].has(p.id) { beds.push(layout.Bed { pane: p.id, folder: p.saved_folder() }) } }
         }
         tabs.push(pack(app.tabs[t], app.tab_title(t), beds))
     }
@@ -884,7 +884,7 @@ fn restore(mut app: App, saved: Saved) {
 
 /// Returns false when there was nothing to do, so that the key can go to the program instead.
 fn run_command(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, mut win: ui.Window, command: Command, now_ns: u64) -> bool
-    needs { ui.WindowHost, pty.PtySys, ReadSys, std.os.Libc, FolderSys, std.sys.Fs, std.sys.Clock }
+    needs { ui.WindowHost, pty.PtySys, vein_host.ReadSys, std.os.Libc, vein_host.FolderSys, std.sys.Fs, std.sys.Clock }
 {
     let tabs = app.tabs.len()
     match command {

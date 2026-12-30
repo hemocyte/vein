@@ -25,7 +25,7 @@ stop
 is "other libraries don't get Vein's font functions" "$(nm -D --defined-only "$vein" | grep -c ' Fc')" 0
 is "Vein's copy of the shader is the one in \`ui\`" "$(python3 -c '
 import sys
-print(open(sys.argv[1], "rb").read().count(open(sys.argv[2], "rb").read()))' "$vein" "$root/src/native/ui_shader.wgsl")" 2
+print(open(sys.argv[1], "rb").read().count(open(sys.argv[2], "rb").read()))' "$vein" "$root/libs/vein_host/ui_shader.wgsl")" 2
 start VK_LOADER_DRIVERS_SELECT='*lvp*'
 is "your own choice counts" "$(loaded 'vulkan_lvp')$(loaded 'vulkan_(intel|radeon|nouveau)')" 10
 is "and programs still get it" "$(grep '^VK_' "$work/env")" "VK_LOADER_DRIVERS_SELECT=*lvp*"

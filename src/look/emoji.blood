@@ -3,13 +3,6 @@
 /// however many emoji there are.
 namespace vein
 
-extern service EmojiSys {
-    /// See `emoji.c`. `pixels` has rows of `across` pixels.
-    priv fn draw_emoji(text: [u8], mut pixels: [u8], across: i32, x: i32, y: i32, side: i32) -> i32 = "vein_draw_emoji"
-    /// See `signs.c`. 1 when no font has this sign except the one with the emoji.
-    priv fn sign_is_emoji(sign: u32) -> i32 = "vein_sign_is_emoji"
-}
-
 priv const SHEET_W: u64 = 512
 /// It starts this high and doubles when it is full.
 priv const SHEET_H: u64 = 64
@@ -67,7 +60,7 @@ priv fn has_two_cells(runs: [ui.engine.TextRun], i: u64, text: [u8], cell_w: f32
 
 /// The emoji that `ui` takes for text, such as 🐿, when only the emoji font has them. They are one cell
 /// wide, and get two when the next one is empty. Each comes with the number of its run.
-fn emoji_among(runs: [ui.engine.TextRun], text: [u8], cell_w: f32, cell_h: f32) -> Vec<(u64, ui.engine.IconRun)> needs { EmojiSys } {
+fn emoji_among(runs: [ui.engine.TextRun], text: [u8], cell_w: f32, cell_h: f32) -> Vec<(u64, ui.engine.IconRun)> needs { vein_host.EmojiSys } {
     let found: Vec<(u64, ui.engine.IconRun)> = []
     for i in 0..runs.len {
         let run = runs[i]
@@ -76,7 +69,7 @@ fn emoji_among(runs: [ui.engine.TextRun], text: [u8], cell_w: f32, cell_h: f32) 
         let (from, len) = (run.byte_off.to_u64(), run.byte_len.to_u64())
         if from + len > text.len || text[from] < 0xE2 { continue }
         let sign = std.text.decode_char(std.text.from_utf8_lossy(text[from..from + len]), 0)
-        if sign.len != len || EmojiSys.sign_is_emoji(sign.c) == 0 { continue }
+        if sign.len != len || vein_host.EmojiSys.sign_is_emoji(sign.c) == 0 { continue }
         let rect = std.simd.f32x4.to_array(run.rect)
         let room = if has_two_cells(runs, i, text, cell_w) { cell_w * 2.0 } else { cell_w }
         let side = std.f32.min(room, cell_h)
@@ -108,7 +101,7 @@ priv fn EmojiSheet.start_over(mut s: EmojiSheet, side: u64) {
 }
 
 /// The place of an emoji, which is drawn first when it is new. None when the sheet is full.
-priv fn EmojiSheet.place_of(mut s: EmojiSheet, cluster: [u8]) -> Option<u64> needs { EmojiSys } {
+priv fn EmojiSheet.place_of(mut s: EmojiSheet, cluster: [u8]) -> Option<u64> needs { vein_host.EmojiSys } {
     if s.places.lookup_bytes(cluster) is .Some(place) { return .Some(place) }
     let (x, y) = spot(s.used, s.side)
     let bottom = y + s.side + EMPTY
@@ -119,7 +112,7 @@ priv fn EmojiSheet.place_of(mut s: EmojiSheet, cluster: [u8]) -> Option<u64> nee
         s.pixels.resize_u8(SHEET_W * s.height * 4, 0)
         s.version += 1
     }
-    let drawn = EmojiSys.draw_emoji(cluster, mut s.pixels.view_of_mut(), SHEET_W.to_i32(), x.to_i32(), y.to_i32(), s.side.to_i32()) != 0
+    let drawn = vein_host.EmojiSys.draw_emoji(cluster, mut s.pixels.view_of_mut(), SHEET_W.to_i32(), x.to_i32(), y.to_i32(), s.side.to_i32()) != 0
     let place = if drawn { s.used } else { NONE }
     if drawn {
         s.used += 1
@@ -130,7 +123,7 @@ priv fn EmojiSheet.place_of(mut s: EmojiSheet, cluster: [u8]) -> Option<u64> nee
 }
 
 /// Finds the emoji of a frame. False when they don't all fit in the sheet.
-priv fn EmojiSheet.find_all(mut s: EmojiSheet, icons: [ui.engine.IconRun], text: [u8]) -> bool needs { EmojiSys } {
+priv fn EmojiSheet.find_all(mut s: EmojiSheet, icons: [ui.engine.IconRun], text: [u8]) -> bool needs { vein_host.EmojiSys } {
     s.found.clear()
     for i in 0..icons.len {
         let (from, len) = (icons[i].byte_off.to_u64(), icons[i].byte_len.to_u64())
@@ -146,7 +139,7 @@ priv fn EmojiSheet.find_all(mut s: EmojiSheet, icons: [ui.engine.IconRun], text:
 }
 
 /// Draws the emoji of a frame that are new. `side` is how large they are in pixels.
-fn EmojiSheet.prepare(mut s: EmojiSheet, icons: [ui.engine.IconRun], text: [u8], side: u64) needs { EmojiSys } {
+fn EmojiSheet.prepare(mut s: EmojiSheet, icons: [ui.engine.IconRun], text: [u8], side: u64) needs { vein_host.EmojiSys } {
     s.found.clear()
     if icons.len == 0 { return }
     if s.side != side { s.start_over(side) }

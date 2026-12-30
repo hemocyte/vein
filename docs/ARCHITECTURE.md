@@ -57,11 +57,11 @@ Tests are next to the code, in files that end in `_tests.blood`.
 
 | File in `packages/vein_host` | Stands in for | Because |
 |---|---|---|
-| `vulkan_open.c`, `vulkan_draw.c`, `vulkan_window.c` | the 62 functions of wgpu-native that `ui` calls | wgpu-native is large and slow to start. These only do what `ui` needs, in the way it uses them. |
+| `vulkan_open.c`, `vulkan_draw.c`, `vulkan_window.c` | the 64 functions of wgpu-native that `ui` calls | wgpu-native is large and slow to start. These only do what `ui` needs, in the way it uses them. |
 | `vulkan_draw.c` | `memset`, for Vein's own code | `ui` clears 4 MB of glyphs twice at start |
 | `fast_start.c` | three functions of Fontconfig, and `fork` | `ui` looks up most fonts twice, and the shell can start before the window |
 | `signs.c` | three functions of FreeType and HarfBuzz | `ui` looks for a missing sign in one other font only |
-| `dead_keys.c` | six functions of libxkbcommon | `ui` types nothing after a dead key that can't be combined, and drops the Insert key |
+| `dead_keys.c` | five functions of libxkbcommon | `ui` types nothing after a dead key that can't be combined, and doesn't say which sign Ctrl+Shift with a key gives |
 | `frame_wait.c` | two functions of libwayland | `ui` doesn't say when the compositor is ready. `window_frame.c` uses the listeners that this one sees. |
 | `terminal_speed.c` | `cfgetispeed` and `cfgetospeed` | the standard library takes the versions from glibc 2.42, and Ubuntu 24.04 has 2.39 |
 
@@ -78,22 +78,22 @@ The other files are called by Vein:
 
 A Mac builds without the Vulkan files and `terminal_speed.c`, because `ui` draws with Metal there.
 
-## What Vein works around in Blood 0.0.25
+## What Vein works around in Blood 0.0.28
 
 - **wgpu-native.** `ui` asks the linker for it, although nothing calls it here. `scripts/lib/clang` lets the linker find an empty one in `scripts/lib/no-wgpu`. A plain `blood build` without `BLOOD_CC` doesn't link, or needs a real one that it never uses.
 - **Its headers.** `ui` may not read headers from Vein's folder, so `scripts/install-wgpu-headers.sh` puts two in `/usr/local/include`.
 - **The shader.** `ui_shader.wgsl` is a copy of the one in `ui`, and `ui_shader.spv` is that one compiled. When `ui` has another one, Vein opens no window and says why.
 - **The window.** `ui` has no calls to move, resize, hide or enlarge it, and GNOME draws no title bar.
-- **Keys.** `ui` doesn't say when a shortcut repeats, and `window_frame.c` can only count key presses under Wayland. It doesn't report modifier keys under X11, so Ctrl+Q closes the window there. It takes F11 for full screen before Vein sees it, and Cmd+Q on a Mac.
+- **Keys.** `ui` doesn't say when its own Ctrl+Q repeats, and `window_frame.c` can only count key presses under Wayland. `ui` takes F11 for full screen before Vein sees it, and Cmd+Q on a Mac.
 - **Dark mode.** `ui` doesn't report the one of the system on Linux.
 - **Text.** `ui` has no room for signs in colour on Linux, and places all text from left to right, also Hebrew and Arabic.
 
-An own copy of `ui`, as Switchblade has, could replace some of these files. Blood 0.0.25 refuses a local `ui` next to its other packages called `ui.*`, so that copy would have to include or rename more than `ui`, and every new version of Blood would have to be merged by hand.
+An own copy of `ui`, as Switchblade has, could replace some of these files. Blood refuses a local copy of a package that its own packages use too: 0.0.25 did for `ui`, and 0.0.28 does for `vt`. So that copy would have to include or rename more than `ui`, and every new version of Blood would have to be merged by hand.
 
 ## A newer Blood
 
 1. Change the version in `workspace.blood`, and the version and checksums in `scripts/toolchain.sh`. Run `scripts/install-toolchain.sh` and `scripts/blood.sh pkg update`.
-2. Compare `linux/wgpu_linux.c` of the `ui` package with the one before. A new function doesn't link, but a new use of a known one can draw wrongly.
+2. Compare `linux/wgpu_linux.c` of the `ui` package with the one before. A new function doesn't link, but a new use of a known one can draw wrongly. When the shader reads something new for a whole frame, `FRAME_PARTS` in `vulkan.h` and `vulkan_buffer_kind` in `vulkan_open.c` change too. In `linux/fc_linux.h`, compare the questions for Fontconfig with those that `fast_start.c` answers ahead: a different one still finds the font, but searches for it again.
 3. When `tests/window/start.sh` says that the shader differs, copy `linux/shaders.wgsl.inc` from `ui` to `packages/vein_host/ui_shader.wgsl` and run `scripts/build-shader.sh`.
 4. Go through the first table under "The C code". Vein says so on standard error, and `start.sh` fails, when `ui` has more or less than 4 MB of glyphs.
 5. Run `scripts/check.py` and `scripts/bench-check.py` on a computer with a graphics card.

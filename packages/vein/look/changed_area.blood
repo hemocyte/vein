@@ -25,7 +25,7 @@ struct Look {
     scale: f32
     light: bool
     /// The background colour. The window may be cleared to it, and that is in none of the lists.
-    ground: ui.terminal.Srgb
+    ground: vt.Rgb
     /// Goes up when a font is loaded, which can put another font in the same place.
     fonts: u64
     /// The picture with the emoji, and what goes up when they get other places in it.

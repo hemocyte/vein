@@ -177,7 +177,7 @@ static bool make_work(struct Work *w) {
         .maxSets = 1,
         .poolSizeCount = 4,
         .pPoolSizes = (VkDescriptorPoolSize[]){
-            { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1 }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 6 },
+            { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2 }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 6 },
             { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1 }, { VK_DESCRIPTOR_TYPE_SAMPLER, 1 },
         },
     }, NULL, &w->pool);
@@ -518,6 +518,16 @@ WGPUTexture wgpuDeviceCreateTexture(WGPUDevice device, WGPUTextureDescriptor con
     return NULL;
 }
 
+// The shader works out from this where a pixel is. The images of the window can have another size than `ui`
+// asked for, and the viewport has the size that it asked for.
+static VkExtent2D size_of(WGPUTexture texture) {
+    struct Target target;
+    if (texture == &vulkan_window_texture) return vulkan_target(&target) ? target.asked : (VkExtent2D){ 0 };
+    return (VkExtent2D){ texture->width, texture->height };
+}
+uint32_t wgpuTextureGetWidth(WGPUTexture texture) { return size_of(texture).width; }
+uint32_t wgpuTextureGetHeight(WGPUTexture texture) { return size_of(texture).height; }
+
 // The view goes with its texture.
 WGPUTextureView wgpuTextureCreateView(WGPUTexture texture, WGPUTextureViewDescriptor const *descriptor) { (void)descriptor; return (WGPUTextureView)texture; }
 void wgpuTextureViewRelease(WGPUTextureView view) { (void)view; }
@@ -535,7 +545,7 @@ void wgpuCommandEncoderCopyBufferToTexture(WGPUCommandEncoder encoder, WGPUTexel
 
 // --- What a pipeline reads. The buffers and the glyphs of a frame, or one picture.
 struct WGPUBindGroupImpl {
-    WGPUBuffer buffers[9];
+    WGPUBuffer buffers[FRAME_PARTS];
     VkDescriptorPool pool;
     VkDescriptorSet set;
 };
@@ -545,9 +555,15 @@ WGPUBindGroup wgpuDeviceCreateBindGroup(WGPUDevice device, WGPUBindGroupDescript
     // The last thing that `ui` makes before it says that the window works.
     WGPUBindGroup group = vulkan_has_device() ? calloc(1, sizeof *group) : NULL;
     if (!group) { vulkan_failed(WGPUErrorType_OutOfMemory, "the graphics card did not open"); return NULL; }
-    if (descriptor->entryCount == 9) {
-        for (int i = 0; i < 9; i++) group->buffers[descriptor->entries[i].binding] = descriptor->entries[i].buffer;
+    if (descriptor->entryCount == FRAME_PARTS) {
+        for (int i = 0; i < FRAME_PARTS; i++) group->buffers[descriptor->entries[i].binding] = descriptor->entries[i].buffer;
         return group;
+    }
+    // A picture and its sampler.
+    if (descriptor->entryCount != 2) {
+        fprintf(stderr, "vein: `ui` gives the shader more or less than FRAME_PARTS in vulkan.h\n");
+        free(group);
+        return NULL;
     }
     VkResult answer = vkCreateDescriptorPool(vk.device, &(VkDescriptorPoolCreateInfo){
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
@@ -641,11 +657,11 @@ void wgpuRenderPassEncoderSetBindGroup(WGPURenderPassEncoder pass, uint32_t inde
     (void)pass; (void)offsets; (void)offset;
     // `ui` sets this one again before it draws pictures. It may not change in between.
     if (index == 0 && !has_set) {
-        VkDescriptorBufferInfo places[9];
-        VkWriteDescriptorSet writes[9];
+        VkDescriptorBufferInfo places[FRAME_PARTS];
+        VkWriteDescriptorSet writes[FRAME_PARTS];
         const VkDescriptorImageInfo glyph_info = { .imageView = glyphs.view, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
         uint32_t count = 0;
-        for (uint32_t i = 0; i < 9; i++) {
+        for (uint32_t i = 0; i < FRAME_PARTS; i++) {
             if (i == 7) continue;   // The sampler is part of the layout.
             const WGPUBuffer buffer = group->buffers[i];
             // Nothing draws with a buffer that this frame didn't write.
@@ -657,7 +673,7 @@ void wgpuRenderPassEncoderSetBindGroup(WGPURenderPassEncoder pass, uint32_t inde
                 .dstSet = now->set,
                 .dstBinding = i,
                 .descriptorCount = 1,
-                .descriptorType = i == 0 ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER : i == 6 ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                .descriptorType = i == 6 ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE : vulkan_buffer_kind(i),
                 .pBufferInfo = &places[i],
                 .pImageInfo = &glyph_info,
             };

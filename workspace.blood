@@ -1,11 +1,11 @@
 Workspace {
     members: ["packages/*"]
-    toolchain: "0.0.25"
+    toolchain: "0.0.28"
     // `ui.terminal` can also attach to remote sessions, so it brings in `http`. Vein never uses it.
     grants: [
-        Grant { via: ["ui.terminal", "http"], caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-        Grant { via: ["ui.terminal", "http", "schedule"], caps: [.Clock] }
-        Grant { via: ["ui.terminal", "http", "tls"], caps: [.Fs] }
-        Grant { via: ["ui.terminal", "http", "tls.io"], caps: [.Fs, .Net] }
+        Grant { source: .Blood, via: ["ui.terminal", "http"], caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Grant { source: .Blood, via: ["ui.terminal", "http", "schedule"], caps: [.Clock] }
+        Grant { source: .Blood, via: ["ui.terminal", "http", "tls"], caps: [.Fs] }
+        Grant { source: .Blood, via: ["ui.terminal", "http", "tls.io"], caps: [.Fs, .Net] }
     ]
 }

@@ -228,6 +228,11 @@ static VkDescriptorSetLayout make_set(uint32_t count, const VkDescriptorSetLayou
     return layout;
 }
 
+// The numbers of the frame and the size of its picture are small. The other buffers are lists.
+VkDescriptorType vulkan_buffer_kind(uint32_t part) {
+    return part == 0 || part == 9 ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+}
+
 // What all pipelines share: the numbers behind `@group` and `@binding` in ui_shader.wgsl.
 static bool make_layouts(void) {
     const VkShaderStageFlags both = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -235,9 +240,9 @@ static bool make_layouts(void) {
     vk.linear = make_sampler(VK_FILTER_LINEAR);
     vk.pass_new = make_pass(VK_IMAGE_LAYOUT_UNDEFINED);
     vk.pass_kept = make_pass(VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
-    VkDescriptorSetLayoutBinding frame[9];
-    for (uint32_t i = 0; i < 9; i++) {
-        frame[i] = (VkDescriptorSetLayoutBinding){ i, i ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, both, NULL };
+    VkDescriptorSetLayoutBinding frame[FRAME_PARTS];
+    for (uint32_t i = 0; i < FRAME_PARTS; i++) {
+        frame[i] = (VkDescriptorSetLayoutBinding){ i, vulkan_buffer_kind(i), 1, both, NULL };
     }
     frame[6] = (VkDescriptorSetLayoutBinding){ 6, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
     frame[7] = (VkDescriptorSetLayoutBinding){ 7, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, &vk.nearest };
@@ -246,7 +251,7 @@ static bool make_layouts(void) {
         { 1, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, &vk.linear },
     };
     if (!vk.nearest || !vk.linear || !vk.pass_new || !vk.pass_kept) return false;
-    vk.frame_set = make_set(9, frame);
+    vk.frame_set = make_set(FRAME_PARTS, frame);
     vk.picture_set = make_set(2, picture);
     if (!vk.frame_set || !vk.picture_set) return false;
     return vkCreatePipelineLayout(vk.device, &(VkPipelineLayoutCreateInfo){

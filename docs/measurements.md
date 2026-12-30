@@ -446,3 +446,25 @@ Medians on an Intel i5-9500T with UHD 630 graphics, 29 December 2026, all with t
 | Unicode text, MB/s | 190 | 193 | 80 |
 
 Vein keeps 10,000 lines in this test. In the morning it kept only 4,500 of them. That took 12 MB less and made plain text 10% faster. About five seconds after the last output the history is packed, and the difference in memory is gone. Searching and splitting in a full first tab take longer too, because there are twice as many lines.
+
+### Blood 0.0.28, 30 December 2026
+
+Vein with Blood 0.0.25 and 0.0.28 in turns, with `scripts/bench-check.py --vs`, two runs:
+
+| | 0.0.25 | 0.0.28 |
+|---|---|---|
+| Start, ms | 16.7, 16.6 | 16.5, 16.8 |
+| Typing delay, full screen, ms | 1.84, 1.87 | 1.86, 1.85 |
+| Memory, MB | 16.4, 16.3 | 16.5, 16.5 |
+| Graphics memory, MB | 30.4, 30.4 | 30.4, 30.4 |
+| Memory after 60 MB of text, MB | 42.4, 42.4 | 42.5, 42.6 |
+| Plain text, MB/s | 310, 228 | 298, 219 |
+| Coloured text, MB/s | 185, 194 | 161, 150 |
+| Unicode text, MB/s | 181, 188 | 175, 176 |
+| Program, MB | 4.43 | 4.58 |
+
+Another program used the computer now and then, so the speeds of text vary. Processor time varies less. Vein needs 8.1 ms for 1 MB of coloured text, and 7.4 before. That is 10% more, and plain text costs the same (the best of 18 rounds each).
+
+The cause is `vt`, the terminal in Blood. A small program that only feeds it, built with the same Blood, needs 5.5 ms for 1 MB of coloured text with `vt` from 0.0.28 and 4.4 with the one from 0.0.25, 23% more. About half of that comes from two changes: `StyleTable.try_intern` now converts all three colours of a style each time, and the states for escape codes became one. Vein can't replace `vt`, because Blood refuses a local copy next to `ui.terminal`.
+
+"Today" still has the numbers with Blood 0.0.25. All three terminals have to be measured again on a quiet computer.

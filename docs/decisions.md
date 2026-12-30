@@ -39,7 +39,7 @@ Known gaps:
 
 - Panes without the focus are not dimmed. `ui` dims with a rectangle over the pane, and a rectangle that size is what made typing slow before. With more than one pane, the focused one has an edge in the colour of the cursor, and the others have a hollow cursor.
 - Panes in hidden tabs still read their output, but Vein updates them at most four times a second.
-- `ui` closes the window on Ctrl+Q on Linux. Vein passes that key to the program and closes on Ctrl+Shift+Q. This only works under Wayland: `ui` does not report modifier keys under X11, so Ctrl+Q still closes there.
+- `ui` closes the window on Ctrl+Q on Linux. Vein passes that key to the program and closes on Ctrl+Shift+Q. Under X11 this works since Blood 0.0.28, because `ui` reports modifier keys there too.
 - Holding a shortcut down repeats moving between panes and tabs, but opens or closes only one.
 
 `ui` builds a frame and then waits until the screen can take it, so a letter typed during that wait goes out one frame later. While another pane prints without end, that pane is therefore drawn at most every 33 ms, and its output waits up to 3 ms while a key is being answered. Typing then took 16 ms instead of 38.
@@ -83,7 +83,7 @@ Not tried yet: a Mac, and a real browser on the Ubuntu desktop. Under Wayland th
 
 `vt` reads the pictures and `ui` decodes and draws them. `pictures.blood` shares the room between panes. Decisions:
 
-- `ui` holds 256 pictures per window and lets every pane take 224 of them. After two panes had shown many, a third or a new tab showed none. Vein divides the room between the panes on screen.
+- `ui` held 256 pictures per window, 1024 since Blood 0.0.27, and lets every pane take 224 of them. After two panes had shown many, a third or a new tab showed none. Vein divides the room between the panes on screen.
 - Hidden tabs keep their pictures loaded until the room is needed. Dropping them right away made coming back take 26 ms for a full HD picture and 130 ms for 12 megapixels, against 4 ms now.
 - `ui` keeps 64 MB of pictures per pane, and one photo of 12 megapixels takes 48. Vein raises that to 256 MB. Kitty allows 320.
 - `ui` draws Sixel but doesn't say so to programs that ask. Vein adds it to the answer.
@@ -118,7 +118,7 @@ Not tried: old pixels under GNOME's compositor, an AMD or Nvidia card, a real X1
 
 **Only the drivers that fit.** The Vulkan loader loaded all nine drivers that Ubuntu installs. `fast_start.c` picks the ones for the graphics cards on the PCI bus, and sets the loader's own variable for that while the window opens. With a card from another maker than Intel, AMD or Nvidia, or no card, Vein loads all drivers as before. When the chosen ones can't open a window, it tries again with all of them. The variables of the Vulkan loader, such as `VK_DRIVER_FILES`, still count. The font settings are read on a second thread meanwhile, which saves up to 5 ms.
 
-**Our own layer on Vulkan.** `ui` draws through wgpu-native, a large library in Rust. Vein has none of it. `vulkan_open.c`, `vulkan_draw.c` and `vulkan_window.c` have the 62 functions of it that `ui` calls, and do only what `ui` needs. Until 29 December 2026 Vein was built with wgpu-native and twelve patches, 2,500 lines, which did the same things from the outside.
+**Our own layer on Vulkan.** `ui` draws through wgpu-native, a large library in Rust. Vein has none of it. `vulkan_open.c`, `vulkan_draw.c` and `vulkan_window.c` have the 64 functions of it that `ui` calls, and do only what `ui` needs. Until 29 December 2026 Vein was built with wgpu-native and twelve patches, 2,500 lines, which did the same things from the outside.
 
 - `ui` still asks the linker for wgpu-native. `scripts/lib/clang` lets it find an empty one, `scripts/lib/no-wgpu/libwgpu_native.a`. The two header files still go to `/usr/local/include`, because `ui` reads them and Blood 0.0.25 doesn't let it read headers from Vein's folder.
 - The shader of `ui` is compiled ahead of time, into `ui_shader.spv`. `scripts/build-shader.sh` makes it again, and only that needs Rust. `ui_shader.wgsl` is the text it came from. `scripts/test.sh` fails when only one of the two files changed, and `start.sh` when the text isn't the one in `ui`.
@@ -218,7 +218,7 @@ Not built: round corners of the window itself. Tested in GNOME's window manager 
 What daily use on Ubuntu needed. It was tested without a screen, and not yet used on a real desktop:
 
 - **Installing.** `scripts/install.sh` copies the program to `~/.local/bin` and adds a menu entry and an icon. It puts each file there in one step, so an open window goes on and never sees half a file. `ui` names the window `vein`, and the menu entry has to have the same name for the dock to put the two together.
-- **Emoji.** `ui` marks emoji for its Mac side to draw, and on Linux it only has room for letters of one colour. So `emoji.c` draws each emoji once from the system's emoji font into a sheet, and `emoji.blood` swaps the marks in a finished frame for parts of that sheet. The sheet counts as one of the 256 pictures that `ui` allows. The font is opened with the first emoji and not at start. Emoji in the names of tabs go the same way, except single ones such as 🐿 that are text by default. Those, and all emoji in the field for a new name and in the search, have one colour.
+- **Emoji.** `ui` marks emoji for its Mac side to draw, and on Linux it only has room for letters of one colour. So `emoji.c` draws each emoji once from the system's emoji font into a sheet, and `emoji.blood` swaps the marks in a finished frame for parts of that sheet. The sheet counts as one of the pictures that `ui` allows. The font is opened with the first emoji and not at start. Emoji in the names of tabs go the same way, except single ones such as 🐿 that are text by default. Those, and all emoji in the field for a new name and in the search, have one colour.
 - **Bold and italic.** `ui` finds a font only by its exact name. `fast_start.c` asks Fontconfig which files have the four faces and gives `ui` those names. Fontconfig also offers faces that it makes up, with an order to draw them thicker or slanted. Those are refused, because `ui` ignores the order.
 - **Danish keyboard.** Letters, the signs behind AltGr and dead keys worked. One thing did not: a dead key and then a key that it can't be combined with typed nothing. `dead_keys.c` changes that, by standing in for four functions of libxkbcommon.
 - **Closing.** Vein asks when the program in front of a terminal is not the shell. It checks only at that moment. The question is a line at the bottom and not a dialog, so that nothing can stand in the way of typing. `ui` doesn't say when Ctrl+Shift+Q repeats, so `window_frame.c` counts the real key presses. Under X11 and on a Mac nothing counts them, and there holding the shortcut may answer the question.
@@ -226,7 +226,8 @@ What daily use on Ubuntu needed. It was tested without a screen, and not yet use
 - **Clipboard.** Programs can put text on the clipboard by printing it (OSC 52), which vim and tmux do over ssh. Only the pane in use may do that, with a message. Otherwise any file that gets printed could put a command there for the next paste. The message never takes the place of another one, or a program could push the question before closing away.
 - **Full queues.** 4 MB wait for a program that doesn't read. What doesn't fit after that is dropped with a message, and the program goes on.
 - **A desktop that goes away.** `ui` then asks to close only once. With a program running, Vein asked back in a window that no longer existed, and stayed behind forever. Now it closes without a question when the window can't take a new title any more.
-- **Insert.** `ui` drops that key on Linux. `dead_keys.c` turns it into a sign for private use, and `host.blood` turns that back into the key.
+- **Ctrl+Shift with a sign.** Since Blood 0.0.28 `ui` reports the sign that the key gives without Shift, as programs want it: Ctrl and + is = with Shift on an American keyboard, and Ctrl and / is 7 with Shift on a Danish one. `dead_keys.c` remembers what a key gave with Shift, and `with_shift` in `host.blood` compares the shortcuts with that.
+- **One wheel notch.** Since Blood 0.0.28 `ui` reports a notch on Linux as 120 points, but its terminal still counts 40 points as three lines, so one notch moved nine. `wheel_step` in `pointer.blood` divides it by three.
 - **Search.** It starts at the newest match, because that is nearly always the one meant. `ui` starts at the oldest, so `panes.blood` steps back once after each change of the text, and swaps Enter and Shift+Enter.
 - **Dragging.** A tab moves as soon as the pointer is over another row, so there is no shadow of it to draw. A pinned tab can't be dragged out of its group, because the pin is what makes it come back. With two windows, the order of the one where a tab was dragged wins.
 

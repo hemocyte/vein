@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>Vein</title>
+  <rect width="1024" height="1024" rx="150" fill="#10201a"/>
+  <path fill="none" stroke="#a6ddb1" stroke-width="124" stroke-linecap="round" stroke-linejoin="round" d="M232 272L472 512L232 752M472 512H560"/>
+  <rect x="676" y="352" width="150" height="320" rx="60" fill="#a6ddb1"/>
+</svg>

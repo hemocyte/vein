@@ -15,7 +15,7 @@ Download Vein, and check it before you use it. `gh` is the [GitHub CLI](https://
 <!-- x-release-please-start-version -->
 
 ```sh
-version=0.1.0
+version=0.2.0
 curl -fLO "https://github.com/hemocyte/vein/releases/download/v$version/vein-$version-linux-x64.tar.gz"
 curl -fLO "https://github.com/hemocyte/vein/releases/download/v$version/SHA256SUMS"
 sha256sum --check SHA256SUMS

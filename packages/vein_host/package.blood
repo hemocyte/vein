@@ -1,7 +1,7 @@
 /// The C code of Vein, and what it answers to.
 Package {
     name: "vein_host"
-    version: "0.1.0" // x-release-please-version
+    version: "0.2.0" // x-release-please-version
     caps: []
     ffi: Ffi {
         symbols: ["vein_answer", "vein_ask", "vein_clear_to", "vein_draw_emoji", "vein_folder", "vein_font_face", "vein_fonts_again", "vein_frame_waits", "vein_open", "vein_opened", "vein_program", "vein_program_file", "vein_read", "vein_read_end", "vein_read_waits", "vein_give_up", "vein_hang_up", "vein_is_this_host", "vein_key_presses", "vein_changed_rows", "vein_changed_rows_done", "vein_next_image", "vein_free_old", "vein_rows_to_draw", "vein_sign_is_emoji", "vein_start_after_program", "vein_start_begin", "vein_start_end", "vein_start_font", "vein_window_bare", "vein_window_hide", "vein_window_move", "vein_window_point", "vein_window_resize", "vein_window_sides", "vein_window_zoom", "vein_with_shift"]

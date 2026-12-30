@@ -11,5 +11,11 @@ asks() { grep -nE '\bneeds \{|\bextern service\b|\bprovide \{' "$@" /dev/null; }
 while read -r line; do fail "$line: libs/layout may not ask for anything"; done < <(asks $(ls libs/layout/*.blood | grep -v _tests))
 while read -r line; do fail "$line: libs/project may only ask for std.sys.Fs"; done < <(asks $(ls libs/project/*.blood | grep -v _tests) | grep -v 'needs { std\.sys\.Fs }')
 
+# A longer file does more than one thing. Split it by what its parts do.
+MOST_LINES=800
+while read -r lines file; do
+    [ "$lines" -le $MOST_LINES ] || fail "$file: $lines lines, and at most $MOST_LINES are allowed"
+done < <(git ls-files -z --cached --others --exclude-standard -- '*.blood' '*.c' '*.h' '*.py' '*.sh' | while IFS= read -r -d '' f; do [ -f "$f" ] && echo "$(wc -l < "$f") $f"; done)
+
 [ $failed = 0 ] && echo "ok    the style rules hold"
 exit $failed

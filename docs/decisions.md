@@ -180,7 +180,7 @@ Not tried: AMD, Nvidia, two cards, older Intel cards, ARM, drawing under GNOME, 
 
 ## Sidebar and pinned tabs
 
-`sidebar.blood` works out where the rows are and what they say, `pins.blood` reads and writes the file, `git.blood` finds the branch, `naming.blood` lets the user name a tab. What tabs do is in `panes.blood`. Decisions:
+`sidebar.blood` works out where the rows are and what they say, `pins.blood` reads and writes the file, `git.blood` finds the branch, `naming.blood` lets the user name a tab. What tabs do is in `tabs.blood`. Decisions:
 
 - A pinned tab without shells sleeps. It has its splits and folders, but no panes. After a start all pinned tabs sleep, so ten of them cost no shells and no memory to speak of. The tab in front is never a sleeping one, and the window closes when no tab is awake.
 - Vein starts with a new tab in the folder it was started from, not in the pinned tab from last time. So `vein` in a folder and `vein -e` do what they always did.

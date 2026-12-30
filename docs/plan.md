@@ -126,8 +126,8 @@ Not tried: old pixels under GNOME's compositor, an AMD or Nvidia card, a real X1
 
 **Our own layer on Vulkan.** `ui` draws through wgpu-native, a large library in Rust. Vein has none of it. `vulkan_open.c`, `vulkan_draw.c` and `vulkan_window.c` have the 62 functions of it that `ui` calls, and do only what `ui` needs. Until 29 December 2026 Vein was built with wgpu-native and twelve patches, 2,500 lines, which did the same things from the outside.
 
-- `ui` still asks the linker for wgpu-native. `tools/clang` lets it find an empty one, `tools/no-wgpu/libwgpu_native.a`. The two header files still go to `/usr/local/include`, because `ui` reads them and Blood 0.0.25 doesn't let it read headers from Vein's folder.
-- The shader of `ui` is compiled ahead of time, into `ui_shader.spv`. `tools/build-shader.sh` makes it again, and only that needs Rust. `ui_shader.wgsl` is the text it came from. `tools/test.sh` fails when only one of the two files changed, and `start.sh` when the text isn't the one in `ui`.
+- `ui` still asks the linker for wgpu-native. `scripts/lib/clang` lets it find an empty one, `scripts/lib/no-wgpu/libwgpu_native.a`. The two header files still go to `/usr/local/include`, because `ui` reads them and Blood 0.0.25 doesn't let it read headers from Vein's folder.
+- The shader of `ui` is compiled ahead of time, into `ui_shader.spv`. `scripts/build-shader.sh` makes it again, and only that needs Rust. `ui_shader.wgsl` is the text it came from. `scripts/test.sh` fails when only one of the two files changed, and `start.sh` when the text isn't the one in `ui`.
 - When `ui` has another shader than Vein, Vein says so and opens no window. Before, it compiled the one of `ui` instead. That needs a compiler in the program, and it can only happen after a new Blood version.
 - The layer knows how `ui` draws: one pass per frame, six pipelines, one texture with glyphs. A new version of `ui` that calls another function doesn't link. One that uses a known function in a new way can draw wrongly, and `changed.sh`, `images.sh` and `emoji.sh` are there to see it.
 - When the graphics card stops, Vein says so. Before the first picture it also ends, because there would be no window to close.
@@ -223,7 +223,7 @@ Not built: round corners of the window itself. Tested in GNOME's window manager 
 
 What daily use on Ubuntu needed. It was tested without a screen, and not yet used on a real desktop:
 
-- **Installing.** `tools/install.sh` copies the program to `~/.local/bin` and adds a menu entry and an icon. It puts each file there in one step, so an open window goes on and never sees half a file. `ui` names the window `vein`, and the menu entry has to have the same name for the dock to put the two together.
+- **Installing.** `scripts/install.sh` copies the program to `~/.local/bin` and adds a menu entry and an icon. It puts each file there in one step, so an open window goes on and never sees half a file. `ui` names the window `vein`, and the menu entry has to have the same name for the dock to put the two together.
 - **Emoji.** `ui` marks emoji for its Mac side to draw, and on Linux it only has room for letters of one colour. So `emoji.c` draws each emoji once from the system's emoji font into a sheet, and `emoji.blood` swaps the marks in a finished frame for parts of that sheet. The sheet counts as one of the 256 pictures that `ui` allows. The font is opened with the first emoji and not at start. Emoji in the names of tabs go the same way, except single ones such as 🐿 that are text by default. Those, and all emoji in the field for a new name and in the search, have one colour.
 - **Bold and italic.** `ui` finds a font only by its exact name. `fast_start.c` asks Fontconfig which files have the four faces and gives `ui` those names. Fontconfig also offers faces that it makes up, with an order to draw them thicker or slanted. Those are refused, because `ui` ignores the order.
 - **Danish keyboard.** Letters, the signs behind AltGr and dead keys worked. One thing did not: a dead key and then a key that it can't be combined with typed nothing. `dead_keys.c` changes that, by standing in for four functions of libxkbcommon.
@@ -267,7 +267,7 @@ Not tried yet on 24.04: a graphics card, GNOME, X11 and building Vein there.
 
 ## Checks on GitHub
 
-`check.yml` builds Vein, runs `blood check` and `blood lint`, and runs the unit tests. On Ubuntu `tools/check-glibc.sh` also checks that the program needs no newer glibc than 2.39. Ubuntu runs after every push that changes more than Markdown files, the Mac only for `main` or by hand, because a private repo has 2,000 free minutes a month and one on a Mac counts as ten. The Mac passed for the first time on 28 December 2026. Ubuntu also runs six of the window tests, with the processor drawing in place of a graphics card (`VEIN_SOFTWARE=1`). All others but `start.sh` pass that way too, but take more minutes. Blood's installer and the two actions are pinned to a commit.
+`check.yml` runs `scripts/check.py --quick`. On Ubuntu `scripts/check-glibc.sh` also checks that the program needs no newer glibc than 2.39. Ubuntu runs for pull requests and `main` when more than Markdown files change, the Mac only for `main` or by hand, because a private repo has 2,000 free minutes a month and one on a Mac counts as ten. The Mac passed for the first time on 28 December 2026. Ubuntu also runs six of the window tests, with the processor drawing in place of a graphics card (`VEIN_SOFTWARE=1`). All others but `start.sh` pass that way too, but take more minutes. The actions are pinned to a commit, and Blood to the checksums in `scripts/toolchain.sh`.
 
 ## Line with the engine and the branch
 

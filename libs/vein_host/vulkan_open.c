@@ -19,7 +19,7 @@ PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR vkGetPhysicalDeviceSurfaceCapabil
 
 struct Vk vk;
 
-// The shader of `ui`, compiled by tools/build-shader.sh, and the text it was made from.
+// The shader of `ui`, compiled by scripts/build-shader.sh, and the text it was made from.
 static const _Alignas(4) unsigned char shader[] = {
 #embed "ui_shader.spv"
 };
@@ -564,7 +564,7 @@ void wgpuInstanceProcessEvents(WGPUInstance instance) { (void)instance; }
 WGPUShaderModule wgpuDeviceCreateShaderModule(WGPUDevice device, WGPUShaderModuleDescriptor const *descriptor) {
     const WGPUStringView code = ((const WGPUShaderSourceWGSL *)descriptor->nextInChain)->code;
     if (code.length == sizeof shader_text && memcmp(code.data, shader_text, sizeof shader_text) == 0) return (WGPUShaderModule)device;
-    fprintf(stderr, "vein: `ui` has another shader than ui_shader.wgsl, see tools/build-shader.sh\n");
+    fprintf(stderr, "vein: `ui` has another shader than ui_shader.wgsl, see scripts/build-shader.sh\n");
     return NULL;
 }
 

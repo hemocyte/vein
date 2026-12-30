@@ -1,55 +1,60 @@
-# Builds Vein and runs the unit tests, and on Ubuntu some of the window tests. The processor draws for those,
-# because these computers have no graphics card.
-name: check
+# Runs scripts/check.py --quick. The processor draws in the window tests, because these computers have no
+# graphics card.
+name: Check
 on:
+  pull_request:
+    paths-ignore: ["**.md"]
   push:
+    branches: [main]
     paths-ignore: ["**.md"]
   workflow_dispatch:
-permissions:
-  contents: read
+permissions: {}
 concurrency:
-  group: check-${{ github.ref }}
+  group: check-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
-env:
-  # workspace.blood pins the same version, and the installer is from the commit of it.
-  BLOOD: 0.0.25
-  INSTALLER: https://raw.githubusercontent.com/anomalyco/blood/427981f4d5a53da52eaa1f70b75170bd23c2de46/tools/install/install.sh
 defaults:
   run:
     shell: bash # stops at the first error in a pipe too
 jobs:
   ubuntu:
+    name: Check on Ubuntu
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo apt-get update -q && sudo tools/install-ubuntu.sh
-      - run: curl -fsSL "$INSTALLER" | sh -s -- --version "$BLOOD" && echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - run: clang --version && tools/build.sh   # Vein needs Clang 19 or newer
-      - run: tools/check-glibc.sh   # so that it starts on Ubuntu 24.04 too
-      - run: blood check && blood lint
-      - run: tools/test.sh
-      # compositor.sh uses the unpacked sway. Installing it as well brings the libraries it needs.
+      - run: sudo apt-get update -q && sudo scripts/install-ubuntu.sh
+      - run: scripts/install-toolchain.sh && clang --version   # Vein needs Clang 19 or newer
+      # scripts/compositor.sh uses the unpacked sway. Installing it as well brings the libraries it needs.
       - run: |
           sudo apt-get install -y -q --no-install-recommends sway grim jq fonts-liberation
           sudo install -d -m 700 -o "$USER" "/run/user/$(id -u)"
-          tools/bench/get-sway.sh
-      - run: JOBS=2 tools/ui-test/all.sh tabs sidebar closing names dragging config
+          scripts/setup.sh
+      - run: scripts/check.py --quick
+        env:
+          JOBS: 2
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: log
+          path: |
+            build/log
+            build/window/logs
+          retention-days: 7
   # Minutes on a Mac count ten times, so this runs only for main and by hand.
   mac:
+    name: Check on a Mac
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: curl -fsSL "$INSTALLER" | sh -s -- --version "$BLOOD" && echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - run: clang --version && tools/build.sh   # Vein needs Clang 19 or newer
-      - run: tools/test.sh
+      - run: scripts/install-toolchain.sh && clang --version
+      - run: scripts/check.py --quick

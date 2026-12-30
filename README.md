@@ -2,7 +2,7 @@
 
 A small, fast terminal for Ubuntu and macOS, written in [Blood](https://blood-lang.org).
 
-This is a prototype: one window with tabs in a sidebar, splits and a settings file. [docs/plan.md](docs/plan.md) has the decisions and the next steps.
+This is a prototype: one window with tabs in a sidebar, splits and a settings file. [docs/decisions.md](docs/decisions.md) has the reasons behind it, and [docs/plan.md](docs/plan.md) what comes next.
 
 Vein runs on Ubuntu 24.04 and 26.04, with an Intel or AMD processor. Build it on 26.04. The program from there runs on both, and nobody has tried to build it on 24.04.
 
@@ -149,11 +149,11 @@ When something in the file is wrong, a bar at the bottom of the window says what
 
 ## Work on it
 
-`scripts/check.py` builds Vein and runs every test, and skips what your computer can't do. `scripts/check.py --quick` leaves out most window tests. GitHub runs that one for pull requests and for `main`, without a graphics card, and on a Mac only for `main` or by hand, because minutes on a Mac cost ten times as much.
+`scripts/check.py` builds Vein and runs every test, and skips what your computer can't do. `scripts/check.py --quick` leaves out most window tests. Run `scripts/setup.sh` once first. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. The window tests also need `jq`, and the one in GNOME's window manager `python3-gi` and `scripts/setup.sh --gnome`.
 
-`scripts/bench-check.py` measures Vein and compares it with `bench/baseline.json`, or with another Vein that you name with `--vs`.
+GitHub runs the quick one for pull requests and for `main`, without a graphics card. On a Mac it runs only for `main` or by hand, because minutes on a Mac cost ten times as much.
 
-`scripts/bench.sh` compares Vein with Alacritty and foot in a display without a screen:
+`scripts/bench.sh` compares Vein with Alacritty and foot, and `scripts/bench-check.py` compares it with the numbers in `bench/baseline.json`. Both only work on Linux:
 
 ```sh
 scripts/bench.sh start 8       # start time and memory
@@ -162,25 +162,10 @@ scripts/bench.sh speed 3       # how fast it reads text
 VEIN_SIZE=800x600 scripts/bench.sh latency 1
 ```
 
-Run `scripts/setup.sh` once first. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. The benchmark only works on Linux, so there is nothing to measure the Mac with yet. `VEIN_TRACE=1` makes Vein print when its window, fonts and first frame were ready.
+`VEIN_TRACE=1` makes Vein print when its window, fonts and first frame were ready.
 
-`tests/window/tabs.sh` presses the shortcuts and uses the mouse in the same kind of display, and checks what each step did. `closing.sh` next to it checks what closes the window, `ending.sh` how shells end with their panes, `sidebar.sh` pins tabs and starts Vein again, `names.sh` names tabs, and `config.sh` edits the settings file while Vein runs. `themes.sh` reads colours off the screen, `links.sh` clicks on links with a fake opener, `images.sh` shows pictures, `ligatures.sh` compares a font with its twin without ligatures, `fonts.sh` looks at bold and italic in several fonts, `emoji.sh` reads the colours of emoji off the screen, `signs.sh` looks for signs that the font lacks, `keyboard.sh` types on a Danish keyboard, `keys.sh` presses shortcuts from the settings, `info.sh` looks at the line at the bottom of a pane and at the sidebar while it moves, `search.sh` searches, `packing.sh` looks at the memory of long histories, `redraws.sh` counts the frames of programs that redraw a lot and how often one that prints word by word wakes Vein, `clipboard.sh` copies from programs in all kinds of panes, `dragging.sh` drags tabs and the edge of the sidebar, `install.sh` installs Vein in an empty home folder and starts it from there, `changed.sh` looks for old pixels that stay on the screen, also against a Vein that draws every frame whole (`VEIN_DRAW_ALL=1`), `start.sh` checks which graphics drivers get loaded, and `buttons.sh` presses the window buttons and drags the edges. With `VEIN_OWN_BUTTONS=1`, `sidebar.sh`, `dragging.sh`, `names.sh`, `info.sh` and `changed.sh` test the sidebar with the window buttons. They need `scripts/setup.sh` once and `jq`, and `gnome.py` needs `python3-gi`. Each takes about a minute or less, with empty settings instead of yours, unless `VEIN_CONFIG_HOME` names a folder:
-
-```sh
-scripts/test-window.sh                 # all of them, four at a time
-scripts/test-window.sh tabs sidebar    # some of them
-```
-
-`VEIN_SOFTWARE=1` lets the processor draw instead of the graphics card, and `start.sh` is skipped then. `scripts/test-window.sh --vein path/to/vein tabs` tests another Vein. To give `changed.sh` a seed, start it by itself:
-
-```sh
-scripts/lib/build-driver.sh
-VEIN_SIZE=900x600 scripts/compositor.sh tests/window/changed.sh build/vein 7
-```
-
-`gnome.py` moves, resizes and enlarges Vein in GNOME's own window manager. `scripts/setup.sh --gnome` unpacks that in `~/.cache/vein-tools` without installing it:
-
-```sh
-scripts/setup.sh --gnome
-scripts/mutter.sh tests/window/gnome.py
-```
+- [Architecture](docs/ARCHITECTURE.md): where things are, and what Vein works around in Blood
+- [Decisions](docs/decisions.md): what Vein does and why
+- [Measurements](docs/measurements.md): all numbers
+- [Plan](docs/plan.md): what comes next
+- [AGENTS.md](AGENTS.md): commands, rules and which test belongs to which change

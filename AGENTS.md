@@ -1,17 +1,61 @@
-This is a Blood workspace. `workspace.blood` pins the version of Blood, and the app is in `src`, with a folder for each part. Those folders share the namespace `vein`. `libs/vein_host` has all C code. `libs/layout` and `libs/project` have no rights, so a function there that wants files or C has to ask its caller for it in `needs`. Nothing in `layout` does, and `project` only asks for files. Read [docs/plan.md](docs/plan.md) first. New measurements go to the end of [docs/measurements.md](docs/measurements.md). When they change the current state, measure Vein, Alacritty and foot again in the same runs and update "Today" at the top of that file.
+# Vein
 
-- Vein keeps its version of Blood in `scripts/toolchain.sh`. `scripts/install-toolchain.sh` gets it. Run `blood guide` for syntax and `blood guide std` for signatures of the standard library.
-- Run `scripts/check.py --quick` after edits, and `scripts/check.py` before a pull request. `scripts/blood.sh` runs the pinned Blood, such as `scripts/blood.sh check`.
-- Build with `scripts/build.sh` on Linux. `scripts/blood.sh` sets `BLOOD_CC` to `scripts/lib/clang`. After a plain `blood build`, Vein needs a wgpu-native in `/usr/local` that it never uses, and it doesn't link without one.
-- Run `tests/window/tabs.sh`, `sidebar.sh`, `dragging.sh`, `names.sh`, `info.sh`, `closing.sh` and `ending.sh` after a change to tabs, splits, shortcuts or the mouse, `keyboard.sh` and `keys.sh` after a change to shortcuts, `dead_keys.c` or a new Blood version, `search.sh` after a change to the search or a new Blood version, `packing.sh` after a change to `packing.blood` or a new Blood version, `redraws.sh` after a change to `redraws.blood` or `drip.blood`, to reading or to when a frame is drawn, `config.sh` and `fonts.sh` after a change to settings or fonts, `emoji.sh` after a change to emoji or drawing, `signs.sh` after a change to `signs.c`, fonts or a new Blood version, `install.sh` after a change to `scripts/install.sh`, `themes.sh` after a change to colours or drawing, `links.sh` after a change to links or the mouse, `clipboard.sh` after a change to copying or messages, `images.sh` after a change to pictures, tabs or drawing, `ligatures.sh` after a change to fonts or a new Blood version, `changed.sh` after a change to drawing or a new Blood version, `start.sh` after a change to how the window opens or a new Blood version, and `buttons.sh` and `gnome.py` after a change to the mouse, `window_frame.c` or a new Blood version. `scripts/test-window.sh` runs them all, or those you name.
-- `vulkan_open.c`, `vulkan_draw.c` and `vulkan_window.c` are the functions of wgpu-native that `ui` calls, on Vulkan and for the way `ui` uses them only. After a change to them or to drawing, run `changed.sh` with a few seeds too, and Vein with Vulkan's validation layer (`VK_LAYER_VALIDATE_SYNC=1`), under Wayland and X11. After a new Blood version, compare `linux/wgpu_linux.c` of its `ui` package with the one before, because a new use of a function can need a change there.
-- `ui_shader.wgsl` is a copy of the shader in `ui`. `ui_shader.spv` is that one compiled. After a new Blood version, copy `linux/shaders.wgsl.inc` from its `ui` package again when `start.sh` says they differ, and run `scripts/build-shader.sh`. Until then Vein opens no window, and says why.
-- The places of rows in the sidebar are in `tests/window/lib.sh`, and most of these scripts read or click fixed places in the window. A change to the layout moves them all.
-- `signs.c`, `dead_keys.c`, `frame_wait.c`, `fast_start.c` and `vulkan_draw.c` stand in for library functions that `ui` and Blood's `pty` call (`fork` and `memset` among them), and `window_frame.c` uses the listeners that `frame_wait.c` sees. After a new Blood version, check that they still call the same ones. Vein says so on standard error, and `start.sh` fails, when the copy of the glyphs in `ui` is not 4 MB any more.
-- `.github/workflows/check.yml` runs `scripts/check.py --quick` for pull requests and `main`. `scripts/toolchain.sh` has the version of Blood and its checksums, so change it along with `workspace.blood`.
-- `tests/window/lib.sh` makes the folder, the plain shell and the helpers of a window test. A new check has to fail on a Vein without the change, so run it on one: the scripts take the path of a `vein`.
-- `tests/c/vein_host_tests.c` tests the C files that need no window.
-- Vein has to start on Ubuntu 24.04, with glibc 2.39. `scripts/check-glibc.sh` fails when `build/vein` needs a newer one, and names the functions. Run it after a change to a C file or a new Blood version. `terminal_speed.c` stands in for the two functions that Blood's standard library needs from glibc 2.42.
-- Measure with `scripts/bench.sh` before and after a change to the window loop or to drawing.
-- `scripts/compositor.sh` gives Vein its own folders for pinned tabs and settings. `VEIN_CONFIG_HOME` names another folder for the settings. Never start a test Vein without that, or it changes the user's pins.
-- `changed_area.blood` has to count everything that can change a pixel. When Vein starts to draw something new, add it to `changed.sh`.
+A small, fast terminal for Ubuntu and Apple Silicon Macs, written in **Blood**. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) maps the code: read it before you move things. [docs/decisions.md](docs/decisions.md) has the reasons behind the code you're about to change, and [docs/plan.md](docs/plan.md) what comes next.
+
+## Commands
+
+```sh
+scripts/install-toolchain.sh     # the pinned Blood, in a folder that all checkouts share
+scripts/setup.sh                 # sway and what the window tests need, once. --gnome gets GNOME's window manager
+scripts/build.sh                 # builds build/vein
+scripts/check.py --quick         # everything but most window tests, and what GitHub runs
+scripts/check.py                 # everything
+scripts/test.sh                  # the unit tests and those of the C files
+scripts/test-window.sh tabs keys # some window tests. --vein PATH tests another Vein
+scripts/blood.sh check           # the pinned Blood with the right C compiler: also lint, show, guide
+scripts/bench.sh latency 1       # Vein next to Alacritty and foot: start, latency or speed
+scripts/bench-check.py --vs PATH # whether Vein got slower than another one
+```
+
+- Run `scripts/blood.sh guide` for the syntax of Blood and `scripts/blood.sh guide std` for its standard library.
+- `check.py` skips what the computer can't do, and says so. Its output is in `build/log`.
+
+## Rules
+
+- **Never start a test Vein outside of `scripts/compositor.sh` or `scripts/mutter.sh`.** It changes the user's pinned tabs.
+- Never push to `main`, and never merge a pull request unless you're asked to. Its title has to be a [conventional commit](https://www.conventionalcommits.org), such as `fix: ...`.
+- Speed wins. A feature that measurably slows typing or start is fixed or dropped, so run `scripts/bench-check.py --vs` with the Vein from before a change to the window loop or to drawing.
+- Before a pull request, run `scripts/check.py --quick` and the window tests for what you changed.
+- A new check has to fail on a Vein without the change. `scripts/test-window.sh --vein PATH` runs it on one.
+- `libs/layout` only calculates, and `libs/project` only reads files. Both get what they need from their caller.
+- All C code is in `libs/vein_host`. Declare its functions in `host.blood` there, and add their names to `symbols` in `package.blood`.
+- `changed_area.blood` has to count everything that can change a pixel. When Vein starts to draw something new, add it to `tests/window/changed.sh`.
+- Vein has to start on Ubuntu 24.04, with glibc 2.39. `scripts/check-glibc.sh` fails when it needs a newer one, and names the functions.
+- `scripts/build-shader.sh` writes `ui_shader.spv` and `ui_shader.sums`. Don't edit those.
+- New measurements go to the end of [docs/measurements.md](docs/measurements.md). When they change the current state, measure Vein, Alacritty and foot again in the same runs and update "Today" at the top of that file.
+- For a newer Blood, follow the [steps in the architecture](docs/ARCHITECTURE.md#a-newer-blood).
+- Give actions in workflows as a full commit with the version in a comment. Pass titles, branch names and other outside text to shell commands in environment variables.
+
+## Window tests
+
+Each script in `tests/window` opens Vein in a display without a screen, presses keys, uses the mouse, and checks what each step did. Pictures of the window go to `build/window`.
+
+| Run | After a change to |
+|---|---|
+| `tabs`, `sidebar`, `dragging`, `names`, `info`, `closing`, `ending` | tabs, splits, shortcuts or the mouse |
+| `keyboard`, `keys` | shortcuts or `dead_keys.c` |
+| `search`, `packing` | the search, `packing.blood` |
+| `redraws` | `redraws.blood`, `drip.blood`, reading, or when a frame is drawn. It measures time, so it runs alone. |
+| `config`, `fonts`, `themes` | settings, fonts, colours |
+| `emoji`, `signs`, `ligatures` | emoji, `signs.c`, fonts |
+| `links`, `clipboard`, `images` | links, copying and messages, pictures |
+| `changed` | drawing. Run it with a few seeds. |
+| `start` | how the window opens. It needs a graphics card. |
+| `buttons`, `gnome` | the mouse or `window_frame.c` |
+| `install` | `scripts/install.sh` |
+
+- After a new version of Blood, run all of them.
+- After a change to `vulkan_*.c`, also run Vein with Vulkan's validation layer and `VK_LAYER_VALIDATE_SYNC=1`, under Wayland and X11.
+- `lib.sh` has the places of the rows in the sidebar, and most scripts read or click fixed places. A change to the layout moves them all.
+- `VEIN_SOFTWARE=1` lets the processor draw. `VEIN_OWN_BUTTONS=1` shows the window buttons, and `check.py` runs `sidebar`, `dragging`, `names`, `info` and `changed` with them too. `VEIN_CONFIG_HOME` names a folder with settings.
+- One with another seed: `scripts/lib/build-driver.sh`, then `VEIN_SIZE=900x600 scripts/compositor.sh tests/window/changed.sh build/vein 7`.

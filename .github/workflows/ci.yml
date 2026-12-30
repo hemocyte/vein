@@ -66,7 +66,7 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - uses: hemocyte/.github/actions/check-title@cc2cb65e98fed5b21918f3de70d66fed0cfc5761 # main
+      - uses: hemocyte/.github/actions/check-title@a4e21d9310dcd256d2c93462d1ff80624b07d4cf # v0.1.0
 
   # The only check that main requires. A job that was skipped counts as passed on GitHub, so this says
   # which ones may be skipped.

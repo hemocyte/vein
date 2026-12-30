@@ -45,15 +45,15 @@ fn App.naming_row(app: App) -> Option<u64> {
 }
 
 /// Where the text of the field is in the window.
-fn App.name_area(app: App) -> Option<Area> {
+fn App.name_area(app: App) -> Option<layout.Area> {
     let .Some(tab) = app.naming_row() else { return .None }
     let y = app.rows().top(tab) - app.scroll
     if y < 0.0 { return .None }
-    .Some(Area { x: ROW_TEXT_X, y: rows_from(app.bare) + y + FIELD_TOP, w: app.side_full() - ROW_TEXT_X - PAD, h: FIELD_H })
+    .Some(layout.Area { x: ROW_TEXT_X, y: layout.rows_from(app.bare) + y + FIELD_TOP, w: app.side_full() - ROW_TEXT_X - PAD, h: FIELD_H })
 }
 
 /// The box around that text.
-fn name_box(text: Area) -> Area { Area { x: text.x - 4.0, y: text.y - 2.0, w: text.w + 8.0, h: text.h + 4.0 } }
+fn name_box(text: layout.Area) -> layout.Area { layout.Area { x: text.x - 4.0, y: text.y - 2.0, w: text.w + 8.0, h: text.h + 4.0 } }
 
 fn start_naming(mut app: App, mut shells: Vec<Shell>, win: ui.Window, now_ns: u64)
     needs { ui.WindowHost, pty.PtySys, std.os.Libc }

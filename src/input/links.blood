@@ -8,12 +8,6 @@ const MESSAGE_NS: u64 = 5_000_000_000
 /// An opener that fails later than this was the opened program itself, closing.
 priv const FAILED_WITHIN_NS: u64 = 10_000_000_000
 
-extern service OpenSys {
-    priv fn open(how: i32, text: [u8]) -> i32 = "vein_open"
-    priv fn opened(pid: i32) -> i32 = "vein_opened"
-    priv fn is_this_host(name: [u8]) -> i32 = "vein_is_this_host"
-}
-
 /// A link that was clicked, and the pane it is in.
 struct Clicked {
     pane: u64
@@ -63,7 +57,7 @@ priv fn open_file(path: str, shown: str, in_editor: bool, platform: ui.terminal.
             return .Open { how: if in_editor && st.kind == .File { .Text } else { .Reveal }, what: real }
         }
         let runs = st.kind == .File && ((st.mode & 0o111) != 0 || std.text.ascii_lower_str(real).ends_with(".desktop"))
-        .Open { how: .Plain, what: if runs { parent_folder(real) } else { real } }
+        .Open { how: .Plain, what: if runs { project.parent_folder(real) } else { real } }
     } catch {
         std.sys.IoError { .. } => .Refuse("cannot find ${shown}"),
     }
@@ -71,7 +65,7 @@ priv fn open_file(path: str, shown: str, in_editor: bool, platform: ui.terminal.
 
 /// `folder` is the folder of the pane's program.
 fn opening_for(target: ui.terminal.LinkTarget, home: str, folder: str, platform: ui.terminal.HostPlatform) -> Opening
-    needs { std.sys.Fs, OpenSys }
+    needs { std.sys.Fs, vein_host.OpenSys }
 {
     match target {
         .File { path, .. } => open_file(full_path(path, home, folder), path, true, platform),
@@ -81,7 +75,7 @@ fn opening_for(target: ui.terminal.LinkTarget, home: str, folder: str, platform:
             if !lower.starts_with("file:") { return .Open { how: .Plain, what: address.clone() } }
             if !lower.starts_with("file://") { return .Refuse("cannot find ${address}") }
             let host = host_of(address)
-            let here = host.is_empty() || std.text.eq_ignore_ascii_case(host, "localhost") || OpenSys.is_this_host(std.bytes.of_str(host).view_of()) != 0
+            let here = host.is_empty() || std.text.eq_ignore_ascii_case(host, "localhost") || vein_host.OpenSys.is_this_host(std.bytes.of_str(host).view_of()) != 0
             if !here { return .Refuse("this file is on another computer: ${host}") }
             // What follows a # is a place in the file. A # in the name itself is written as %23.
             let end = std.text.find_byte_in(address, 0, address.len(), '#')
@@ -93,13 +87,13 @@ fn opening_for(target: ui.terminal.LinkTarget, home: str, folder: str, platform:
 
 /// Opens a clicked link. Returns what went wrong, or "".
 fn open_link(mut openers: Vec<Opener>, target: ui.terminal.LinkTarget, home: str, folder: str, platform: ui.terminal.HostPlatform, now_ns: u64) -> str
-    needs { std.sys.Fs, OpenSys }
+    needs { std.sys.Fs, vein_host.OpenSys }
 {
     match opening_for(target, home, folder, platform) {
         .Refuse(why) => why,
         .Open { how, what } => {
             let how_number: i32 = match how { .Plain => 0, .Text => 1, .Reveal => 2 }
-            let pid = OpenSys.open(how_number, std.bytes.of_str(what).view_of())
+            let pid = vein_host.OpenSys.open(how_number, std.bytes.of_str(what).view_of())
             if pid <= 0 { return "cannot open links: this system has no xdg-open or gio" }
             openers.push(Opener { pid, what, since_ns: now_ns })
             ""
@@ -108,12 +102,12 @@ fn open_link(mut openers: Vec<Opener>, target: ui.terminal.LinkTarget, home: str
 }
 
 /// Forgets the openers that have ended. Returns what went wrong, or "".
-fn check_openers(mut openers: Vec<Opener>, now_ns: u64) -> str needs { OpenSys } {
+fn check_openers(mut openers: Vec<Opener>, now_ns: u64) -> str needs { vein_host.OpenSys } {
     let wrong = ""
     let i = openers.len()
     while i > 0 {
         i -= 1
-        let code = OpenSys.opened(openers[i].pid)
+        let code = vein_host.OpenSys.opened(openers[i].pid)
         if code < 0 { continue }
         if code != 0 && elapsed(openers[i].since_ns, now_ns) < FAILED_WITHIN_NS { wrong = "could not open ${openers[i].what}" }
         let _ = take_at(mut openers, i)

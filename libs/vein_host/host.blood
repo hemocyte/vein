@@ -1,0 +1,95 @@
+/// What Vein asks of the system through C: fonts, the window, the graphics card and other programs. The
+/// functions that Vein replaces for `ui` are in the C files next to this one, and nobody calls those.
+namespace vein_host
+
+/// See `fast_start.c`, which chooses the graphics drivers.
+pub extern service StartSys {
+    /// Lets the next program that starts go first, and begins right after it.
+    fn after_program() = "vein_start_after_program"
+    /// Does nothing when that program has started.
+    fn begin(every_driver: i32) = "vein_start_begin"
+    fn end() = "vein_start_end"
+    /// The font from the settings, to look for while the window opens.
+    fn font(family: [u8]) = "vein_start_font"
+}
+
+/// See `fast_start.c`.
+pub extern service FaceSys {
+    /// `style` is 1 for bold, 2 for italic and 3 for both.
+    fn font_face(family: [u8], style: i32, mut out: [u8]) -> i32 = "vein_font_face"
+    /// Looks for the fonts of the system again.
+    fn again() = "vein_fonts_again"
+}
+
+pub extern service EmojiSys {
+    /// See `emoji.c`. `pixels` has rows of `across` pixels.
+    fn draw_emoji(text: [u8], mut pixels: [u8], across: i32, x: i32, y: i32, side: i32) -> i32 = "vein_draw_emoji"
+    /// See `signs.c`. 1 when no font has this sign except the one with the emoji.
+    fn sign_is_emoji(sign: u32) -> i32 = "vein_sign_is_emoji"
+}
+
+/// See `changed_area.c`.
+pub extern service AreaSys {
+    /// A top and a height in pixels for each band of rows that the next present changes.
+    fn changed_rows(rows: [i32]) = "vein_changed_rows"
+    fn changed_rows_done() -> i32 = "vein_changed_rows_done"
+    /// A top and a bottom in pixels of what the next present draws. 0 when that is the whole window.
+    fn rows_to_draw(mut rows: [i32]) -> i32 = "vein_rows_to_draw"
+    /// Takes 0xrrggbb. See `clear_color.c`.
+    fn clear_to(rgb: i32) -> i32 = "vein_clear_to"
+    /// Call it after a present. The next frame then starts without waiting for the graphics driver.
+    fn next_image() = "vein_next_image"
+    /// Call it when there is nothing to draw. It frees the graphics memory that the last frames left behind.
+    fn free_old() = "vein_free_old"
+}
+
+/// See `frame_wait.c` and `window_frame.c`.
+pub extern service FrameSys {
+    fn frame_waits() -> i32 = "vein_frame_waits"
+    /// Whether nobody draws a title bar around the window.
+    fn bare() -> i32 = "vein_window_bare"
+    /// Lets the pointer drag the window while its button is down.
+    fn move_along() = "vein_window_move"
+    /// The sides of the window that the user may drag, counted as in `side_at`.
+    fn sides() -> i32 = "vein_window_sides"
+    /// Lets the pointer drag one of them, or a corner, while its button is down.
+    fn resize(side: i32) = "vein_window_resize"
+    /// Shows the pointer for one of them, or the usual one for 0.
+    fn point(side: i32) = "vein_window_point"
+    fn hide() = "vein_window_hide"
+    fn zoom() = "vein_window_zoom"
+    /// How often a key went down, or 0 when the system doesn't tell. A held key counts once.
+    fn key_presses() -> u32 = "vein_key_presses"
+}
+
+/// See `read_ahead.c`.
+pub extern service ReadSys {
+    fn read(fd: i32, mut out: [u8]) -> i64 = "vein_read"
+    fn waits(fd: i32) -> i32 = "vein_read_waits"
+    fn end(fd: i32) = "vein_read_end"
+}
+
+/// See `folder.c`.
+pub extern service FolderSys {
+    fn folder(fd: i32, mut out: [u8]) -> i32 = "vein_folder"
+    fn program(fd: i32, mut out: [u8]) -> i32 = "vein_program"
+    fn program_file(fd: i32, mut out: [u8]) -> i32 = "vein_program_file"
+    fn hang_up(fd: i32) = "vein_hang_up"
+}
+
+/// See `open.c`.
+pub extern service OpenSys {
+    fn open(how: i32, text: [u8]) -> i32 = "vein_open"
+    fn opened(pid: i32) -> i32 = "vein_opened"
+    fn is_this_host(name: [u8]) -> i32 = "vein_is_this_host"
+}
+
+/// See `open.c`.
+pub extern service AskSys {
+    /// Starts a program with one or two arguments in a folder. 0 when that doesn't work.
+    fn ask(program: [u8], first: [u8], second: [u8], folder: [u8]) -> i32 = "vein_ask"
+    /// What it printed, once it has ended. -1 until then.
+    fn answer(mut out: [u8]) -> i32 = "vein_answer"
+    /// Ends the program that is being asked.
+    fn give_up() = "vein_give_up"
+}

@@ -1,5 +1,5 @@
 /// Which branch of Git a folder is on. Reads Git's own files, because starting `git` takes longer.
-namespace vein
+namespace project
 
 priv const HEAD_BYTES: u64 = 4096
 /// How many folders up Vein looks for the repository or the project.

@@ -6,13 +6,6 @@
 /// window to the colour of the panels, and then only the ground is left to draw.
 namespace vein
 
-/// `ui`'s own dark background.
-priv const DARK: ui.terminal.Srgb = ui.terminal.Srgb { r: 22, g: 22, b: 24 }
-
-fn dark_theme() -> ui.terminal.Theme {
-    ui.terminal.Theme { bg: DARK, cursor_text: DARK, ..ui.terminal.Theme.dark() }
-}
-
 /// Programs can change the background colour of their pane or reverse its screen at any time.
 fn pane_background(pane: ui.terminal.PaneState) -> ui.terminal.Srgb {
     let c = pane.snap_palette.get(if pane.snap_reverse_video { .Foreground } else { .Background })
@@ -20,7 +13,7 @@ fn pane_background(pane: ui.terminal.PaneState) -> ui.terminal.Srgb {
 }
 
 /// Fills an area with one colour. Everything drawn after it in the same view lies on top.
-fn fill_area(mut v: ui.View<u8>, a: Area, color: ui.terminal.Srgb) {
+fn fill_area(mut v: ui.View<u8>, a: layout.Area, color: ui.terminal.Srgb) {
     let ink = ui.terminal.srgb_to_ui(color, 1.0)
     let (right, bottom) = (a.x + a.w, a.y + a.h)
     v.tris([
@@ -36,7 +29,7 @@ priv const EDGE: f32 = 1.0
 /// One pane as a panel.
 @derive(Copy)
 struct Panel {
-    area: Area
+    area: layout.Area
     color: ui.terminal.Srgb
     /// Set when the window doesn't have this colour already.
     filled: bool
@@ -49,21 +42,21 @@ struct Panel {
 priv fn Panel.corner(p: Panel) -> f32 { std.f32.min(CORNER, std.f32.min(p.area.w, p.area.h) / 2.0) }
 
 /// The areas that make up an area without the squares in its corners.
-fn without_corners(a: Area, r: f32) -> [Area; 3] {
+fn without_corners(a: layout.Area, r: f32) -> [layout.Area; 3] {
     let middle = std.f32.max(0.0, a.w - r * 2.0)
     [
-        Area { x: a.x + r, w: middle, h: r, ..a },
-        Area { y: a.y + r, h: std.f32.max(0.0, a.h - r * 2.0), ..a },
-        Area { x: a.x + r, y: a.y + a.h - r, w: middle, h: r },
+        layout.Area { x: a.x + r, w: middle, h: r, ..a },
+        layout.Area { y: a.y + r, h: std.f32.max(0.0, a.h - r * 2.0), ..a },
+        layout.Area { x: a.x + r, y: a.y + a.h - r, w: middle, h: r },
     ]
 }
 
-priv fn inside(a: Area, by: f32) -> Area {
-    Area { x: a.x + by, y: a.y + by, w: std.f32.max(0.0, a.w - by * 2.0), h: std.f32.max(0.0, a.h - by * 2.0) }
+priv fn inside(a: layout.Area, by: f32) -> layout.Area {
+    layout.Area { x: a.x + by, y: a.y + by, w: std.f32.max(0.0, a.w - by * 2.0), h: std.f32.max(0.0, a.h - by * 2.0) }
 }
 
 /// A circle in each corner of an area. `low` is the colour of the two at the bottom.
-priv fn round_corners(mut v: ui.View<u8>, a: Area, r: f32, high: ui.terminal.Srgb, low: ui.terminal.Srgb) {
+priv fn round_corners(mut v: ui.View<u8>, a: layout.Area, r: f32, high: ui.terminal.Srgb, low: ui.terminal.Srgb) {
     let (right, bottom) = (a.x + a.w - r * 2.0, a.y + a.h - r * 2.0)
     for (x, y, color) in [(a.x, a.y, high), (right, a.y, high), (a.x, bottom, low), (right, bottom, low)] {
         let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, y, r * 2.0, r * 2.0), fill: ui.terminal.srgb_to_ui(color, 1.0), radius: r })
@@ -73,9 +66,9 @@ priv fn round_corners(mut v: ui.View<u8>, a: Area, r: f32, high: ui.terminal.Srg
 /// Fills the line at the bottom of a panel, all but its two corners.
 priv fn fill_info(mut v: ui.View<u8>, p: Panel) {
     let .Some(color) = p.info else { return }
-    let (r, y) = (p.corner(), p.area.y + p.area.h - INFO_H)
-    fill_area(mut v, Area { x: p.area.x + r, y, w: std.f32.max(0.0, p.area.w - r * 2.0), h: INFO_H }, color)
-    for x in [p.area.x, p.area.x + p.area.w - r] { fill_area(mut v, Area { x, y, w: r, h: INFO_H - r }, color) }
+    let (r, y) = (p.corner(), p.area.y + p.area.h - layout.INFO_H)
+    fill_area(mut v, layout.Area { x: p.area.x + r, y, w: std.f32.max(0.0, p.area.w - r * 2.0), h: layout.INFO_H }, color)
+    for x in [p.area.x, p.area.x + p.area.w - r] { fill_area(mut v, layout.Area { x, y, w: r, h: layout.INFO_H - r }, color) }
 }
 
 /// Draws the panels. `ground` lies around them already, but not yet in their corners. A layer draws
@@ -85,7 +78,7 @@ fn draw_panels(mut v: ui.View<u8>, panels: Vec<Panel>, ground: ui.terminal.Srgb)
         for p in panels {
             let (a, r) = (p.area, p.corner())
             for (x, y) in [(a.x, a.y), (a.x + a.w - r, a.y), (a.x, a.y + a.h - r), (a.x + a.w - r, a.y + a.h - r)] {
-                fill_area(mut v, Area { x, y, w: r, h: r }, ground)
+                fill_area(mut v, layout.Area { x, y, w: r, h: r }, ground)
             }
         }
     }
@@ -116,15 +109,15 @@ fn draw_panels(mut v: ui.View<u8>, panels: Vec<Panel>, ground: ui.terminal.Srgb)
             // The circles reach into the panel, so the colour of the edge has to go there.
             if !p.filled {
                 for x in [a.x + r, a.x + a.w - r * 2.0] {
-                    for y in [a.y, a.y + a.h - r] { fill_area(mut v, Area { x, y, w: r, h: r }, p.color) }
+                    for y in [a.y, a.y + a.h - r] { fill_area(mut v, layout.Area { x, y, w: r, h: r }, p.color) }
                 }
                 for x in [a.x, a.x + a.w - r * 2.0] {
-                    for y in [a.y + r, a.y + a.h - r * 2.0] { fill_area(mut v, Area { x, y, w: r * 2.0, h: r }, p.color) }
+                    for y in [a.y + r, a.y + a.h - r * 2.0] { fill_area(mut v, layout.Area { x, y, w: r * 2.0, h: r }, p.color) }
                 }
             }
             fill_info(mut v, p)
-            for y in [a.y, a.y + a.h - EDGE] { fill_area(mut v, Area { x: a.x + r, y, w, h: EDGE }, edge) }
-            for x in [a.x, a.x + a.w - EDGE] { fill_area(mut v, Area { x, y: a.y + r, w: EDGE, h }, edge) }
+            for y in [a.y, a.y + a.h - EDGE] { fill_area(mut v, layout.Area { x: a.x + r, y, w, h: EDGE }, edge) }
+            for x in [a.x, a.x + a.w - EDGE] { fill_area(mut v, layout.Area { x, y: a.y + r, w: EDGE, h }, edge) }
         }
     }
 }

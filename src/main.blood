@@ -2,7 +2,7 @@
 namespace vein
 
 priv fn launch() -> u8
-    needs { ui.WindowHost, pty.PtySys, ui.terminal.KittyTransferSys, FaceSys, FolderSys, OpenSys, AskSys, AreaSys, EmojiSys, FrameSys, ReadSys, StartSys, std.os.Libc, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock }
+    needs { ui.WindowHost, pty.PtySys, ui.terminal.KittyTransferSys, vein_host.FaceSys, vein_host.FolderSys, vein_host.OpenSys, vein_host.AskSys, vein_host.AreaSys, vein_host.EmojiSys, vein_host.FrameSys, vein_host.ReadSys, vein_host.StartSys, std.os.Libc, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock }
 {
     let named = std.sys.Env.var("SHELL") ?? ""
     let shell = if named.trim().is_empty() { "/bin/sh" } else { named }
@@ -37,15 +37,15 @@ pub fn main() -> u8 {
         std.os.Libc,
         pty.PtySys,
         ui.terminal.KittyTransferSys,
-        FaceSys,
-        FolderSys,
-        OpenSys,
-        AskSys,
-        AreaSys,
-        EmojiSys,
-        FrameSys,
-        ReadSys,
-        StartSys,
+        vein_host.FaceSys,
+        vein_host.FolderSys,
+        vein_host.OpenSys,
+        vein_host.AskSys,
+        vein_host.AreaSys,
+        vein_host.EmojiSys,
+        vein_host.FrameSys,
+        vein_host.ReadSys,
+        vein_host.StartSys,
         ui.WindowHost,
     } {
         std.sys.Process.ignore_sigpipe()

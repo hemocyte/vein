@@ -13,12 +13,12 @@ priv fn names(s: Saved) -> str {
 }
 
 test "a tab with splits comes back the same" {
-    let tab = Tab.new(1)
+    let tab = layout.Tab.new(1)
     tab.pin = "a"
     tab.split(.Beside, 2)
     tab.split(.Below, 3)
     tab.focused = 2
-    let beds: Vec<Bed> = [Bed { pane: 1, folder: "/one" }, Bed { pane: 2, folder: "/two" }, Bed { pane: 3, folder: "/three" }]
+    let beds: Vec<layout.Bed> = [layout.Bed { pane: 1, folder: "/one" }, layout.Bed { pane: 2, folder: "/two" }, layout.Bed { pane: 3, folder: "/three" }]
     let saved = pack(tab, "work", beds)
     assert saved.nodes.len() == 5 && saved.focused == 1
 
@@ -27,7 +27,7 @@ test "a tab with splits comes back the same" {
     assert back.sleeps() && back.is_pinned() && back.name == "work"
     assert next == 13 && back.focused == 11
     assert back.beds[0].folder == "/one" && back.beds[1].folder == "/two" && back.beds[2].folder == "/three"
-    let area = Area { x: 0.0, y: 0.0, w: 801.0, h: 601.0 }
+    let area = layout.Area { x: 0.0, y: 0.0, w: 801.0, h: 601.0 }
     let l = back.layout(area)
     assert l.place_of(10) == tab.layout(area).place_of(1)
     assert l.place_of(12) == tab.layout(area).place_of(3)
@@ -35,10 +35,10 @@ test "a tab with splits comes back the same" {
 }
 
 test "a name comes back, and a file from before names still works" {
-    let tab = Tab.new(1)
+    let tab = layout.Tab.new(1)
     tab.pin = "a"
     tab.given = "server"
-    let saved = pack(tab, "zsh", [Bed { pane: 1, folder: "/one" }])
+    let saved = pack(tab, "zsh", [layout.Bed { pane: 1, folder: "/one" }])
     let next: u64 = 5
     let .Some(back) = unpack(saved, mut next) else { assert false; return }
     assert back.given == "server" && back.name == "zsh" && back.id == 5
@@ -75,7 +75,7 @@ test "a share or a focus outside the tab is put right" {
     let next: u64 = 1
     let .Some(tab) = unpack(SavedTab { nodes, focused: 9, ..pinned("a", "") }, mut next) else { assert false; return }
     assert tab.focused == 1
-    let .Some(area) = tab.layout(Area { x: 0.0, y: 0.0, w: 100.0, h: 108.0 }).place_of(2) else { assert false; return }
+    let .Some(area) = tab.layout(layout.Area { x: 0.0, y: 0.0, w: 100.0, h: 108.0 }).place_of(2) else { assert false; return }
     assert area.h == 10.0
 }
 

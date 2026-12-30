@@ -1,5 +1,5 @@
 /// Where the rows of the sidebar are and what they say. No drawing and no I/O.
-namespace vein
+namespace layout
 
 const ROW_H: f32 = 46.0
 priv const ROW_GAP: f32 = 2.0

@@ -39,7 +39,7 @@ test "a Mac uses Cmd" {
     assert press(100, SECONDARY, .MacOs) is .None
 }
 
-test "Ctrl+Tab steps through the tabs on both" {
+test "Ctrl+layout.Tab steps through the tabs on both" {
     assert press(ui.engine.HOST_KEY_TAB, PRIMARY, .Other) == .Some(.NextTab)
     assert press(ui.engine.HOST_KEY_TAB, PRIMARY | SHIFT, .Other) == .Some(.PreviousTab)
     assert press(ui.engine.HOST_KEY_TAB, SECONDARY, .MacOs) == .Some(.NextTab)

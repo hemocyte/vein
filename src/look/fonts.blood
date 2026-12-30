@@ -3,21 +3,13 @@ namespace vein
 
 priv const NAME_BYTES: u64 = 128
 
-/// See `fast_start.c`.
-extern service FaceSys {
-    /// `style` is 1 for bold, 2 for italic and 3 for both.
-    priv fn font_face(family: [u8], style: i32, mut out: [u8]) -> i32 = "vein_font_face"
-    /// Looks for the fonts of the system again.
-    fn again() = "vein_fonts_again"
-}
-
 /// The name of one face of `family`, or of the system's font for "". `.None` when it has none like
 /// that, and always on a Mac, where only `ui` looks for fonts.
-priv fn face_name(family: str, style: i32) -> Option<str> needs { FaceSys } {
+priv fn face_name(family: str, style: i32) -> Option<str> needs { vein_host.FaceSys } {
     let name = std.buf.filled<u8>(NAME_BYTES, 0)
     let n: i32 = {
         let into = std.buf.slice_mut<u8>(mut name, 0, NAME_BYTES)
-        FaceSys.font_face(std.bytes.of_str(family).view_of(), style, mut into)
+        vein_host.FaceSys.font_face(std.bytes.of_str(family).view_of(), style, mut into)
     }
     if n <= 0 { return .None }
     let bytes = std.bytes.Bytes.new()
@@ -42,7 +34,7 @@ struct Faces {
 }
 
 /// The four faces of a font that Fontconfig knows. `.None` when it has no regular one.
-priv fn known_faces(mut win: ui.Window, family: str) -> Option<Faces> needs { ui.WindowHost, FaceSys } {
+priv fn known_faces(mut win: ui.Window, family: str) -> Option<Faces> needs { ui.WindowHost, vein_host.FaceSys } {
     let .Some(name) = face_name(family, 0) else { return .None }
     let regular: u8 = ui.FACE_USER + 3
     if !win.font(regular, name, 0) { return .None }
@@ -74,7 +66,7 @@ fn plain_faces() -> Faces {
 }
 
 /// Binds the faces of `family`, or of the system's font for "". `.None` when it isn't installed.
-fn bind_faces(mut win: ui.Window, family: str) -> Option<Faces> needs { ui.WindowHost, FaceSys } {
+fn bind_faces(mut win: ui.Window, family: str) -> Option<Faces> needs { ui.WindowHost, vein_host.FaceSys } {
     if known_faces(mut win, family) is .Some(faces) { return .Some(faces) }
     if family.is_empty() { return .Some(system_faces(mut win)) }
     let regular: u8 = ui.FACE_USER + 3

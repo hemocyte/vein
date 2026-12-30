@@ -1,0 +1,98 @@
+/// What a version of an engine looks like in the answer of the user's shell, and when that shell must not be
+/// asked. `versions.blood` of the app does the asking.
+namespace project
+
+/// The shell prints this before the version, because the user's settings may print something too.
+priv const MARK: str = "vein-version "
+/// And this before the file that it would start.
+priv const FILE_MARK: str = "vein-file "
+/// The most letters of a version that show.
+priv const VERSION_LETTERS: u64 = 24
+
+/// The version in what a program printed, or "".
+fn version_in(printed: str) -> str {
+    let from: u64 = try { std.text.rfind(printed, MARK)? + MARK.len } catch { std.NotFound { .. } => 0 }
+    let start = from
+    while start < printed.len && printed.byte(start) != 10 && !(printed.byte(start) >= 48 && printed.byte(start) <= 57) { start += 1 }
+    let end = start
+    while end < printed.len && end - start < VERSION_LETTERS {
+        let b = printed.byte(end)
+        let fits = (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 45 || b == 46
+        if !fits { break }
+        end += 1
+    }
+    printed[start..end].clone()
+}
+
+/// The file that the shell would start, or "" when that is something else, such as a function.
+fn file_in(printed: str) -> str {
+    let from: u64 = try { std.text.rfind(printed, FILE_MARK)? + FILE_MARK.len } catch { std.NotFound { .. } => printed.len }
+    let end = from
+    while end < printed.len && printed.byte(end) != 10 { end += 1 }
+    let line = printed[from..end].trim().clone()
+    if line.starts_with("/") { line } else { "" }
+}
+
+/// Whether the version that the shell gives is only right for the file it would start. `fnm use` changes the
+/// Node of one pane, for example. `rustc`, `go` and `blood` can be started by another file than the one that
+/// then runs, so for those there is nothing to compare.
+fn has_one_file(engine: Engine) -> bool { engine == .Node || engine == .Bun }
+
+/// None of these may download anything, which `rustc` and `go` do for a project that wants another version.
+priv fn command_of(engine: Engine) -> str {
+    match engine {
+        .Node => "node --version",
+        .Bun => "bun --version",
+        .Blood => "blood --version",
+        .Rust => "env RUSTUP_AUTO_INSTALL=0 rustc --version",
+        .Go => "env GOPROXY=off go version",
+    }
+}
+
+/// Files in which a project says which version it wants. rustup, asdf and mise look for them in all folders
+/// above it too. A folder in this list can't be read as a file, so it counts as one that names a path.
+priv const VERSION_FILES: [str; 18] = [
+    "rust-toolchain.toml", "rust-toolchain", ".nvmrc", ".node-version", ".go-version", ".bun-version", ".tool-versions",
+    "mise.toml", ".mise.toml", "mise.local.toml", ".mise.local.toml", "mise/config.toml", ".mise/config.toml",
+    ".config/mise.toml", ".config/mise/config.toml", ".config/mise/config.local.toml", ".config/mise/conf.d", ".mise/conf.d",
+]
+priv const PIN_BYTES: u64 = 16_384
+
+/// Whether such a file may name a program of its own instead of a version. A stranger's project must not
+/// get its program started because the user opens its folder. When in doubt, it may.
+fn names_a_path(pin: str) -> bool {
+    for line in pin.split("\n") {
+        let text = line.trim()
+        if text.starts_with("#") { continue }
+        // "lts/iron" is a version of Node.
+        let rest = if text.starts_with("lts/") { text[4..text.len].clone() } else { text.clone() }
+        if rest.contains("/") || rest.contains("\\") || rest.contains("path") { return true }
+    }
+    false
+}
+
+/// Whether the shell can be asked in this folder. What is in the home folder is the user's own.
+fn may_ask_in(folder: str, home: str) -> bool needs { std.sys.Fs } {
+    let at = folder.clone()
+    loop {
+        if at == home { return true }
+        for name in VERSION_FILES {
+            let file = if at == "/" { "/${name}" } else { "${at}/${name}" }
+            if kind_at(file) is .None { continue }
+            let pin: Option<str> = try {
+                .Some(std.sys.Fs.read_regular_bounded(file, PIN_BYTES)?.to_str()?)
+            } catch {
+                std.sys.IoError { .. } | std.Malformed { .. } => .None,
+            }
+            if names_a_path(pin ?? "/") { return false }
+        }
+        if at == "/" { return true }
+        at = parent_folder(at)
+    }
+}
+
+/// What to ask the user's shell for the version of an engine. `version_in` and `file_in` read the answer.
+fn version_question(engine: Engine) -> str {
+    let which = if has_one_file(engine) { "printf '${FILE_MARK}'; command -v ${engine.name()}; " } else { "" }
+    "${which}printf '${MARK}'; ${command_of(engine)}"
+}

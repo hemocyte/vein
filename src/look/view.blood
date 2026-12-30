@@ -6,7 +6,7 @@ priv const SMALL_PT: f32 = 11.0
 /// The room between the end of a row and what is in it.
 const PAD: f32 = 10.0
 /// Where the text of a row starts.
-const ROW_TEXT_X: f32 = MARGIN + 12.0
+const ROW_TEXT_X: f32 = layout.MARGIN + 12.0
 priv const LINE: f32 = 1.4
 priv const ROW_CORNER: f32 = 8.0
 priv const DOT: f32 = 10.0
@@ -75,7 +75,7 @@ priv fn draw_pin(x: f32, y: f32, color: ui.Color, mut v: ui.View<u8>) {
 }
 
 /// The field for the name of a tab, instead of the name.
-priv fn draw_field(app: App, area: Area, mut v: ui.View<u8>) {
+priv fn draw_field(app: App, area: layout.Area, mut v: ui.View<u8>) {
     let field = app.naming.field
     let around = name_box(area)
     let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(around.x, around.y, around.w, around.h), fill: ink(app, 0.1), radius: 3.0 })
@@ -100,50 +100,50 @@ priv fn draw_field(app: App, area: Area, mut v: ui.View<u8>) {
 priv fn draw_row(app: App, tab: u64, top: f32, width: f32, mut emoji: Vec<NameEmoji>, mut v: ui.View<u8>) {
     let active = tab == app.active
     let asleep = app.tabs[tab].sleeps()
-    let hit: Option<SideHit> = match app.side_hover {
+    let hit: Option<layout.SideHit> = match app.side_hover {
         .Some(h) => if h.tab() == .Some(tab) { .Some(h) } else { .None },
         .None => .None,
     }
     if active || hit is .Some(_) {
         let back = ui.terminal.srgb_to_ui(if active { app.chrome.row } else { app.chrome.hover }, 1.0)
-        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(MARGIN, top, width - MARGIN, ROW_H), fill: back, radius: ROW_CORNER })
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(layout.MARGIN, top, width - layout.MARGIN, layout.ROW_H), fill: back, radius: ROW_CORNER })
     }
     let strong: f32 = if active { 1.0 } else if asleep { 0.4 } else { 0.8 }
     let weak: f32 = if active { 0.75 } else if asleep { 0.4 } else { 0.65 }
-    let room = width - ROW_TEXT_X - ICON_W
+    let room = width - ROW_TEXT_X - layout.ICON_W
     let (folder, branch) = app.tab_place(tab)
     let naming = app.tabs[tab].id == app.naming.tab
     if !naming { write_name(app, ui.tokens.fit(app.tab_name(tab), cells_in(app, room, FONT_PT), .Middle), top + 5.0, room, strong, mut emoji, mut v) }
-    write(app, row_place(folder, branch, app.home, cells_in(app, room, SMALL_PT)), ROW_TEXT_X, top + 25.0, room, SMALL_PT, weak, mut v)
+    write(app, layout.row_place(folder, branch, app.home, cells_in(app, room, SMALL_PT)), ROW_TEXT_X, top + 25.0, room, SMALL_PT, weak, mut v)
 
     let pinned = app.tabs[tab].is_pinned()
     if (pinned || hit is .Some(_)) && !naming {
         let alpha: f32 = if hit is .Some(.Pin(_)) { 1.0 } else if pinned { strong * 0.6 } else { 0.3 }
-        draw_pin(width - ICON_W + 9.0, top + 9.0, ink(app, alpha), mut v)
+        draw_pin(width - layout.ICON_W + 9.0, top + 9.0, ink(app, alpha), mut v)
     }
     if hit is .Some(_) {
-        write(app, "×", width - ICON_W + 8.0, top + 22.0, ICON_W, 14.0, if hit is .Some(.Close(_)) { 1.0 } else { 0.5 }, mut v)
+        write(app, "×", width - layout.ICON_W + 8.0, top + 22.0, layout.ICON_W, 14.0, if hit is .Some(.Close(_)) { 1.0 } else { 0.5 }, mut v)
     } else if app.tabs[tab].unseen {
         let color = ui.terminal.srgb_to_ui(app.chrome.mark, 1.0)
-        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(width - ICON_W + 9.5, top + 29.0, 7.0, 7.0), fill: color, radius: 3.5 })
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(width - layout.ICON_W + 9.5, top + 29.0, 7.0, 7.0), fill: color, radius: 3.5 })
     }
 }
 
 /// The buttons to close, hide and enlarge the window. The pointer brings out what they do.
 priv fn draw_buttons(app: App, mut v: ui.View<u8>) {
-    let over: Option<WindowButton> = if app.side_hover is .Some(.Button(b)) { .Some(b) } else { .None }
-    for i in 0..BUTTONS.len {
-        let x = BUTTON_X + i.to_f32() * BUTTON_STEP
-        let y = rows_from(true) / 2.0 + 2.0
+    let over: Option<layout.WindowButton> = if app.side_hover is .Some(.Button(b)) { .Some(b) } else { .None }
+    for i in 0..layout.BUTTONS.len {
+        let x = layout.BUTTON_X + i.to_f32() * layout.BUTTON_STEP
+        let y = layout.rows_from(true) / 2.0 + 2.0
         if over is .None {
             let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x - DOT / 2.0, y - DOT / 2.0, DOT, DOT), fill: ink(app, 0.16), radius: DOT / 2.0 })
             continue
         }
-        let color = ink(app, if over == .Some(BUTTONS[i]) { 1.0 } else { 0.5 })
-        match BUTTONS[i] {
+        let color = ink(app, if over == .Some(layout.BUTTONS[i]) { 1.0 } else { 0.5 })
+        match layout.BUTTONS[i] {
             .Quit => {
                 let sign = if over == .Some(.Quit) { 1.0f32 } else { 0.5 }
-                write(app, "×", x - 4.5, y - 10.0, BUTTON_STEP, 14.0, sign, mut v)
+                write(app, "×", x - 4.5, y - 10.0, layout.BUTTON_STEP, 14.0, sign, mut v)
             }
             .Hide => { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x - 4.0, y - 0.5, 8.0, 1.0), fill: color }) }
             .Zoom => {
@@ -154,7 +154,7 @@ priv fn draw_buttons(app: App, mut v: ui.View<u8>) {
 }
 
 priv fn draw_sidebar(app: App, mut v: ui.View<u8>) {
-    let (width, top) = (app.side_full(), rows_from(app.bare))
+    let (width, top) = (app.side_full(), layout.rows_from(app.bare))
     if app.bare { v.stack("buttons", ui.Box.fill()) { mut v => draw_buttons(app, mut v) } }
     let clip = v.style(ui.Style { clip_children: true })
     let rows = app.rows()
@@ -163,7 +163,7 @@ priv fn draw_sidebar(app: App, mut v: ui.View<u8>) {
             let emoji: Vec<NameEmoji> = []
             for tab in 0..rows.tabs {
                 let y = rows.top(tab) - app.scroll
-                if y + ROW_H <= 0.0 { continue }
+                if y + layout.ROW_H <= 0.0 { continue }
                 if y >= rows.height { break }
                 draw_row(app, tab, y, width, mut emoji, mut v)
             }
@@ -179,13 +179,13 @@ priv fn draw_sidebar(app: App, mut v: ui.View<u8>) {
 
 /// A line of text at the bottom of the window.
 priv fn draw_bar(app: App, text: str, mut v: ui.View<u8>) {
-    let y = app.height - BAR_H
-    let at = ui.Rect.new(0.0, y, app.width, BAR_H)
+    let y = app.height - layout.BAR_H
+    let at = ui.Rect.new(0.0, y, app.width, layout.BAR_H)
     // A message about a link covers the last line of the panes.
     let _ = v.paint_rect(ui.PaintRect { at, fill: ui.terminal.srgb_to_ui(app.chrome.ground, 1.0) })
     let _ = v.paint_rect(ui.PaintRect { at, fill: ui.Color.srgb(240, 82, 95, 0.22) })
     let room = app.width - PAD * 2.0
-    write(app, ui.tokens.fit(text, cells_in(app, room, FONT_PT), .Right), PAD, y + (BAR_H - FONT_PT * LINE) / 2.0, room, FONT_PT, 1.0, mut v)
+    write(app, ui.tokens.fit(text, cells_in(app, room, FONT_PT), .Right), PAD, y + (layout.BAR_H - FONT_PT * LINE) / 2.0, room, FONT_PT, 1.0, mut v)
 }
 
 /// The sign for a branch: a line between two dots, and a third dot beside it.
@@ -198,17 +198,29 @@ priv fn draw_branch(x: f32, y: f32, color: ui.Color, mut v: ui.View<u8>) {
     }
 }
 
+/// The colour that each one uses for itself. Bun's own cream looks like plain text, so it gets the pink of
+/// its cheeks.
+priv fn color_of(e: project.Engine) -> ui.terminal.Srgb {
+    match e {
+        .Node => ui.terminal.Srgb { r: 0x5F, g: 0xA0, b: 0x4E },
+        .Bun => ui.terminal.Srgb { r: 0xF4, g: 0x72, b: 0xB6 },
+        .Blood => ui.terminal.Srgb { r: 0xFF, g: 0x41, b: 0x57 },
+        .Rust => ui.terminal.Srgb { r: 0xDE, g: 0xA5, b: 0x84 },
+        .Go => ui.terminal.Srgb { r: 0x00, g: 0xAD, b: 0xD8 },
+    }
+}
+
 /// The engine and the branch of pane `i`, at the bottom of its `area`.
-priv fn draw_info(app: App, i: u64, area: Area, mut v: ui.View<u8>) {
-    let top = area.y + area.h - INFO_H
-    let y = top + (INFO_H - SMALL_PT * LINE) / 2.0
+priv fn draw_info(app: App, i: u64, area: layout.Area, mut v: ui.View<u8>) {
+    let top = area.y + area.h - layout.INFO_H
+    let y = top + (layout.INFO_H - SMALL_PT * LINE) / 2.0
     let x = area.x + PAD
     // Its width doesn't change while the sidebar moves, so a long name keeps its form.
     let end = area.x + app.panes[i].w - PAD
     let cell = app.cell.cell_w * SMALL_PT / app.font_size()
     let quiet = ui.terminal.srgb_to_ui(app.chrome.info_ink, 1.0)
     if app.panes[i].engine is .Some(found) {
-        let color = ui.terminal.ensure_min_contrast(found.engine.color(), app.chrome.info, 4.5)
+        let color = ui.terminal.ensure_min_contrast(color_of(found.engine), app.chrome.info, 4.5)
         let name = found.engine.name()
         write_in(app, name, x, y, end - x, SMALL_PT, ui.terminal.srgb_to_ui(color, 1.0), mut v)
         x += name.len.to_f32() * cell
@@ -227,10 +239,10 @@ priv fn draw_info(app: App, i: u64, area: Area, mut v: ui.View<u8>) {
 }
 
 /// Everything around the panels, or the whole window when it isn't cleared to their colour.
-priv fn ground_areas(app: App) -> Vec<Area> {
-    let whole = Area { x: 0.0, y: 0.0, w: app.width, h: app.height }
+priv fn ground_areas(app: App) -> Vec<layout.Area> {
+    let whole = layout.Area { x: 0.0, y: 0.0, w: app.width, h: app.height }
     if !app.cleared { return [whole] }
-    let out: Vec<Area> = around(whole, panes_area(app.width, app.height, app.side(), !app.notice.is_empty()))
+    let out: Vec<layout.Area> = layout.around(whole, layout.panes_area(app.width, app.height, app.side(), !app.notice.is_empty()))
     for d in app.layout.dividers { out.push(d.area) }
     out
 }

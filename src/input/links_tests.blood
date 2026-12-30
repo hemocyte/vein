@@ -4,7 +4,7 @@ priv fn at(path: str) -> ui.terminal.LinkTarget { .File { path: path.clone(), li
 priv fn plain(what: str) -> Opening { .Open { how: .Plain, what: what.clone() } }
 
 test "web and mail addresses open as they are" {
-    provide { std.sys.MemFs, OpenSys } {
+    provide { std.sys.MemFs, vein_host.OpenSys } {
         for address in ["https://example.com/?a=1&b=$(x);'y'", "HTTP://example.com", "mailto:me@example.com"] {
             assert opening_for(.Url(address.clone()), "/home/me", "/work", .Other) == plain(address)
             assert opening_for(.Url(address.clone()), "/home/me", "/work", .MacOs) == plain(address)
@@ -13,7 +13,7 @@ test "web and mail addresses open as they are" {
 }
 
 test "other kinds of address do not open" {
-    provide { std.sys.MemFs, OpenSys } {
+    provide { std.sys.MemFs, vein_host.OpenSys } {
         for address in ["javascript:alert(1)", "ssh://host", "-https://example.com", "https://a\nb", "file:/etc", "/etc/passwd", ""] {
             assert opening_for(.Url(address.clone()), "/home/me", "/work", .Other) is .Refuse(_)
         }
@@ -21,7 +21,7 @@ test "other kinds of address do not open" {
 }
 
 test "a file address opens only for this computer" {
-    provide { std.sys.MemFs, OpenSys } {
+    provide { std.sys.MemFs, vein_host.OpenSys } {
         try {
             std.sys.Fs.make_dir_all("/work")?
             std.sys.write_text("/work/a b.txt", "x")?
@@ -37,7 +37,7 @@ test "a file address opens only for this computer" {
 }
 
 test "a file is found from the pane's folder or the home folder" {
-    provide { std.sys.MemFs, OpenSys } {
+    provide { std.sys.MemFs, vein_host.OpenSys } {
         try {
             std.sys.Fs.make_dir_all("/work/src")?
             std.sys.write_text("/work/src/a.rs", "x")?
@@ -54,7 +54,7 @@ test "a file is found from the pane's folder or the home folder" {
 }
 
 test "a starter file opens its folder" {
-    provide { std.sys.MemFs, OpenSys } {
+    provide { std.sys.MemFs, vein_host.OpenSys } {
         try {
             std.sys.Fs.make_dir_all("/work")?
             std.sys.write_text("/work/x.Desktop", "x")?

@@ -1,6 +1,13 @@
 /// The built-in themes and the colours from the settings file.
 namespace vein
 
+/// `ui`'s own dark background.
+priv const DARK: ui.terminal.Srgb = ui.terminal.Srgb { r: 22, g: 22, b: 24 }
+
+fn dark_theme() -> ui.terminal.Theme {
+    ui.terminal.Theme { bg: DARK, cursor_text: DARK, ..ui.terminal.Theme.dark() }
+}
+
 /// Names in the `[colors]` table. The first sixteen are the terminal colours 0 to 15.
 priv const COLOR_NAMES: [str; 21] = [
     "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",

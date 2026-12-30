@@ -11,20 +11,6 @@ priv const OTHER_TERMINALS: [str; 11] = [
     "LC_TERMINAL", "LC_TERMINAL_VERSION", "VTE_VERSION", "WEZTERM_EXECUTABLE", "WEZTERM_PANE",
 ]
 
-extern service FolderSys {
-    priv fn folder(fd: i32, mut out: [u8]) -> i32 = "vein_folder"
-    priv fn program(fd: i32, mut out: [u8]) -> i32 = "vein_program"
-    priv fn program_file(fd: i32, mut out: [u8]) -> i32 = "vein_program_file"
-    priv fn hang_up(fd: i32) = "vein_hang_up"
-}
-
-/// See `read_ahead.c`.
-extern service ReadSys {
-    priv fn read(fd: i32, mut out: [u8]) -> i64 = "vein_read"
-    priv fn waits(fd: i32) -> i32 = "vein_read_waits"
-    priv fn end(fd: i32) = "vein_read_end"
-}
-
 struct Shell {
     session: ui.terminal.LocalSession
     /// Where the program's output comes from. `session` owns it.
@@ -79,14 +65,14 @@ fn Shell.of(win: ui.Window, move started: Started) -> Option<Shell> needs { ui.W
 }
 
 /// Reads what the program printed into `into`. None when there is nothing now, or when it has ended.
-fn Shell.read(mut s: Shell, mut into: [u8]) -> Option<u64> needs { ReadSys } {
-    let n = ReadSys.read(s.fd, mut into)
+fn Shell.read(mut s: Shell, mut into: [u8]) -> Option<u64> needs { vein_host.ReadSys } {
+    let n = vein_host.ReadSys.read(s.fd, mut into)
     if n == 0 || (n < 0 && s.ended) { s.alive = false }
     if n > 0 { .Some(n.to_u64()) } else { .None }
 }
 
 /// Whether output was read ahead, so that nothing will wake the loop for it.
-fn Shell.has_read_ahead(s: Shell) -> bool needs { ReadSys } { ReadSys.waits(s.fd) != 0 }
+fn Shell.has_read_ahead(s: Shell) -> bool needs { vein_host.ReadSys } { vein_host.ReadSys.waits(s.fd) != 0 }
 
 /// Notices a program that has ended while a job of it keeps the terminal open. What it printed last is read
 /// first, but such a job can print forever, so the second look ends it.
@@ -129,11 +115,11 @@ fn Shell.resize(mut s: Shell, size: vt.GridSize, pixels: Option<vt.PixelSize>) n
 
 /// The name of the program that runs in the shell, which can be "". None while the shell waits for a
 /// command. A program that Vein started instead of a shell counts as the shell.
-fn Shell.running(s: Shell) -> Option<str> needs { FolderSys } {
+fn Shell.running(s: Shell) -> Option<str> needs { vein_host.FolderSys } {
     let name = std.buf.filled<u8>(NAME_CAP, 0)
     let n: i32 = {
         let into = std.buf.slice_mut<u8>(mut name, 0, NAME_CAP)
-        FolderSys.program(s.fd, mut into)
+        vein_host.FolderSys.program(s.fd, mut into)
     }
     if n < 0 { return .None }
     let bytes = std.bytes.Bytes.new()
@@ -142,22 +128,22 @@ fn Shell.running(s: Shell) -> Option<str> needs { FolderSys } {
 }
 
 /// The folder of the program in front, or "" when it cannot be read.
-fn Shell.folder(s: Shell) -> str needs { FolderSys } {
+fn Shell.folder(s: Shell) -> str needs { vein_host.FolderSys } {
     let path = std.buf.filled<u8>(PATH_CAP, 0)
     let n: i32 = {
         let into = std.buf.slice_mut<u8>(mut path, 0, PATH_CAP)
-        FolderSys.folder(s.fd, mut into)
+        vein_host.FolderSys.folder(s.fd, mut into)
     }
     // A program can only be started in a folder whose name is valid text.
     path_in(path, n)
 }
 
 /// The file of the program in front, which can be the shell, or "" when it cannot be read.
-fn Shell.program_file(s: Shell) -> str needs { FolderSys } {
+fn Shell.program_file(s: Shell) -> str needs { vein_host.FolderSys } {
     let path = std.buf.filled<u8>(PATH_CAP, 0)
     let n: i32 = {
         let into = std.buf.slice_mut<u8>(mut path, 0, PATH_CAP)
-        FolderSys.program_file(s.fd, mut into)
+        vein_host.FolderSys.program_file(s.fd, mut into)
     }
     path_in(path, n)
 }
@@ -173,11 +159,11 @@ priv fn path_in(path: buf<u8>, n: i32) -> str {
     name ?? ""
 }
 
-fn Shell.stop(move s: Shell, now_ns: u64) -> Leaving needs { ui.WindowHost, ReadSys, FolderSys } {
+fn Shell.stop(move s: Shell, now_ns: u64) -> Leaving needs { ui.WindowHost, vein_host.ReadSys, vein_host.FolderSys } {
     let Shell { session, fd, watch, .. } = move s
-    ReadSys.end(fd)
+    vein_host.ReadSys.end(fd)
     watch.close()
-    FolderSys.hang_up(fd)
+    vein_host.FolderSys.hang_up(fd)
     Leaving { session: move session, until_ns: now_ns.saturating_add(LEAVE_NS) }
 }
 
@@ -198,7 +184,7 @@ priv fn Leaving.finish(move l: Leaving) needs { pty.PtySys, std.os.Libc } {
 }
 
 /// Ends all shells, and waits for them. The window is closed by then.
-fn stop_all(move shells: Vec<Shell>, move leaving: Vec<Leaving>) needs { ui.WindowHost, pty.PtySys, ReadSys, FolderSys, std.os.Libc, std.sys.Clock } {
+fn stop_all(move shells: Vec<Shell>, move leaving: Vec<Leaving>) needs { ui.WindowHost, pty.PtySys, vein_host.ReadSys, vein_host.FolderSys, std.os.Libc, std.sys.Clock } {
     let now = std.sys.Clock.now()
     for s in move shells { leaving.push(s.stop(now)) }
     see_off(mut leaving, std.sys.Clock.now())

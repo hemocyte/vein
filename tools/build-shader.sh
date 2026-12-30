@@ -5,7 +5,7 @@
 #   cargo install naga-cli --version 29.0.3 --locked
 # A program in NAGA is used instead of the installed one.
 set -euo pipefail
-cd "$(dirname "$0")/../src/native"
+cd "$(dirname "$0")/../libs/vein_host"
 naga=${NAGA:-naga}
 [ "$("$naga" --version)" = 29.0.3 ] || { echo "Get naga 29.0.3 first, see the top of tools/build-shader.sh" >&2; exit 1; }
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT

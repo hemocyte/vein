@@ -1,0 +1,87 @@
+/// Which version of an engine a project gets. Tools such as fnm and rustup give every folder its own, and
+/// only the user's shell knows them all. So Vein asks that shell in the project's folder, in the
+/// background and one at a time. It never starts the program that runs in a pane to ask that one, because
+/// a program in a sandbox can be a file that must not run outside it.
+namespace vein
+
+priv const ANSWER_CAP: u64 = 4096
+/// How often Vein looks whether the answer is there.
+const ANSWER_NS: u64 = 30_000_000
+/// After this long the same question gets asked again, when something happens in that folder.
+priv const AGAIN_NS: u64 = 600_000_000_000
+
+@derive(Copy, Eq, Show)
+enum Asking { Waiting, Asked, Done }
+
+struct Version {
+    of: project.EngineAt
+    /// The file that the shell starts for it, for Node and Bun.
+    file: str = ""
+    text: str = ""
+    asking: Asking = .Waiting
+    since_ns: u64 = 0
+}
+
+priv fn App.version_at(app: App, of: project.EngineAt) -> Option<u64> {
+    for i in 0..app.versions.len() { if app.versions[i].of.engine == of.engine && app.versions[i].of.at == of.at { return .Some(i) } }
+    .None
+}
+
+/// The version to show, or "" while nobody knows it.
+fn App.version_of(app: App, of: project.EngineAt) -> str {
+    match app.version_at(of) {
+        .Some(i) => if !of.file.is_empty() && project.has_one_file(of.engine) && of.file != app.versions[i].file { "" } else { app.versions[i].text.clone() },
+        .None => "",
+    }
+}
+
+fn want_version(mut app: App, of: project.EngineAt, now_ns: u64) {
+    match app.version_at(of) {
+        .Some(i) => {
+            if app.versions[i].asking == .Done && elapsed(app.versions[i].since_ns, now_ns) > AGAIN_NS { app.versions[i].asking = .Waiting }
+        }
+        .None => app.versions.push(Version { of: of.clone() }),
+    }
+}
+
+/// Whether a question is open.
+fn App.asks(app: App) -> bool {
+    for v in app.versions { if v.asking != .Done { return true } }
+    false
+}
+
+/// Reads the answer when there is one, and asks the next question.
+fn ask_versions(mut app: App, now_ns: u64) needs { vein_host.AskSys, std.sys.Fs } {
+    for i in 0..app.versions.len() {
+        if app.versions[i].asking != .Asked { continue }
+        let out = std.buf.filled<u8>(ANSWER_CAP, 0)
+        let n: i32 = {
+            let into = std.buf.slice_mut<u8>(mut out, 0, ANSWER_CAP)
+            vein_host.AskSys.answer(mut into)
+        }
+        if n < 0 { return }
+        let bytes = std.bytes.Bytes.new()
+        for at in 0..n.to_u64() { bytes.push_byte(out.get(at)) }
+        let printed = bytes.into_str_lossy()
+        let text = project.version_in(printed)
+        let link = project.file_in(printed)
+        let file: str = try { std.sys.Fs.resolve(link)? } catch { std.sys.IoError { .. } => link.clone() }
+        app.versions[i].asking = .Done
+        app.versions[i].since_ns = now_ns
+        if text != app.versions[i].text || file != app.versions[i].file {
+            app.versions[i].text = move text
+            app.versions[i].file = move file
+            app.redraw = true
+        }
+    }
+    for i in 0..app.versions.len() {
+        if app.versions[i].asking != .Waiting { continue }
+        let of = app.versions[i].of.clone()
+        // A login shell where a new pane has one too, so that both find the same engines.
+        let how = if starts_login(app.program(), app.platform) { "-lic" } else { "-ic" }
+        let started = project.may_ask_in(of.at, app.home) && vein_host.AskSys.ask(std.bytes.of_str(app.program()).view_of(), std.bytes.of_str(how).view_of(), std.bytes.of_str(project.version_question(of.engine)).view_of(), std.bytes.of_str(of.at).view_of()) != 0
+        app.versions[i].asking = if started { .Asked } else { .Done }
+        app.versions[i].since_ns = now_ns
+        if started { return }
+    }
+}

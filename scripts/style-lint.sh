@@ -1,0 +1,15 @@
+#!/bin/bash
+# Checks the rules of this project that Blood has no lint for.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+failed=0
+fail() { echo "FAIL  $1" >&2; failed=1; }
+
+# Blood lets a package without rights ask its callers for them. `libs/layout` only calculates, and
+# `libs/project` only reads files, so they may not ask for more than that.
+asks() { grep -nE '\bneeds \{|\bextern service\b|\bprovide \{' "$@" /dev/null; }
+while read -r line; do fail "$line: libs/layout may not ask for anything"; done < <(asks $(ls libs/layout/*.blood | grep -v _tests))
+while read -r line; do fail "$line: libs/project may only ask for std.sys.Fs"; done < <(asks $(ls libs/project/*.blood | grep -v _tests) | grep -v 'needs { std\.sys\.Fs }')
+
+[ $failed = 0 ] && echo "ok    the style rules hold"
+exit $failed

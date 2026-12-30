@@ -403,7 +403,7 @@ static void copy_rows(struct WGPUTextureImpl *texture, const struct Place *from,
 }
 
 // The glyphs. `ui` thinks that there are 2048 rows of them, and nearly always the first 256 are enough.
-// ui_shader.wgsl gets a line that asks how many there are, see tools/build-shader.sh.
+// ui_shader.wgsl gets a line that asks how many there are, see scripts/build-shader.sh.
 static struct WGPUTextureImpl glyphs = { .is_glyphs = true };
 static bool no_glyphs;       // Nothing was written to it yet.
 

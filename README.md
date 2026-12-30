@@ -108,7 +108,7 @@ Each pane keeps up to 256 MB of pictures, counted unpacked, and drops the oldest
 
 ## The line at the bottom of a pane
 
-It shows the engine of the project you are in, with its version, and the Git branch. Vein knows Blood, Bun, Go, Node and Rust, each in its own colour. It looks for `package.blood`, `Cargo.toml`, `go.mod`, `bun.lock`, `bun.lockb`, `bunfig.toml` or `package.json`, from the pane's folder up to the top of the repository. Your home folder itself doesn't count. While a program such as `npm` or `cargo` runs, the line shows its engine instead.
+It shows the engine of the project you are in, with its version, and the Git branch. Vein knows Blood, Bun, Go, Node and Rust, each in its own colour. It looks for `package.blood`, `workspace.blood`, `Cargo.toml`, `go.mod`, `bun.lock`, `bun.lockb`, `bunfig.toml` or `package.json`, from the pane's folder up to the top of the repository. Your home folder itself doesn't count. While a program such as `npm` or `cargo` runs, the line shows its engine instead.
 
 The version is the one that a new pane in that folder would get. Vein asks your shell for it in the background, so it follows tools such as fnm, nvm and rustup. After `fnm use` in a pane, the line keeps the old version, and shows none while Node runs there. Vein never starts the running program itself to ask. It asks again after ten minutes. When a file such as `rust-toolchain.toml` names a path instead of a version, Vein doesn't ask, because that would start a program of the project's choice.
 

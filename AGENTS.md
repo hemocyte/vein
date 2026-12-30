@@ -1,4 +1,4 @@
-This is a Blood package (`package.blood` and `.blood` files). Read [docs/plan.md](docs/plan.md) first. New measurements go to the end of [docs/measurements.md](docs/measurements.md). When they change the current state, measure Vein, Alacritty and foot again in the same runs and update "Today" at the top of that file.
+This is a Blood workspace. `workspace.blood` pins the version of Blood, and the app is in `src`, with a folder for each part and the C code in `src/native`. All folders share the namespace `vein`. Read [docs/plan.md](docs/plan.md) first. New measurements go to the end of [docs/measurements.md](docs/measurements.md). When they change the current state, measure Vein, Alacritty and foot again in the same runs and update "Today" at the top of that file.
 
 - Run `blood guide` for syntax and `blood guide std` for signatures of the standard library.
 - Run `blood check`, `blood lint` and `tools/test.sh` after edits.
@@ -8,7 +8,7 @@ This is a Blood package (`package.blood` and `.blood` files). Read [docs/plan.md
 - `ui_shader.wgsl` is a copy of the shader in `ui`. `ui_shader.spv` is that one compiled. After a new Blood version, copy `linux/shaders.wgsl.inc` from its `ui` package again when `start.sh` says they differ, and run `tools/build-shader.sh`. Until then Vein opens no window, and says why.
 - The places of rows in the sidebar are in `tools/ui-test/lib.sh`, and most of these scripts read or click fixed places in the window. A change to the layout moves them all.
 - `signs.c`, `dead_keys.c`, `frame_wait.c`, `fast_start.c` and `vulkan_draw.c` stand in for library functions that `ui` and Blood's `pty` call (`fork` and `memset` among them), and `window_frame.c` uses the listeners that `frame_wait.c` sees. After a new Blood version, check that they still call the same ones. Vein says so on standard error, and `start.sh` fails, when the copy of the glyphs in `ui` is not 4 MB any more.
-- `.github/workflows/check.yml` builds and runs the unit tests and six window tests after a push. It names the Blood version and the commit of its installer, so change both along with `package.blood`.
+- `.github/workflows/check.yml` builds and runs the unit tests and six window tests after a push. It names the Blood version and the commit of its installer, so change both along with `workspace.blood`.
 - `tools/ui-test/lib.sh` makes the folder, the plain shell and the helpers of a window test. A new check has to fail on a Vein without the change, so run it on one: the scripts take the path of a `vein`.
 - `tools/test.c` tests the C files that need no window.
 - Vein has to start on Ubuntu 24.04, with glibc 2.39. `tools/check-glibc.sh` fails when `build/vein` needs a newer one, and names the functions. Run it after a change to a C file or a new Blood version. `terminal_speed.c` stands in for the two functions that Blood's standard library needs from glibc 2.42.

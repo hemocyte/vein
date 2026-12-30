@@ -1,8 +1,8 @@
 # Measurements
 
-"Today" is the current state. "History" has the old and new numbers, in the order they were taken, and [plan.md](plan.md) the decisions that came from them.
+"Today" is the current state. "History" has the old and new numbers, in the order they were taken, and [decisions.md](decisions.md) the decisions that came from them.
 
-Only the numbers in one table can be compared, because the same program varies between runs. Everything here was measured on an Intel i5-9500T with UHD 630 graphics, Ubuntu 26.04, in a 1920x1080 display without a screen at 60 Hz, with Alacritty and foot from Ubuntu's packages. Names of sections in quotes are in this file or in the plan.
+Only the numbers in one table can be compared, because the same program varies between runs. Everything here was measured on an Intel i5-9500T with UHD 630 graphics, Ubuntu 26.04, in a 1920x1080 display without a screen at 60 Hz, with Alacritty and foot from Ubuntu's packages. Names of sections in quotes are in this file or in decisions.md.
 
 ## Today, 30 December 2026
 

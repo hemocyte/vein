@@ -1,4 +1,4 @@
-This is a Blood package (`package.blood` and `.blood` files). Read [docs/plan.md](docs/plan.md) first. New measurements go to [docs/measurements.md](docs/measurements.md), and the current ones to the table at the top of the plan.
+This is a Blood package (`package.blood` and `.blood` files). Read [docs/plan.md](docs/plan.md) first. New measurements go to the end of [docs/measurements.md](docs/measurements.md). When they change the current state, measure Vein, Alacritty and foot again in the same runs and update "Today" at the top of that file.
 
 - Run `blood guide` for syntax and `blood guide std` for signatures of the standard library.
 - Run `blood check`, `blood lint` and `tools/test.sh` after edits.

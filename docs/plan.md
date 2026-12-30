@@ -24,24 +24,7 @@ Never: AI, accounts, telemetry, plugins, a settings window, an SSH client.
 
 ## Speed today
 
-Medians on an Intel i5-9500T with UHD 630 graphics, 29 December 2026, all with the same font in the settings. "Morning" is Vein before the work of that day:
-
-| | Vein | Morning | Alacritty |
-|---|---|---|---|
-| Start, ms | 16.5 | 25.6 | 67.1 |
-| Typing delay, full screen, ms | 2.03 | 2.08 | 2.63 |
-| Memory, MB | 17.1 | 23.0 | 59.1 |
-| Memory after 60 MB of text, MB | 43.6 | 37.7 | 111.7 |
-| Ten tabs with 10,000 lines each, MB | 51 | 198 | |
-| Graphics memory, MB | 30.4 | 31.9 | 27.5 |
-| Processor time per key, ms | 0.88 | 1.08 | |
-| Plain text, MB/s | 290 | 311 | 59 |
-| Coloured text, MB/s | 189 | 181 | 64 |
-| Unicode text, MB/s | 190 | 193 | 80 |
-
-Vein keeps 10,000 lines in this test. In the morning it kept only 4,500 of them. That took 12 MB less and made plain text 10% faster. About five seconds after the last output the history is packed, and the difference in memory is gone. Searching and splitting in a full first tab take longer too, because there are twice as many lines.
-
-[measurements.md](measurements.md) has how this was measured, and the numbers from before and after each step.
+The table "Today" at the top of [measurements.md](measurements.md) compares Vein with Alacritty and foot. The numbers from before and after each step are below it.
 
 ## Drawing fast
 

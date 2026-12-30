@@ -1,10 +1,36 @@
 # Measurements
 
-Old and new numbers, in the order they were taken. [plan.md](plan.md) has the current ones and the decisions that came from them.
+"Today" is the current state. "History" has the old and new numbers, in the order they were taken, and [plan.md](plan.md) the decisions that came from them.
 
 Only the numbers in one table can be compared, because the same program varies between runs. Everything here was measured on an Intel i5-9500T with UHD 630 graphics, Ubuntu 26.04, in a 1920x1080 display without a screen at 60 Hz, with Alacritty and foot from Ubuntu's packages. Names of sections in quotes are in this file or in the plan.
 
-## The prototype
+## Today, 30 December 2026
+
+Vein as of commit `ab685b3`, Alacritty 0.16.1 and foot 1.25.0. The best number in each row is bold, and also those too close to it to tell apart:
+
+| | Vein | Alacritty | foot |
+|---|---|---|---|
+| Typing delay, full screen, ms | **2.12** | 2.68 | **2.14** |
+| Typing delay, 800x600, ms | **2.06** | **2.04** | **2.15** |
+| Start, ms | 16.5 | 66.9 | **15.6** |
+| Memory, MB | 16.5 | 59.8 | **10.0** |
+| Memory right after 60 MB of text, MB | **42.8** | 119.5 | 60.9 |
+| The same, seven seconds later, MB | **22.6** | 119.5 | 60.8 |
+| Graphics memory, MB | 30.4 | 27.5 | **0** |
+| Plain text, MB/s | **289** | 59 | 78 |
+| Coloured text, MB/s | **192** | 65 | 86 |
+| Unicode text, MB/s | **181** | 79 | 48 |
+
+- foot starts about 1 ms sooner and needs less memory with an empty window. It draws without the graphics card, so it has no graphics memory.
+- Alacritty needs 3 MB less graphics memory than Vein.
+- Vein packs its history about five seconds after the last output. The other two keep theirs as it is.
+- Ten tabs with 10,000 lines each take 51 MB in Vein, measured on 29 December. Alacritty and foot have no tabs on Linux.
+
+All three ran in turn in the same runs, with Liberation Mono at the same size, 60 rows of 240 or 241 columns and 10,000 lines of history. foot keeps only 1,000 lines unless its settings say otherwise, and then needs less memory after a lot of text. The numbers are medians: 200 key presses for each typing delay, 40 starts, and six rounds of text. The keys were simulated, so the delay of a keyboard and a screen is not in them. Runs where something else used the machine were measured again.
+
+## History
+
+### The prototype
 
 Medians on an Intel i5-9500T with UHD 630 graphics, Ubuntu 26.04, a 1920x1080 display without a screen at 60 Hz. Vein 0.1.0 with Blood 0.0.25, Alacritty and foot from Ubuntu's packages. Keys were simulated, so keyboard and monitor delay are not in these numbers.
 
@@ -30,7 +56,7 @@ What takes the time:
 - About 80 of the first 110 ms go to `ui` opening the window. Fixed in part, see "Start time".
 - wgpu-native reserves graphics memory in large blocks. Only a changed build avoids it. Fixed, see "Start time".
 
-## Cause of the typing delay
+### Cause of the typing delay
 
 Full screen, medians, all variants in rotating order over four rounds:
 
@@ -45,7 +71,7 @@ At 800x600, both changes took Vein from 4.8 to 3.5 ms, against 3.2 ms for Alacri
 
 The test forced the smaller area from outside with a shim, because wgpu-native had no call for it. The clock of the graphics card wasn't fixed, because that needs root.
 
-## Tabs and splits
+### Tabs and splits
 
 Typing delay while the other pane prints without end, full screen at 60 Hz, medians of 60 key presses, all in rotating order:
 
@@ -58,11 +84,11 @@ Typing delay while the other pane prints without end, full screen at 60 Hz, medi
 
 The first row comes from an earlier run than the others. `ui` builds a frame and then waits until the screen can take it, so a letter typed during that wait goes out one frame later. With an idle split, or with one pane, typing is as fast as before. Start time, memory and text speed did not change beyond the noise of the measurement.
 
-## Settings file
+### Settings file
 
 With a settings file, start time and typing delay are the same as before: 141 against 144 ms, and 5.7 ms for both.
 
-## Themes
+### Themes
 
 Full screen, medians of 100 key presses in rotating order:
 
@@ -73,26 +99,26 @@ Full screen, medians of 100 key presses in rotating order:
 | Theme `nord`, two triangles | 5.76 |
 | Alacritty | 4.62 |
 
-## Links
+### Links
 
 Typing delay full screen, medians of 100 key presses: 5.72 ms before, 5.71 ms after.
 
-## Pictures
+### Pictures
 
 Typing delay full screen, medians of 100 key presses: 5.73 ms before, 5.72 ms after, 6.54 ms next to a full HD picture. Start time and memory without pictures did not change.
 
-## Changed rows
+### Changed rows
 
 | Medians | Before | After | Alacritty |
 |---|---|---|---|
 | Full screen, 400 key presses, ms | 5.64 | 4.52 | 4.64 |
 | 800x600, 100 key presses, ms | 3.75 | 2.35 | 2.11 |
 
-## Changed rows, later runs
+### Changed rows, later runs
 
 The difference to Alacritty is smaller than the noise. In a later run of 100 key presses Vein took 4.08 ms and Alacritty 3.41 ms.
 
-## Start time
+### Start time
 
 This is from before "Fine-tuning", which took the start from 55 to 24 ms and changed wgpu-native further.
 
@@ -107,7 +133,7 @@ What was left of the start: about 12 ms for the shaders and pipelines of `ui`, a
 
 The same program varies by 20 ms between runs, so only the order within one run can be compared. The first column of the last row is from the prototype.
 
-## Fine-tuning
+### Fine-tuning
 
 Four rounds, one each for start, memory, typing and text, 28 December 2026. Medians, and the programs in one row always took turns in the same runs:
 
@@ -126,7 +152,7 @@ Four rounds, one each for start, memory, typing and text, 28 December 2026. Medi
 
 One core was kept busy during these runs. Otherwise the processor falls asleep between two starts or key presses, and the same program varies by 16 ms in start time and 1 ms in typing. With it, two copies of one program differ by about 1 ms and 0.05 ms. "Start after a pause" is without it. The typing delays in the sections above were measured the old way, so don't compare them with these.
 
-## Sidebar and pinned tabs
+### Sidebar and pinned tabs
 
 The numbers are from before the panels. Medians against the version without a sidebar, measured as under "Fine-tuning":
 
@@ -139,7 +165,7 @@ The numbers are from before the panels. Medians against the version without a si
 
 An idle window uses no measurable processor time in any of the three.
 
-## Panels
+### Panels
 
 Medians in ms unless noted, 1920x1080, measured as under "Fine-tuning". Two copies of one program differ by about 0.1 ms in typing:
 
@@ -162,7 +188,7 @@ The first version cleared the window to `ui`'s grey and filled the ground and th
 
 Resizing changed neither the start nor the typing delay.
 
-## Daily use
+### Daily use
 
 Before and after, medians, the same font in both, two copies of each in alternating order:
 
@@ -178,7 +204,7 @@ Before and after, medians, the same font in both, two copies of each in alternat
 
 Only the start differs by more than two copies of one program do. In an earlier run, typing took 2.31 ms with ten emoji in the sidebar and 2.39 ms without them.
 
-## Missing signs and own shortcuts
+### Missing signs and own shortcuts
 
 Medians, the same font in both, two copies of each in alternating order:
 
@@ -200,7 +226,7 @@ The last row grows because that text has signs the font lacks, and Vein now open
 | Single emoji | 2.50 | 2.56 |
 | Letters such as æ and é | 2.90 | 2.91 |
 
-## Line with the engine and moving sidebar
+### Line with the engine and moving sidebar
 
 Medians before and after both, two copies of each in alternating order:
 
@@ -213,7 +239,7 @@ Medians before and after both, two copies of each in alternating order:
 | Unicode text, MB/s | 187, 193 | 194, 189 |
 | Memory, MB | 22.2, 22.3 | 22.7, 22.6 |
 
-## After the review, 29 December 2026
+### After the review, 29 December 2026
 
 Medians, before and after the changes that came from a review of the whole code. The copies took turns:
 
@@ -228,7 +254,7 @@ Medians, before and after the changes that came from a review of the whole code.
 
 An idle window uses no measurable processor time, before and after.
 
-## Without wgpu-native, 29 December 2026
+### Without wgpu-native, 29 December 2026
 
 Vein's own layer on Vulkan (`vulkan_*.c`) against wgpu-native with twelve patches. Two runs each, all three programs in turn, with the same font:
 
@@ -256,7 +282,7 @@ Vein's own layer on Vulkan (`vulkan_*.c`) against wgpu-native with twelve patche
 
 Pictures of the same 18 very full screens are the same to the last pixel, under Wayland, under X11 (Xwayland) and drawn by the processor. So are 27 others at 100%, 150% and 200%, with splits, the sidebar, a picture, emoji, the search, a light theme, a message, and after another window size.
 
-## Long histories, 29 December 2026
+### Long histories, 29 December 2026
 
 What 10,000 lines cost in `vt`, in kB, and how long one page of 256 kB takes. A line takes room for the whole width of the window:
 
@@ -278,7 +304,7 @@ What 10,000 lines cost in `vt`, in kB, and how long one page of 256 kB takes. A 
 
 Vein leaves the pane on screen to `ui`, which packs it after three quiet seconds. Packing it also while it goes on printing was tried, with 10,000 lines in it. That took 23 MB instead of 42, but a search letter then took 25 ms instead of 14, and a new font size 22 ms instead of 10.
 
-## Quiet windows, keys and scrolling, 29 December 2026
+### Quiet windows, keys and scrolling, 29 December 2026
 
 Processor time in ms, medians. "Before" already draws without wgpu-native and packs hidden tabs. The last two rows are ms per second, measured once:
 
@@ -295,12 +321,12 @@ Processor time in ms, medians. "Before" already draws without wgpu-native and pa
 - `ui` drew a frame for every blink of the cursor, also when the cursor doesn't blink. That was nearly all of the time in the last two rows. The sections above call an idle window free, but this closer look found that it wasn't.
 - `ui` asks the driver about a frame that it has just sent, which takes 0.18 ms. Vein now leaves that question out.
 - Without those frames, the memory of a sent picture stayed until the next key. With a picture of 1600x900 on the screen that was 42.4 MB of graphics memory instead of 36.6. Vein now frees it while nothing is drawn, so it is 36.6 MB again.
-- Typing above a pane that prints without end: 13.0 to 12.1 ms at 60 Hz and 3.9 to 2.7 ms at 144 Hz, 300 keys, from reading that pane for a shorter time. The last section has what came after that.
+- Typing above a pane that prints without end: 13.0 to 12.1 ms at 60 Hz and 3.9 to 2.7 ms at 144 Hz, 300 keys, from reading that pane for a shorter time. "Whole histories, and typing next to a flood" has what came after that.
 - The start, the typing delay with one pane, memory and text speed stayed the same.
 - At 3840x2160 a key takes 2.1 ms to the screen, in Alacritty 5.5. At 144 Hz it is 1.7 and 2.5 ms.
 - Of 4,500 keys, 7 took longer than 9 ms. In most of them a thread waited for a processor core, or the measuring tool wrote to the disk.
 
-## Starting sooner, 29 December 2026
+### Starting sooner, 29 December 2026
 
 The first column is the main branch, the second the branch before these changes. Medians, all programs in turn, with a font in the settings, on an Intel card:
 
@@ -328,7 +354,7 @@ Tried, and not worth it:
 - Making the surface of the window before the device, with the fonts on two threads: 15.6 ms both ways. The main thread waits for Fontconfig then.
 - Reading the driver ahead from the disk: 58.2 ms before and 56.2 ms after when nothing is in memory, but 16.9 and 17.1 ms when it is.
 
-## Real programs, 29 December 2026
+### Real programs, 29 December 2026
 
 Programs were recorded once in a window of 241 or 213 columns and then played back at their own pace, with the font and colours of the settings. The recordings of an agent, a progress bar, small output and a spinner are made up. The agent marks its pictures with mode 2026. Before and after the changes, with Alacritty next to it, on an Intel card at 60 Hz. Processor and graphics time are in ms for the whole recording of 3 or 4 seconds:
 
@@ -371,7 +397,7 @@ Tried, and left out:
 - 30 frames a second for steady output: 40% less processor time for the agent at 60 pictures a second and for small output, 27% less for tmux. But text comes 17 ms later on average.
 - Leaving out frames where nothing changed: only vim has them, 13 of 71. It saves 6% of the graphics time and nothing of Vein's processor time.
 
-## Whole histories, and typing next to a flood, 29 December 2026
+### Whole histories, and typing next to a flood, 29 December 2026
 
 The first tab now keeps all lines from the settings. 12,000 numbered lines in a full-screen window: before, the oldest one left was 7,425, now it is 1,350. The other pane in the second table prints without end, with 180 keys typed above it:
 
@@ -401,3 +427,22 @@ More lines also take longer to go through. In the first tab, with 10,000 coloure
 | Another font size | 8.7 | 11.3 |
 
 A key, a scroll step, going to another tab and ten tabs together (50 MB) stay the same.
+
+### The whole day, 29 December 2026
+
+Medians on an Intel i5-9500T with UHD 630 graphics, 29 December 2026, all with the same font in the settings. "Morning" is Vein before the work of that day:
+
+| | Vein | Morning | Alacritty |
+|---|---|---|---|
+| Start, ms | 16.5 | 25.6 | 67.1 |
+| Typing delay, full screen, ms | 2.03 | 2.08 | 2.63 |
+| Memory, MB | 17.1 | 23.0 | 59.1 |
+| Memory after 60 MB of text, MB | 43.6 | 37.7 | 111.7 |
+| Ten tabs with 10,000 lines each, MB | 51 | 198 | |
+| Graphics memory, MB | 30.4 | 31.9 | 27.5 |
+| Processor time per key, ms | 0.88 | 1.08 | |
+| Plain text, MB/s | 290 | 311 | 59 |
+| Coloured text, MB/s | 189 | 181 | 64 |
+| Unicode text, MB/s | 190 | 193 | 80 |
+
+Vein keeps 10,000 lines in this test. In the morning it kept only 4,500 of them. That took 12 MB less and made plain text 10% faster. About five seconds after the last output the history is packed, and the difference in memory is gone. Searching and splitting in a full first tab take longer too, because there are twice as many lines.

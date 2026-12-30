@@ -51,8 +51,8 @@ fn engine_running(file: str) -> Option<Engine> {
 
 /// The files that give a project away. Tools of other languages often need a `package.json` too, so that
 /// one comes last.
-priv const MARKS: [(str, Engine); 7] = [
-    ("package.blood", .Blood), ("Cargo.toml", .Rust), ("go.mod", .Go),
+priv const MARKS: [(str, Engine); 8] = [
+    ("package.blood", .Blood), ("workspace.blood", .Blood), ("Cargo.toml", .Rust), ("go.mod", .Go),
     ("bun.lock", .Bun), ("bun.lockb", .Bun), ("bunfig.toml", .Bun), ("package.json", .Node),
 ]
 

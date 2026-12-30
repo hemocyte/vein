@@ -17,3 +17,12 @@ test "other programs have no engine" {
     assert engine_running("/usr/bin/zsh") == .None
     assert engine_running("/home/node/vim") == .None
 }
+
+test "the top of a Blood workspace is a Blood project" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/code/vein/.git")?
+        std.sys.Fs.make_dir_all("/code/vein/docs")?
+        std.sys.write_text("/code/vein/workspace.blood", "")?
+        assert project_engine("/code/vein/docs", "/home/me") == .Some(EngineAt { engine: .Blood, at: "/code/vein" })
+    }
+}

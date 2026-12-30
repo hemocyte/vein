@@ -1,10 +1,10 @@
 // Tests of the C files that need no window: reading ahead, asking a program for something, which rows a
 // frame draws, and the speed of a terminal.
 // tools/test.sh builds and runs it.
-#include "../read_ahead.c"
-#include "../open.c"
-#include "../changed_area.c"
-#include "../terminal_speed.c"
+#include "../src/native/read_ahead.c"
+#include "../src/native/open.c"
+#include "../src/native/changed_area.c"
+#include "../src/native/terminal_speed.c"
 #include <stdio.h>
 
 static int failed;

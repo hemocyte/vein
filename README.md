@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" width="128" alt="The logo of Vein, a prompt and a cursor">
+
 # Vein
 
 A small, fast terminal for Ubuntu and macOS, written in [Blood](https://blood-lang.org).

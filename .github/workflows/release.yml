@@ -1,8 +1,11 @@
 name: Release
 
-# release-please keeps a pull request with the next version. When that's merged, the same run makes
+# Birgus keeps a pull request with the next version. When that's merged, the same run makes
 # the tag and a draft release, builds and tests Vein, and publishes. docs/releasing.md has more.
-on:
+#
+# Only the job `birgus` waits for other runs. If the whole workflow did, a release that's stuck in a later
+# job would also stop the updates of the release pull request.
+on: # zizmor: ignore[concurrency-limits]
   push:
     branches: [main]
   # For the first time, when there's an App but nothing new on main.
@@ -15,24 +18,28 @@ defaults:
     # Unlike the default, this fails when any command in a pipe does.
     shell: bash
 
-concurrency:
-  group: release
-  cancel-in-progress: false
-  queue: max
-
 jobs:
-  release-please:
+  # The only job with the App's token. It runs only the released Birgus, and the action checks where that
+  # comes from.
+  birgus:
     name: Release pull request, tag and draft
     # The variable is there once the GitHub App is.
     if: github.ref == 'refs/heads/main' && vars.RELEASE_APP_CLIENT_ID != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # One at a time, and the others wait. The jobs after this one don't hold them up.
+    concurrency:
+      group: birgus
+      cancel-in-progress: false
+      queue: max
     # Only main can use it, and the App only trusts this workflow in it.
     environment: release
     permissions:
       id-token: write # to log in as the App
+      contents: read # to check out
     outputs:
-      tag: ${{ steps.release.outputs.tag }}
+      tag: ${{ steps.birgus.outputs.tag }}
+      releases: ${{ steps.birgus.outputs.releases }}
     steps:
       # A pull request made with the workflow's own token wouldn't start CI.
       - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
@@ -40,28 +47,35 @@ jobs:
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           permission-contents: write
-          permission-issues: write
           permission-pull-requests: write
-      # Also finds the draft release of this commit, which the other jobs are for.
-      - uses: hemocyte/.github/actions/release-please@49e9136ecc24b9b19838de623f99b74e14c25c3d # v0.2.0
-        id: release
+      # The newest main, also when this job had to wait.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: hemocyte/birgus@901329f09018b79c5fab6bb3f5433ad86eb44413 # v0.1.0
+        id: birgus
+        with:
+          command: release
           token: ${{ steps.app.outputs.token }}
 
   build:
     name: Build
-    needs: release-please
-    if: needs.release-please.outputs.tag != ''
+    needs: birgus
+    if: needs.birgus.outputs.tag != ''
     # A program from here also starts on Ubuntu 24.04, which scripts/check-glibc.sh makes sure of.
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
       contents: read
     env:
-      TAG: ${{ needs.release-please.outputs.tag }}
+      TAG: ${{ needs.birgus.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The commit of the release. main may have newer ones.
+          ref: refs/tags/${{ needs.birgus.outputs.tag }}
           persist-credentials: false
       - run: scripts/check-version.py "$TAG"
       - run: scripts/lib/set-up-runner.sh
@@ -79,7 +93,7 @@ jobs:
   # The only job that can write. It doesn't run anything from the repository or the archives.
   publish:
     name: Publish
-    needs: [release-please, build]
+    needs: [birgus, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -87,7 +101,9 @@ jobs:
       id-token: write # to sign the attestations
       attestations: write # to store them
     env:
-      TAG: ${{ needs.release-please.outputs.tag }}
+      TAG: ${{ needs.birgus.outputs.tag }}
+      # Not for a prerelease.
+      LATEST: ${{ fromJSON(needs.birgus.outputs.releases)[0].latest }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
@@ -103,7 +119,7 @@ jobs:
           subject-checksums: dist/SHA256SUMS
       # Nothing can change after publishing, so that comes last.
       - run: gh release upload "$TAG" --clobber dist/*
-      - run: gh release edit "$TAG" --draft=false
+      - run: gh release edit "$TAG" --draft=false --latest="$LATEST"
 
   # The release is done by now. If this fails, the daily build of the site picks it up.
   site:

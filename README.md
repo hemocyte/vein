@@ -14,8 +14,6 @@ Vein is a prototype. It runs on Ubuntu 24.04 and 26.04, with an Intel or AMD pro
 
 Download Vein, and check it before you use it. The last line checks that a workflow of this repository built it, and needs the [GitHub CLI](https://cli.github.com).
 
-<!-- x-release-please-start-version -->
-
 ```sh
 version=0.1.0
 curl -fLO "https://github.com/hemocyte/vein/releases/download/v$version/vein-$version-linux-x64.tar.gz"
@@ -23,8 +21,6 @@ curl -fLO "https://github.com/hemocyte/vein/releases/download/v$version/SHA256SU
 sha256sum --check SHA256SUMS
 gh attestation verify "vein-$version-linux-x64.tar.gz" --repo hemocyte/vein
 ```
-
-<!-- x-release-please-end -->
 
 Then install the libraries that it needs, which a desktop has most of, and Vein itself for you alone:
 

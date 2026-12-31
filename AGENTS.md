@@ -26,7 +26,7 @@ scripts/site-pictures.sh         # takes the pictures for the documentation agai
 
 - **Never start a test Vein outside of `scripts/compositor.sh` or `scripts/mutter.sh`.** It changes the user's pinned tabs.
 - The title of a pull request has to be a [conventional commit](https://www.conventionalcommits.org), such as `fix: ...`. It becomes the commit message and the line in the changelog.
-- Keep the version in all files as it is. release-please changes it, and [docs/releasing.md](docs/releasing.md) explains how.
+- Keep the version in all files as it is, and don't write in `CHANGELOG.md`. Birgus changes both, and [docs/releasing.md](docs/releasing.md) explains how.
 - Speed wins. A feature that measurably slows typing or start is fixed or dropped, so run `scripts/bench-check.py --vs` with the Vein from before a change to the window loop or to drawing.
 - Before a pull request, run `scripts/check.py --quick` and the window tests for what you changed.
 - A new check has to fail on a Vein without the change. `scripts/test-window.sh --vein PATH` runs it on one.

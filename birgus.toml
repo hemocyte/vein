@@ -1,0 +1,20 @@
+# How Vein releases. https://github.com/hemocyte/birgus/blob/main/docs/plan.md#configuration explains the keys.
+draft = true # so that the workflow can add the programs before it's published
+
+[[files]]
+path = "packages/*/package.blood"
+text = 'version: "{version}"'
+
+[[files]]
+path = "packages/vein/args.blood"
+text = 'VERSION: str = "{version}"'
+
+[[files]]
+path = "README.md"
+text = "version={version}"
+stable = true # a prerelease doesn't change this file
+
+[[files]]
+path = "docs/site/install.md"
+text = "version={version}"
+stable = true

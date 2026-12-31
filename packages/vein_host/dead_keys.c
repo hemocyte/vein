@@ -2,6 +2,8 @@
 // ~ and then / give ~/ as on a Mac. `ui` would type nothing at all. And remembers which sign a key gives with
 // Shift: `ui` reports Ctrl+Shift with the sign that the key gives alone, and a shortcut such as Ctrl+/ needs
 // Shift on some keyboards.
+// Blood: `ui` does both on purpose. Other programs under X11 drop the two signs too, and terminals want the
+// sign without Shift.
 #if defined(__linux__)
 #define _GNU_SOURCE
 #endif

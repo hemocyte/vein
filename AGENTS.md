@@ -1,6 +1,6 @@
 # Vein
 
-A small, fast terminal for Ubuntu and Apple Silicon Macs, written in **Blood**. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) maps the code: read it before you move things. [docs/decisions.md](docs/decisions.md) has the reasons behind the code you're about to change, and [docs/plan.md](docs/plan.md) what comes next.
+A small, fast terminal for Ubuntu and Apple Silicon Macs, written in **Blood**. [docs/architecture.md](docs/architecture.md) maps the code: read it before you move things. [docs/decisions.md](docs/decisions.md) has the reasons behind the code you're about to change, and [docs/plan.md](docs/plan.md) what comes next.
 
 ## Commands
 
@@ -35,7 +35,7 @@ scripts/site-pictures.sh         # takes the pictures for the documentation agai
 - Vein has to start on Ubuntu 24.04, with glibc 2.39. `scripts/check-glibc.sh` fails when it needs a newer one, and names the functions.
 - `scripts/build-shader.sh` writes `ui_shader.spv` and `ui_shader.sums`. Don't edit those.
 - New measurements go to the end of [docs/measurements.md](docs/measurements.md). When they change the current state, measure Vein, Alacritty and foot again in the same runs and update "Today" at the top of that file and [docs/site/speed.mdx](docs/site/speed.mdx).
-- For a newer Blood, follow the [steps in the architecture](docs/ARCHITECTURE.md#a-newer-blood).
+- For a newer Blood, follow the [steps in the architecture](docs/architecture.md#a-newer-blood).
 - [docs/site](docs/site) has the pages for users. Change them together with a shortcut, a setting or anything else they describe, and give a new setting a row in [settings.md](docs/site/settings.md) and a place in [config.toml](docs/config.toml).
 
 ## Window tests

@@ -2,7 +2,9 @@
 // leaves that to every program, and `ui` has no calls for it. `ui` makes the window through libwayland,
 // and frame_wait.c sees every listener that it adds, so the window, the seat and the pointer are found
 // there. The pointer shapes come from here too, because `ui` has none for the corners.
+// Blood: hemocyte/.github#31.
 // It also counts key presses, so that holding a shortcut doesn't answer the question before closing.
+// Blood: hemocyte/.github#32.
 #include <stdint.h>
 #if defined(__linux__)
 #include <stdbool.h>

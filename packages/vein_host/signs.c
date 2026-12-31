@@ -1,5 +1,6 @@
 // Finds the signs that the font lacks in the other fonts of the system. `ui` looks in one more font only,
 // and shows a box for what that one lacks too. On a Mac `ui` asks the system, which knows all fonts.
+// Blood: hemocyte/.github#36.
 #if defined(__linux__)
 #define _GNU_SOURCE
 #endif

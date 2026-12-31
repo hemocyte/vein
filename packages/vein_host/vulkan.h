@@ -7,6 +7,7 @@
 // `ui` is the only caller, and it makes one renderer with one window. So the state is in plain
 // variables, and what `ui` does with every handle is known. The list of its 64 functions is what the
 // linker asks for: a new version of `ui` that needs another one doesn't link.
+// Blood: hemocyte/.github#39. With wgpu-native, `ui` starts slowly and redraws the whole window for every change.
 #pragma once
 #define VK_NO_PROTOTYPES
 #define VK_USE_PLATFORM_WAYLAND_KHR

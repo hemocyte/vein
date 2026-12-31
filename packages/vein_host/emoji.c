@@ -1,5 +1,6 @@
 // Draws an emoji from the colour font of the system. `ui` does that on a Mac, but on Linux it only has
 // room for letters of one colour.
+// Blood: hemocyte/.github#34.
 #include <stdint.h>
 #include <stddef.h>
 #if defined(__linux__)

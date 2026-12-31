@@ -1,5 +1,6 @@
 // Lets a Vein built on a new Ubuntu start on Ubuntu 24.04 too. Blood's standard library compares the speeds of
 // two terminal modes, and glibc 2.42 has new versions of these functions that no older glibc has.
+// Blood: this isn't a mistake there. A program that is built with a new glibc gets the new versions.
 #if defined(__linux__)
 #include <termios.h>
 

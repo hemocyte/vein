@@ -24,4 +24,4 @@ jobs:
       actions: write # to restart the jobs
       checks: read # to read why a job stopped
     steps:
-      - uses: hemocyte/.github/actions/restart-run@a4e21d9310dcd256d2c93462d1ff80624b07d4cf # v0.1.0
+      - uses: hemocyte/.github/actions/restart-run@49e9136ecc24b9b19838de623f99b74e14c25c3d # v0.2.0

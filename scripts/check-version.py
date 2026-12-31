@@ -17,9 +17,10 @@ def found(pattern, *paths):
 # release-please only changes a line with this comment.
 vein = found(r'(?m)(?:version: |VERSION: str = )"(.*?)" // x-release-please-version$',
              ROOT / "packages/vein/args.blood", *sorted(ROOT.glob("packages/*/package.blood")))
-# And every version in such a block of the README.
-for block in re.findall(r"(?s)x-release-please-start-version -->(.*?)<!-- x-release-please-end", (ROOT / "README.md").read_text()):
-    vein |= {f"README.md, version {i}": x for i, x in enumerate(re.findall(r"\d+\.\d+\.\d+", block), 1)}
+# And every version in such a block of these files.
+for name in ("README.md", "docs/site/install.md"):
+    blocks = "".join(re.findall(r"(?s)x-release-please-start-version(.*?)x-release-please-end", (ROOT / name).read_text()))
+    vein |= {f"{name}, version {i}": x for i, x in enumerate(re.findall(r"\d+\.\d+\.\d+", blocks) or [None], 1)}
 # This has the last release, so it's empty before the first.
 if released := json.loads(MANIFEST.read_text()).get("."):
     vein[MANIFEST.name] = released

@@ -11,6 +11,7 @@
     ".": {
       "extra-files": [
         "README.md",
+        "docs/site/install.md",
         "packages/vein/args.blood",
         { "type": "generic", "path": "packages/*/package.blood", "glob": true }
       ]

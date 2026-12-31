@@ -58,6 +58,19 @@ jobs:
       - run: scripts/install-toolchain.sh && clang --version
       - run: scripts/check.py --quick
 
+  # Builds the whole site with the pages in docs/site.
+  docs:
+    name: Documentation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hemocyte/.github/actions/check-docs@49e9136ecc24b9b19838de623f99b74e14c25c3d # v0.2.0
+
   # The title becomes the commit on main, which release-please reads.
   title:
     name: Title of the pull request
@@ -66,14 +79,14 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - uses: hemocyte/.github/actions/check-title@a4e21d9310dcd256d2c93462d1ff80624b07d4cf # v0.1.0
+      - uses: hemocyte/.github/actions/check-title@49e9136ecc24b9b19838de623f99b74e14c25c3d # v0.2.0
 
   # The only check that main requires. A job that was skipped counts as passed on GitHub, so this says
   # which ones may be skipped.
   passed:
     name: CI passed
     if: always()
-    needs: [ubuntu, mac, title]
+    needs: [ubuntu, mac, docs, title]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -94,5 +107,6 @@ jobs:
           }
           expect ubuntu true
           expect mac "$MAC"
+          expect docs true
           expect title "$PULL_REQUEST"
           exit "$status"

@@ -10,12 +10,45 @@ These help most:
 
 ## Make a change
 
-1. Set up as the README says under [Build on Ubuntu](README.md#build-on-ubuntu) or [on a Mac](README.md#build-on-a-mac). For the window tests, also run `scripts/setup.sh` once.
+1. Set up as [Build it yourself](docs/site/build.md) says. For the window tests, also run `scripts/setup.sh` once. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. Those tests also need `jq`, and the one in GNOME's window manager `python3-gi` and `scripts/setup.sh --gnome`.
 2. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says where things are, and [AGENTS.md](AGENTS.md) has the rules and which window test belongs to which change. They count for people too.
 3. Never start a test Vein by itself. It uses the pinned tabs of the one you work with. `scripts/compositor.sh` starts it in a display of its own.
 4. Run `scripts/check.py --quick`, and the window tests for what you changed.
 5. Open a pull request. Its title becomes the commit message, so it has to be a [conventional commit](https://www.conventionalcommits.org): `fix: ...`, `feat: ...`, `perf: ...`, `docs: ...`, `test: ...`, `refactor: ...`, `build: ...`, `ci: ...`, `chore: ...`, `style: ...` or `revert: ...`. A `!` before the colon marks a breaking change.
 
 If you aren't a collaborator, CI waits for a maintainer to approve the run. If GitHub has no Mac free for 15 minutes, that check fails, and starts again by itself.
+
+## Tests
+
+`scripts/check.py` builds Vein and runs every test, and skips what your computer can't do. `scripts/check.py --quick` leaves out most window tests. GitHub runs the quick one for pull requests and for `main`, on Ubuntu without a graphics card and on a Mac. It also builds the documentation with the pages of the pull request.
+
+## Speed
+
+`scripts/bench.sh` compares Vein with Alacritty and foot, and `scripts/bench-check.py` compares it with the numbers in `bench/baseline.json`. Both only work on Linux:
+
+```sh
+scripts/bench.sh start 8       # start time and memory
+scripts/bench.sh latency 1     # from a key press to the changed picture
+scripts/bench.sh speed 3       # how fast it reads text
+VEIN_SIZE=800x600 scripts/bench.sh latency 1
+```
+
+`VEIN_TRACE=1` makes Vein print when its window, fonts and first frame were ready.
+
+## Documentation
+
+[docs/site](docs/site) has the pages of [hemocyte.github.io/vein](https://hemocyte.github.io/vein/). A change to them is on the site after the next release. To look at it before, [run the site](https://github.com/hemocyte/hemocyte.github.io#look-at-it) with your copy.
+
+`scripts/site-pictures.sh` takes the pictures of Vein again, in a display without a screen. Run it when Vein looks different.
+
+The rest of [docs](docs) is for people who work on Vein:
+
+- [Architecture](docs/ARCHITECTURE.md): where things are, and what Vein works around in Blood
+- [Decisions](docs/decisions.md): what Vein does and why
+- [Measurements](docs/measurements.md): all numbers
+- [Plan](docs/plan.md): what comes next
+- [Releases](docs/releasing.md): how a version comes out
+
+## Conduct
 
 The [code of conduct](https://github.com/hemocyte/.github/blob/main/CODE_OF_CONDUCT.md) counts here too.

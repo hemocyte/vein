@@ -1,0 +1,24 @@
+# How https://hemocyte.github.io/vein/ looks, and the order of its pages. The README of
+# https://github.com/hemocyte/hemocyte.github.io explains the fields.
+name = "Vein"
+description = "A small, fast terminal for Ubuntu and macOS."
+
+[colors]
+dark = "#10201a"
+bright = "#a6ddb1"
+
+[[sidebar]]
+label = "Start"
+pages = ["install", "build", "shortcuts"]
+
+[[sidebar]]
+label = "Use it"
+pages = ["tabs", "window", "links-and-pictures", "info-bar"]
+
+[[sidebar]]
+label = "Configuration"
+pages = ["settings", "themes", "fonts"]
+
+[[sidebar]]
+label = "About"
+pages = ["speed"]

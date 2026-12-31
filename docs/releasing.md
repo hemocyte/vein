@@ -4,7 +4,7 @@
 2. [release-please](https://github.com/googleapis/release-please) keeps a pull request open with the next version, the changelog, and the version in every file that has one. `feat`, `fix` and `perf` commits and breaking changes lead to a release, and others wait for the next one.
 3. Before you merge that one, run `scripts/check.py` on a computer with a graphics card. GitHub has none, and only runs the quick check.
 4. Merge it when you want to release.
-5. The workflow [release.yml](../.github/workflows/release.yml) makes the tag and a draft release. It builds and tests Vein on Ubuntu 26.04, adds the archive, `SHA256SUMS` and an attestation, and publishes.
+5. The workflow [release.yml](../.github/workflows/release.yml) makes the tag and a draft release. It builds and tests Vein on Ubuntu 26.04, adds the archive, `SHA256SUMS` and an attestation, and publishes. Then it starts the build of [the documentation](https://hemocyte.github.io/vein/), which shows the pages of the newest release.
 
 Nothing can change in a release after it's published, and nobody can move or delete its tag.
 
@@ -17,9 +17,10 @@ The workflow needs a GitHub App, which [hemocyte/.github](https://github.com/hem
 - **Before the tag exists**, fix the cause in a pull request. The next push to `main` tries again.
 - **After the tag exists, and the code is fine**, open the run and choose "Re-run failed jobs".
 - **After the tag exists, and the code is wrong**, delete the draft release and fix it in a pull request. The fix gets the next patch version, because the tag has to stay.
+- **When only the job for the documentation failed**, the release is fine. The site is also built once a day.
 
 ## Where the version is
 
-`scripts/check-version.py` looks at every place. release-please finds them by the comment `x-release-please-version`, or in the README by the comments around a block. It changes every version number in such a block.
+`scripts/check-version.py` looks at every place. release-please finds them by the comment `x-release-please-version`, or in the README and [docs/site/install.md](site/install.md) by the comments around a block. It changes every version number in such a block.
 
 The changelog starts after commit d49c05f, which `bootstrap-sha` in `release-please-config.json` names. The titles before that aren't conventional commits.

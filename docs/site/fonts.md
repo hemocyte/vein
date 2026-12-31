@@ -12,6 +12,8 @@ font_size = 14
 
 `fc-list :mono family` lists the monospaced fonts that you have on Ubuntu.
 
+When that font isn't installed or isn't monospaced, a bar at the bottom of the window says so, and Vein keeps the font it had.
+
 Without a `font`, Vein takes the monospaced font of the system. When that one has no bold, it takes the first of these that is installed with regular, bold, italic and bold italic: DejaVu Sans Mono, Ubuntu Sans Mono, Ubuntu Mono, JetBrains Mono, Liberation Mono, FreeMono.
 
 When a font has no bold or italic of its own, Vein shows normal letters instead.

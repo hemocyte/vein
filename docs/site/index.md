@@ -18,7 +18,7 @@ Vein is a terminal written in [Blood](https://blood-lang.org). It answers a key 
 - [Splits](window.md), and a search through everything a pane has kept.
 - [Links and pictures](links-and-pictures.md), with the Kitty protocol and Sixel.
 - [A line below each pane](info-bar.md) with the engine of the project, its version and the Git branch.
-- [One settings file](settings.md), which counts as soon as you save it, and [twelve themes](themes.md).
+- [One settings file](settings.md), whose changes show within about a second, and [twelve themes](themes.md).
 
 It won't get AI, accounts, telemetry, plugins, a settings window or an SSH client. A feature that measurably slows down typing or the start is fixed or dropped.
 

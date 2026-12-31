@@ -6,26 +6,26 @@ A small, fast terminal for Ubuntu and Apple Silicon Macs, written in **Blood**. 
 
 ```sh
 scripts/install-toolchain.sh     # the pinned Blood, in a folder that all checkouts share
-scripts/setup.sh                 # sway and what the window tests need, once. --gnome gets GNOME's window manager
-scripts/build.sh                 # builds build/vein
-scripts/check.py --quick         # everything but most window tests, and what GitHub runs
-scripts/check.py                 # everything
+scripts/setup                    # sway and what the window tests need, once. --gnome gets GNOME's window manager
+scripts/build                    # builds build/vein
+scripts/check --quick            # everything but most window tests, and what GitHub runs
+scripts/check                    # everything
 scripts/test.sh                  # the unit tests and those of the C files
 scripts/test-window.sh tabs keys # some window tests. --vein PATH tests another Vein
 scripts/blood.sh check           # the pinned Blood with the right C compiler: also lint, show, guide
 scripts/bench.sh latency 1       # Vein next to Alacritty and foot: start, latency or speed
 scripts/bench-check.py --vs PATH # whether Vein got slower than another one
-scripts/package.sh               # packs build/vein for a release, in dist/
+scripts/package                  # packs build/vein for a release, in dist/
 scripts/site-pictures.sh         # takes the pictures for the documentation again
 ```
 
-- `check.py` skips what the computer can't do, and says so. Its output is in `build/log`.
+- `scripts/check` skips what the computer can't do, and says so. Its output is in `build/log`.
 
 ## Rules
 
 - **Never start a test Vein outside of `scripts/compositor.sh` or `scripts/mutter.sh`.** It changes the user's pinned tabs.
 - Speed wins. A feature that measurably slows typing or start is fixed or dropped, so run `scripts/bench-check.py --vs` with the Vein from before a change to the window loop or to drawing.
-- Before a pull request, run `scripts/check.py --quick` and the window tests for what you changed.
+- Before a pull request, run `scripts/check --quick` and the window tests for what you changed.
 - A new check has to fail on a Vein without the change. `scripts/test-window.sh --vein PATH` runs it on one.
 - `packages/layout` only calculates, `packages/project` only reads files, and `packages/saved_tabs` only reads and writes the pinned tabs. They get what they need from their caller.
 - Code that needs neither `App` nor the window can be a package of its own. The rest belongs in a folder of `packages/vein`.
@@ -59,7 +59,7 @@ Each script in `tests/window` opens Vein in a display without a screen, presses 
 - After a new version of Blood, run all of them.
 - After a change to `vulkan_*.c`, also run Vein with Vulkan's validation layer and `VK_LAYER_VALIDATE_SYNC=1`, under Wayland and X11.
 - `lib.sh` has the places of the rows in the sidebar, and most scripts read or click fixed places. A change to the layout moves them all.
-- `VEIN_SOFTWARE=1` lets the processor draw. `VEIN_OWN_BUTTONS=1` shows the window buttons, and `check.py` runs `sidebar`, `dragging`, `names`, `info` and `changed` with them too. `VEIN_CONFIG_HOME` names a folder with settings.
+- `VEIN_SOFTWARE=1` lets the processor draw. `VEIN_OWN_BUTTONS=1` shows the window buttons, and `scripts/check` runs `sidebar`, `dragging`, `names`, `info` and `changed` with them too. `VEIN_CONFIG_HOME` names a folder with settings.
 - One with another seed: `scripts/lib/build-driver.sh`, then `VEIN_SIZE=900x600 scripts/compositor.sh tests/window/changed.sh build/vein 7`.
 
 <!-- hemocyte shared rules, version 0.4.0. Change them in hemocyte/.github, not here. -->

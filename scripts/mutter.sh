@@ -1,5 +1,5 @@
 #!/bin/bash
-# Starts GNOME's window manager without a screen, runs "$@" inside it, then stops it. `scripts/setup.sh --gnome`
+# Starts GNOME's window manager without a screen, runs "$@" inside it, then stops it. `scripts/setup --gnome`
 # gets it. There is no GNOME Shell, so no top bar and no dock.
 T=${VEIN_TOOLS:-$HOME/.cache/vein-tools}; M=$T/mutter
 if [ -z "${IN_MUTTER_BUS:-}" ]; then

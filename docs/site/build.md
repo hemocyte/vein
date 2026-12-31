@@ -37,13 +37,13 @@ It takes Apple silicon, macOS 15 or newer, and version 16.3 or newer of the Xcod
 
 ```sh
 scripts/install-toolchain.sh
-scripts/build.sh
+scripts/build
 ```
 
 The program is then at `build/vein`. There's no app for it yet.
 
 ## Without installing it
 
-`scripts/build.sh` only builds, also on Ubuntu, and leaves an installed Vein alone. Both use the same settings and pinned tabs.
+`scripts/build` only builds, also on Ubuntu, and leaves an installed Vein alone. Both use the same settings and pinned tabs.
 
 [CONTRIBUTING.md](https://github.com/hemocyte/vein/blob/main/CONTRIBUTING.md) explains how to test a change.

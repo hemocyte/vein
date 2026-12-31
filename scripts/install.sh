@@ -22,7 +22,7 @@ put() {
   local new; new=$(mktemp "$1.XXXXXX")
   { cat > "$new" && chmod "$2" "$new" && mv -f "$new" "$1"; } || { rm -f "$new"; return 1; }
 }
-[ $# -gt 0 ] || scripts/build.sh
+[ $# -gt 0 ] || scripts/build
 "$from" --version > /dev/null
 put "$program" 755 < "$from"
 put "$icon" 644 < packaging/vein.svg

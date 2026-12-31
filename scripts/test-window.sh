@@ -13,8 +13,8 @@ vein=$PWD/build/vein
 if [ "${1:-}" = --vein ]; then vein=$(realpath "${2:?which Vein?}") || exit 2; shift 2; fi
 [ $# -gt 0 ] || set -- $(cd tests/window; ls *.sh gnome.py | sed 's/\..*$//' | grep -vx lib)
 tools=${VEIN_TOOLS:-$HOME/.cache/vein-tools}
-if [ ! -x "$tools/sway/usr/bin/sway" ]; then echo "skip  all window tests, because sway isn't there. Run scripts/setup.sh first"; exit 77; fi
-[ -x "$vein" ] || { echo "There is no $vein. Run scripts/build.sh first" >&2; exit 2; }
+if [ ! -x "$tools/sway/usr/bin/sway" ]; then echo "skip  all window tests, because sway isn't there. Run scripts/setup first"; exit 77; fi
+[ -x "$vein" ] || { echo "There is no $vein. Run scripts/build first" >&2; exit 2; }
 scripts/lib/build-driver.sh || exit 2
 
 together=(); alone=(); gnome=
@@ -35,7 +35,7 @@ failed=0; ran=$((${#together[@]} + ${#alone[@]}))
 if [ ${#together[@]} -gt 0 ]; then printf '%s\n' "${together[@]}" | xargs -P "${JOBS:-4}" -I{} bash -c 'one {}' || failed=1; fi
 for name in ${alone[@]+"${alone[@]}"}; do one "$name" || failed=1; done
 if [ -n "$gnome" ]; then
-  if [ ! -x "$tools/mutter/usr/bin/mutter" ]; then echo "skip  gnome, because its window manager isn't there. Run scripts/setup.sh --gnome first"
+  if [ ! -x "$tools/mutter/usr/bin/mutter" ]; then echo "skip  gnome, because its window manager isn't there. Run scripts/setup --gnome first"
   elif ! python3 -c 'import gi' 2> /dev/null; then echo "skip  gnome, because it needs python3-gi"
   else ran=$((ran + 1)); scripts/mutter.sh tests/window/gnome.py "$vein" > "$logs/gnome" 2>&1; report gnome $? || failed=1; fi
 fi

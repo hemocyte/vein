@@ -17,7 +17,7 @@ done
 MOST_LINES=800
 while read -r lines file; do
     [ "$lines" -le $MOST_LINES ] || fail "$file: $lines lines, and at most $MOST_LINES are allowed"
-done < <(git ls-files -z --cached --others --exclude-standard -- '*.blood' '*.c' '*.h' '*.py' '*.sh' | while IFS= read -r -d '' f; do [ -f "$f" ] && echo "$(wc -l < "$f") $f"; done)
+done < <(git ls-files -z --cached --others --exclude-standard -- '*.blood' '*.c' '*.h' '*.py' '*.sh' ':(glob)scripts/*' | while IFS= read -r -d '' f; do [ -f "$f" ] && echo "$(wc -l < "$f") $f"; done)
 
 [ $failed = 0 ] && echo "ok    the style rules hold"
 exit $failed

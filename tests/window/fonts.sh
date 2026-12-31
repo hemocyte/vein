@@ -1,6 +1,6 @@
 #!/bin/bash
 # Bold and italic with several fonts, also for someone who chose no font. Run it like tabs.sh.
-# scripts/setup.sh gets the fonts.
+# scripts/setup gets the fonts.
 source "$(dirname "$0")/lib.sh"
 all=${VEIN_TOOLS:-$HOME/.cache/vein-tools}/sway/usr/share/fonts/truetype
 export FONTCONFIG_FILE=$work/fonts.conf XDG_CONFIG_HOME=$work/conf; mkdir -p "$XDG_CONFIG_HOME/vein"

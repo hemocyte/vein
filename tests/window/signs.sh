@@ -1,6 +1,6 @@
 #!/bin/bash
 # Signs that the chosen font lacks: from another font, joined letters, and emoji that count as text. Run it
-# like tabs.sh. scripts/setup.sh gets the fonts.
+# like tabs.sh. scripts/setup gets the fonts.
 source "$(dirname "$0")/lib.sh"
 all=${VEIN_TOOLS:-$HOME/.cache/vein-tools}/sway/usr/share/fonts/truetype
 mkdir jetbrains dejavu emoji

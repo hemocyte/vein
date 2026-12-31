@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Runs every check from a clean checkout, and ends with a summary.
 
-    scripts/check.py           everything
-    scripts/check.py --quick   for daily work, and what GitHub runs: only a few of the window tests
+    scripts/check           everything
+    scripts/check --quick   for daily work, and what GitHub runs: only a few of the window tests
 
 A step that this computer can't do is skipped, and the summary names it. The full output is in build/log.
 VEIN_SOFTWARE=1 lets the processor draw in the window tests.
@@ -52,7 +52,7 @@ def main():
         ("version", "scripts/check-version.py"),
         ("style", "scripts/style-lint.sh"),
         ("tests", "scripts/test.sh"),
-        ("build", "scripts/build.sh"),
+        ("build", "scripts/build"),
     )
     # Not next to the tests. With an empty cache Blood stops the older one of `check` and `test`.
     step("types", "scripts/blood.sh", "check")

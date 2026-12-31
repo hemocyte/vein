@@ -1,6 +1,6 @@
 #!/bin/bash
 # Packs build/vein for a release into dist/, with what it takes to install it: scripts/install.sh, the menu
-# entry and the icon. Usage: scripts/package.sh
+# entry and the icon. Usage: scripts/package
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/toolchain.sh   # sets BLOOD and BLOOD_SYSTEM

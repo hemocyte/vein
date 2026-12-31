@@ -2,7 +2,7 @@
 
 1. Merge pull requests. Each becomes one commit on `main`, with the title of the pull request as its message.
 2. [Birgus](https://github.com/hemocyte/birgus) keeps a pull request open with the next version, the changelog, and the version in every file that has one. `feat`, `fix` and `perf` commits and breaking changes lead to a release, and others wait for the next one.
-3. Before you merge that one, run `scripts/check.py` on a computer with a graphics card. GitHub has none, and only runs the quick check.
+3. Before you merge that one, run `scripts/check` on a computer with a graphics card. GitHub has none, and only runs the quick check.
 4. Merge it when you want to release.
 5. The workflow [release.yml](../.github/workflows/release.yml) makes the tag and a draft release. It builds and tests Vein on Ubuntu 26.04, adds the archive, `SHA256SUMS` and an attestation, and publishes. Then it starts the build of [the documentation](https://hemocyte.github.io/vein/), which shows the pages of the newest release.
 

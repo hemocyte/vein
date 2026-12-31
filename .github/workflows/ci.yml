@@ -1,4 +1,4 @@
-# Runs scripts/check.py --quick. The processor draws in the window tests, because these computers have no
+# Runs scripts/check --quick. The processor draws in the window tests, because these computers have no
 # graphics card.
 name: CI
 on:
@@ -27,11 +27,11 @@ jobs:
         with:
           persist-credentials: false
       - run: scripts/lib/set-up-runner.sh
-      - run: scripts/check.py --quick
+      - run: scripts/check --quick
         env:
           JOBS: 2
       # So that a mistake in it shows before a release.
-      - run: scripts/package.sh
+      - run: scripts/package
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -56,7 +56,7 @@ jobs:
         with:
           persist-credentials: false
       - run: scripts/install-toolchain.sh && clang --version
-      - run: scripts/check.py --quick
+      - run: scripts/check --quick
 
   # Builds the whole site with the pages in docs/site.
   docs:

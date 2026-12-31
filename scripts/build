@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Vein into build/vein. Usage: scripts/build.sh [other place for the program]
+# Builds Vein into build/vein. Usage: scripts/build [other place for the program]
 set -euo pipefail
 out=${1:-}
 [[ -z $out || $out = /* ]] || out=$PWD/$out   # a Mac has no realpath -m

@@ -1,6 +1,7 @@
 /// Emoji in colour on Linux. `ui` marks where they are and, on a Mac, draws them. Here Vein draws each one
 /// once into a sheet, and shows its part of the sheet as a picture. The sheet is one picture for `ui`,
 /// however many emoji there are.
+/// Blood: hemocyte/.github#34.
 namespace vein
 
 priv const SHEET_W: u64 = 512

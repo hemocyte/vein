@@ -2,6 +2,7 @@
 // while filling the whole window takes about half a millisecond on a slow one. `ui` always clears to its
 // own light or dark grey, and vulkan_draw.c takes this colour instead. On a Mac, Vein fills the window
 // itself.
+// Blood: hemocyte/.github#39.
 #include <stdint.h>
 #if defined(__linux__)
 #include <math.h>

@@ -90,6 +90,7 @@ static bool drivers_are_chosen(void) {
 // code. The first two do nothing, because their work is only needed for a font that isn't kept yet.
 // A name from a font file is looked up without the settings, as `ui` wants it: those would add the usual
 // font to the search, and that one wins from the name.
+// Blood: hemocyte/.github#39.
 // They are hidden, so that a library that draws text itself, such as Pango, gets the real ones.
 static struct { FcPattern *wanted, *found; bool ready; } kept[64];
 static size_t kept_count;
@@ -199,6 +200,7 @@ static void look_up(const char *family, int weight) {
 
 // The faces of a font. `ui` finds a bold one by its weight, but an italic one only by the name in the
 // font file, and it gives up when the monospaced font of the system has neither.
+// Blood: hemocyte/.github#38.
 enum { BOLD = 1, ITALIC = 2 };
 
 // A face of `family`, or NULL when it has none like that. Fontconfig always answers something.

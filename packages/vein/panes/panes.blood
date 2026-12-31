@@ -265,6 +265,7 @@ priv fn searched(state: ui.terminal.PaneState) -> Option<(str, bool)> {
 
 /// Gives a pane its input. `ui` starts a search at the oldest match and Enter goes to newer ones. In a
 /// terminal the last thing printed is the likely one, so here it is the other way around.
+/// Blood: `ui` can only search in the other direction.
 fn search_backwards(mut state: ui.terminal.PaneState, input: ui.terminal.PaneInput, now_ns: u64, mut actions: Vec<ui.terminal.PaneAction>) {
     let before = searched(state)
     if before is .Some(_) && input is .Key(key) && key.key is .Enter && !(key.action is .Release) {
@@ -358,6 +359,7 @@ fn blinks(cursor: vt.CursorSnapshot) -> bool {
 
 /// `ui` makes a frame for each blink, also when the cursor is hidden or steady and the frame shows nothing
 /// new. That was nearly all of the processor time of an idle window.
+/// Blood: hemocyte/.github#39.
 fn blink_if_seen(mut app: App) {
     for i in 0..app.panes.len() {
         app.panes[i].state.cursor_blink_enabled = app.config.cursor_blink && blinks(app.panes[i].state.snap.cursor)
@@ -426,11 +428,13 @@ fn args_of(program: str, platform: ui.terminal.HostPlatform) -> Vec<str> {
 fn App.shell_args(app: App) -> Vec<str> { args_of(app.program(), app.platform) }
 
 /// What to ask `vt` for to get a history of `lines`. It makes no more room for a line than 240 columns take.
+/// Blood: hemocyte/.github#28.
 fn lines_for(lines: u64, cols: u64) -> u64 { (lines * std.num.max(cols, 240) + 239) / 240 }
 
 /// Call it before a pane gets a new size. `vt` works out the room for the history once, from the first width of
 /// the pane, and takes the new room when the width changes. A narrower pane keeps the room it had, and so what
 /// it printed.
+/// Blood: hemocyte/.github#28.
 fn make_room(mut state: ui.terminal.PaneState, lines: u64, size: vt.GridSize) {
     if lines == 0 || size.cols <= state.term.size().cols { return }
     state.term.primary.max_bytes = std.num.max(state.term.primary.max_bytes, vt.default_scrollback_bytes(size.rows, size.cols, lines_for(lines, size.cols)))

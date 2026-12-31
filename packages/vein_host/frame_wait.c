@@ -1,3 +1,4 @@
+// Blood: hemocyte/.github#39.
 // Says whether the compositor is ready for the next frame. `ui` asks it to be told, but keeps the
 // answer to itself, and showing a frame too early makes it wait up to 17 ms. Nothing is read from the
 // shell in that time, and while text pours in that was a third of all time.

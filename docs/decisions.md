@@ -1,6 +1,6 @@
 # Decisions
 
-What Vein does and why, with what was tried and left out. [ARCHITECTURE.md](ARCHITECTURE.md) says where things are and what Vein works around in Blood, and [measurements.md](measurements.md) has the numbers.
+What Vein does and why, with what was tried and left out. [architecture.md](architecture.md) says where things are, and [measurements.md](measurements.md) has the numbers.
 
 ## Goals
 

@@ -4,4 +4,5 @@
 # option out here isn't enough, because Blood calls LLVM's linker itself when it is installed, and only
 # asks this file for the folders and its options. `--as-needed` drops a real one that it finds in
 # /usr/local. scripts/blood.sh sets BLOOD_CC to this file.
+# Blood: hemocyte/.github#30.
 exec clang -DUI_LINUX_HAS_WGPU=1 -L"$(cd "$(dirname "$0")" && pwd)/no-wgpu" -Wl,--as-needed "$@"

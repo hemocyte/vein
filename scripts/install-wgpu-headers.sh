@@ -1,6 +1,7 @@
 #!/bin/bash
 # Puts the two header files of wgpu-native 29.0.1.1 where Blood lets `ui` read them: it refuses
 # headers from Vein's own folder. Usage: sudo scripts/install-wgpu-headers.sh [FOLDER]
+# Blood: hemocyte/.github#30.
 set -euo pipefail
 to=${1:-/usr/local/include/webgpu}
 tmp=$(mktemp -d /var/tmp/wgpu.XXXXXX)

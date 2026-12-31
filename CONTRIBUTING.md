@@ -11,7 +11,7 @@ These help most:
 ## Make a change
 
 1. Set up as [Build it yourself](docs/site/build.md) says. For the window tests, also run `scripts/setup.sh` once. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. Those tests also need `jq`, and the one in GNOME's window manager `python3-gi` and `scripts/setup.sh --gnome`.
-2. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says where things are, and [AGENTS.md](AGENTS.md) has the rules and which window test belongs to which change. Vein's own rules, at the top, count for people too.
+2. [docs/architecture.md](docs/architecture.md) says where things are, and [AGENTS.md](AGENTS.md) has the rules and which window test belongs to which change. Vein's own rules, at the top, count for people too.
 3. Never start a test Vein by itself. It uses the pinned tabs of the one you work with. `scripts/compositor.sh` starts it in a display of its own.
 4. Run `scripts/check.py --quick`, and the window tests for what you changed.
 5. Open a pull request. Its title becomes the commit message, so it has to be a [conventional commit](https://www.conventionalcommits.org): `fix: ...`, `feat: ...`, `perf: ...`, `docs: ...`, `test: ...`, `refactor: ...`, `build: ...`, `ci: ...`, `chore: ...`, `style: ...` or `revert: ...`. A `!` before the colon marks a breaking change.
@@ -19,6 +19,8 @@ These help most:
 If you aren't a collaborator, CI waits for a maintainer to approve the run. If GitHub has no Mac free for 15 minutes, that check fails, and starts again by itself.
 
 [AGENTS.md](AGENTS.md) and [.claude/skills](.claude/skills) have the rules for coding agents. All projects of Hemocyte share most of them, and those come from [hemocyte/.github](https://github.com/hemocyte/.github). CI fails if you change that part here.
+
+Comments that start with `Blood:` explain where the code works around Blood. Our [issues with the label `blood`](https://github.com/hemocyte/.github/issues?q=label%3Ablood) have an example of each problem.
 
 ## Tests
 
@@ -45,7 +47,7 @@ VEIN_SIZE=800x600 scripts/bench.sh latency 1
 
 The rest of [docs](docs) is for people who work on Vein:
 
-- [Architecture](docs/ARCHITECTURE.md): where things are, and what Vein works around in Blood
+- [Architecture](docs/architecture.md): where things are
 - [Decisions](docs/decisions.md): what Vein does and why
 - [Measurements](docs/measurements.md): all numbers
 - [Plan](docs/plan.md): what comes next

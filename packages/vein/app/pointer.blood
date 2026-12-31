@@ -251,6 +251,7 @@ priv fn on_pointer(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leavin
 
 /// `ui` leaves Ctrl+click to programs that use the mouse, and opens links there with Super+click.
 /// Ubuntu moves windows with that, so on Linux Ctrl+Shift+click counts as Super+click.
+/// Blood: `ui` has another shortcut for this, and it can't be changed.
 fn as_link_click(ev: ui.engine.HostEvent, held_mods: u32, platform: ui.terminal.HostPlatform) -> ui.engine.HostEvent {
     if ev.kind != ui.engine.EV_DOWN || platform is ui.terminal.HostPlatform.MacOs { return ev }
     if !(ui.engine.button_from_mods(ev.mods) is .Left) { return ev }
@@ -260,6 +261,7 @@ fn as_link_click(ev: ui.engine.HostEvent, held_mods: u32, platform: ui.terminal.
 
 /// `ui` counts a step of the wheel as 120 points on Linux, and its terminal takes 40 points for three lines.
 /// Nine lines are too many. On a Mac a step is smaller.
+/// Blood: hemocyte/.github#27.
 fn wheel_step(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform) -> ui.engine.HostEvent {
     let steps = ev.kind == ui.engine.EV_SCROLL && (ev.mods & ui.engine.WHEEL_NOTCH) != 0
     if steps && !(platform is ui.terminal.HostPlatform.MacOs) { ui.engine.HostEvent { b: ev.b / 3, ..ev } } else { ev }

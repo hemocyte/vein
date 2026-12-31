@@ -78,19 +78,15 @@ The other files are called by Vein:
 
 A Mac builds without the Vulkan files and `terminal_speed.c`, because `ui` draws with Metal there.
 
-## What Vein works around in Blood 0.0.28
+## What Vein works around in Blood
 
-- **wgpu-native.** `ui` asks the linker for it, although nothing calls it here. `scripts/lib/clang` lets the linker find an empty one in `scripts/lib/no-wgpu`. A plain `blood build` without `BLOOD_CC` doesn't link, or needs a real one that it never uses.
-- **Its headers.** `ui` may not read headers from Vein's folder, so `scripts/install-wgpu-headers.sh` puts two in `/usr/local/include`.
-- **The shader.** `ui_shader.wgsl` is a copy of the one in `ui`, and `ui_shader.spv` is that one compiled. When `ui` has another one, Vein opens no window and says why.
-- **The window.** `ui` has no calls to move, resize, hide or enlarge it, and GNOME draws no title bar.
-- **Keys.** `ui` doesn't say when its own Ctrl+Q repeats, and `window_frame.c` can only count key presses under Wayland. `ui` takes F11 for full screen before Vein sees it, and Cmd+Q on a Mac.
-- **Dark mode.** `ui` doesn't report the one of the system on Linux.
-- **Text.** `ui` has no room for signs in colour on Linux, and places all text from left to right, also Hebrew and Arabic.
+Comments that start with `Blood:` say where the code works around Blood. Our [issues with the label `blood`](https://github.com/hemocyte/.github/issues?q=label%3Ablood) have an example of each problem, to try again on a newer version.
 
-An own copy of `ui`, as Switchblade has, could replace some of these files. Blood refuses a local copy of a package that its own packages use too: 0.0.25 did for `ui`, and 0.0.28 does for `vt`. So that copy would have to include or rename more than `ui`, and every new version of Blood would have to be merged by hand.
+An own copy of `ui`, as Switchblade has, could replace some of the C files. Blood [refuses that](https://github.com/hemocyte/.github/issues/40), and every new version of Blood would have to be merged by hand.
 
 ## A newer Blood
+
+The skill `hemocyte-blood` has the [steps for all our projects](../.claude/skills/hemocyte-blood/references/upgrade.md), such as trying each workaround again. Vein's own steps win where they differ:
 
 1. Change the version in `workspace.blood`, and the version and checksums in `scripts/toolchain.sh`. Run `scripts/install-toolchain.sh` and `scripts/blood.sh pkg update`.
 2. Compare `linux/wgpu_linux.c` of the `ui` package with the one before. A new function doesn't link, but a new use of a known one can draw wrongly. When the shader reads something new for a whole frame, `FRAME_PARTS` in `vulkan.h` and `vulkan_buffer_kind` in `vulkan_open.c` change too. In `linux/fc_linux.h`, compare the questions for Fontconfig with those that `fast_start.c` answers ahead: a different one still finds the font, but searches for it again.

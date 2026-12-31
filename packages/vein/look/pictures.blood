@@ -91,6 +91,7 @@ fn load_pictures(mut app: App, mut win: ui.Window, i: u64) needs { ui.WindowHost
 }
 
 /// `ui` draws Sixel pictures but leaves them out when a program asks what the terminal can do.
+/// Blood: hemocyte/.github#37.
 fn announce_sixel(move actions: Vec<ui.terminal.PaneAction>) -> Vec<ui.terminal.PaneAction> {
     for i in 0..actions.len() {
         if actions[i] is .SendBytes(reply) {

@@ -2,6 +2,7 @@
 // draws only those, and the graphics driver hears about them. The window has a few images that take
 // turns, and the one that comes next was last on the screen some frames ago. It misses what changed
 // since then. vulkan_window.c and vulkan_draw.c ask here.
+// Blood: hemocyte/.github#39. `ui` marks the whole window as changed.
 #include <stddef.h>
 #include <stdint.h>
 #if defined(__linux__)

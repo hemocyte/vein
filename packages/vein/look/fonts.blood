@@ -49,6 +49,7 @@ priv fn known_faces(mut win: ui.Window, family: str) -> Option<Faces> needs { ui
 
 /// The faces of the system's own monospaced font. On a Mac `ui` can't name its bold and italic, so
 /// these are the usual fonts there.
+/// Blood: hemocyte/.github#38.
 priv fn system_faces(mut win: ui.Window) -> Faces needs { ui.WindowHost } {
     let regular = ui.FACE_MONO
     Faces {

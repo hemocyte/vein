@@ -270,6 +270,7 @@ fn show_message(mut app: App, move text: str, now_ns: u64) {
 
 /// `ui` turns Ctrl+Q into "close the window" on Linux, with and without Shift. That would end every tab,
 /// and programs use the key, so it becomes a key press again. Closing with the mouse comes without Ctrl.
+/// Blood: hemocyte/.github#32.
 fn quit_as_key(ev: ui.engine.HostEvent, held_mods: u32, platform: ui.terminal.HostPlatform) -> Option<ui.engine.HostEvent> {
     if ev.kind != ui.engine.EV_QUIT || platform is ui.terminal.HostPlatform.MacOs { return .None }
     if !ui.terminal.mods_from_host_for(held_mods, platform).ctrl { return .None }
@@ -286,6 +287,7 @@ priv fn with_shift(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform) 
 
 /// Whether this Ctrl+Q comes from keys that are still down. `ui` doesn't mark it as a repeat, and holding
 /// the shortcut would answer the question whether to close.
+/// Blood: hemocyte/.github#32.
 priv fn quit_is_held(mut st: Loop) -> bool needs { vein_host.FrameSys } {
     let presses = vein_host.FrameSys.key_presses()
     if presses != 0 && presses == st.quit_press { return true }

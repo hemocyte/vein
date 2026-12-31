@@ -1,12 +1,12 @@
 #!/bin/bash
 # Unpacks sway and the tools that the benchmark and the window tests need into ~/.cache/vein-tools/sway, or
 # $VEIN_TOOLS/sway. All checkouts share that folder. Installs nothing.
-# Usage: scripts/setup.sh | scripts/setup.sh --gnome (GNOME's window manager instead, for tests/window/gnome.py)
+# Usage: scripts/setup | scripts/setup --gnome (GNOME's window manager instead, for tests/window/gnome.py)
 set -euo pipefail
 case ${1:-} in
   --gnome) exec "$(dirname "$0")/lib/get-mutter.sh" ;;
   "") ;;
-  *) echo "Usage: scripts/setup.sh [--gnome]" >&2; exit 2 ;;
+  *) echo "Usage: scripts/setup [--gnome]" >&2; exit 2 ;;
 esac
 T=${VEIN_TOOLS:-$HOME/.cache/vein-tools}
 mkdir -p "$T/sway"

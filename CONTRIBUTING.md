@@ -10,10 +10,10 @@ These help most:
 
 ## Make a change
 
-1. Set up as [Build it yourself](docs/site/build.md) says. For the window tests, also run `scripts/setup.sh` once. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. Those tests also need `jq`, and the one in GNOME's window manager `python3-gi` and `scripts/setup.sh --gnome`.
+1. Set up as [Build it yourself](docs/site/build.md) says. For the window tests, also run `scripts/setup` once. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. Those tests also need `jq`, and the one in GNOME's window manager `python3-gi` and `scripts/setup --gnome`.
 2. [docs/architecture.md](docs/architecture.md) says where things are, and [AGENTS.md](AGENTS.md) has the rules and which window test belongs to which change. Vein's own rules, at the top, count for people too.
 3. Never start a test Vein by itself. It uses the pinned tabs of the one you work with. `scripts/compositor.sh` starts it in a display of its own.
-4. Run `scripts/check.py --quick`, and the window tests for what you changed.
+4. Run `scripts/check --quick`, and the window tests for what you changed.
 5. Open a pull request. Its title becomes the commit message, so it has to be a [conventional commit](https://www.conventionalcommits.org): `fix: ...`, `feat: ...`, `perf: ...`, `docs: ...`, `test: ...`, `refactor: ...`, `build: ...`, `ci: ...`, `chore: ...`, `style: ...` or `revert: ...`. A `!` before the colon marks a breaking change.
 
 If you aren't a collaborator, CI waits for a maintainer to approve the run. If GitHub has no Mac free for 15 minutes, that check fails, and starts again by itself.
@@ -24,7 +24,7 @@ Comments that start with `Blood:` explain where the code works around Blood. Our
 
 ## Tests
 
-`scripts/check.py` builds Vein and runs every test, and skips what your computer can't do. `scripts/check.py --quick` leaves out most window tests. GitHub runs the quick one for pull requests and for `main`, on Ubuntu without a graphics card and on a Mac. It also builds the documentation with the pages of the pull request.
+`scripts/check` builds Vein and runs every test, and skips what your computer can't do. `scripts/check --quick` leaves out most window tests. GitHub runs the quick one for pull requests and for `main`, on Ubuntu without a graphics card and on a Mac. It also builds the documentation with the pages of the pull request.
 
 ## Speed
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Compares JetBrains Mono with its twin without ligatures, JetBrains Mono NL. Run it like tabs.sh.
-# scripts/setup.sh gets the font.
+# scripts/setup gets the font.
 source "$(dirname "$0")/lib.sh"
 printf '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><include>/etc/fonts/fonts.conf</include><dir>%s/sway/usr/share/fonts</dir><cachedir>%s/fonts</cachedir></fontconfig>' \
   "${VEIN_TOOLS:-$HOME/.cache/vein-tools}" "$work" > "$work/fonts.conf"

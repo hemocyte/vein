@@ -50,7 +50,7 @@ def main():
     parser.add_argument("--update", action="store_true")
     options = parser.parse_args()
     if not VEIN.exists():
-        sys.exit("There is no build/vein. Run scripts/build.sh first")
+        sys.exit("There is no build/vein. Run scripts/build first")
     if not os.access(CARD, os.W_OK):
         print("skip  the benchmark, because it needs a graphics card that you may use")
         return 77

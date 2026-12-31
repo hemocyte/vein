@@ -1,7 +1,7 @@
 /// Where tabs, panes and the rows of the sidebar are. No drawing and no I/O.
 Package {
     name: "layout"
-    version: "0.2.0"
+    version: "0.2.1"
     caps: []
     deps: [Dep { name: "ui.tokens", source: .Blood }]
 }

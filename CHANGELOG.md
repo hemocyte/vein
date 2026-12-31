@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/hemocyte/vein/compare/v0.2.0...v0.2.1) (2026-12-31)
+<!-- birgus: abbdf102797c106781748b1c20b9938500dd1359 -->
+
+### Bug Fixes
+
+* describe updating and removing Vein apart, and check the pages against the program ([#23](https://github.com/hemocyte/vein/issues/23)) ([abbdf10](https://github.com/hemocyte/vein/commit/abbdf102797c106781748b1c20b9938500dd1359))
+
 ## [0.2.0](https://github.com/hemocyte/vein/compare/v0.1.0...v0.2.0) (2026-12-31)
 <!-- birgus: ed7b7d599d847457c801795c73f4d92f31d4c5fe -->
 

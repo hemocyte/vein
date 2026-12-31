@@ -54,7 +54,7 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - uses: hemocyte/birgus@901329f09018b79c5fab6bb3f5433ad86eb44413 # v0.1.0
+      - uses: hemocyte/birgus@4ec698390accba01bf62c0f5bbc9781de7e99012 # v0.2.0
         id: birgus
         with:
           command: release

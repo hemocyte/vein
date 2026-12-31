@@ -7,13 +7,20 @@ The download is for Ubuntu 24.04 and 26.04, with an Intel or AMD processor that 
 
 ## Download it
 
-These commands download Vein and compare its SHA-256. The last one checks that a workflow of the repository built it, and needs the [GitHub CLI](https://cli.github.com).
+These commands download Vein and compare its SHA-256:
 
 ```sh
 version=0.2.0
 curl -fLO "https://github.com/hemocyte/vein/releases/download/v$version/vein-$version-linux-x64.tar.gz"
 curl -fLO "https://github.com/hemocyte/vein/releases/download/v$version/SHA256SUMS"
 sha256sum --check SHA256SUMS
+```
+
+## Check where it was built
+
+A workflow of the repository builds each released program, and signs a statement about that. The [GitHub CLI](https://cli.github.com) can check it:
+
+```sh
 gh attestation verify "vein-$version-linux-x64.tar.gz" --repo hemocyte/vein
 ```
 
@@ -42,11 +49,23 @@ scripts/install.sh vein
 
 Log out and in once. Then open Vein from the app menu, where a right click pins it to the dock, or type `vein`. If your shell doesn't find it, add `~/.local/bin` to your `PATH`.
 
-## Update or remove it
+## Update it
 
-To update, download the new version and run its `scripts/install.sh vein`. A window that is open keeps running the old version.
+Download the new version with the commands above, and run its `scripts/install.sh vein`. A window that is open keeps running the old version. The [changelog](https://github.com/hemocyte/vein/blob/main/CHANGELOG.md) says what's new.
 
-`scripts/install.sh --remove` removes Vein, and leaves your settings and pinned tabs.
+## Remove it
+
+Run this in the folder of a download, of any version:
+
+```sh
+scripts/install.sh --remove
+```
+
+It removes the program, its icon and its entry in the app menu. Your settings in `~/.config/vein` and your pinned tabs in `~/.local/state/vein` stay, so remove those folders too if you don't want them.
+
+## Build it yourself
+
+Building Vein takes about a minute. [Build it yourself](build.md) has the commands for Ubuntu and for a Mac.
 
 ## Command line
 

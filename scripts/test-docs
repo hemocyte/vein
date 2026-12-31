@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Compares docs/config.toml and the pages in docs/site with the lists in the source of Vein: the settings with their
+defaults and ranges, the shortcuts with their usual keys, the themes, the colors, the engines and the options."""
+import json, pathlib, re, sys, tomllib
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+failed = []
+
+
+def read(name):
+    return (ROOT / name).read_text()
+
+
+def page(name):
+    return read(f"docs/site/{name}")
+
+
+def same(name, documented, real):
+    """Both ways, so nothing is missing and nothing is left over."""
+    documented, real = set(documented), set(real)
+    if not real:
+        failed.append(name)
+        print(f"failed: {name}: found nothing in the program, so this script needs a change")
+    for what, some in ("only in the documentation", documented - real), ("only in the program", real - documented):
+        if some:
+            failed.append(name)
+            print(f"failed: {name}, {what}: {', '.join(sorted(map(str, some)))}")
+
+
+def section(text, heading):
+    return re.search(rf"(?ms)^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", text)[1]
+
+
+def rows(text):
+    """The cells of each line in the tables, without the headings."""
+    tables = re.findall(r"(?m)^\| -+.*\n((?:\|.*\n)+)", text)
+    return [[cell.strip() for cell in line.split("|")[1:-1]] for table in tables for line in table.splitlines()]
+
+
+def words(text):
+    return re.findall(r"`([^`]+)`", text)
+
+
+def source(name, start, end="\n}"):
+    """The part of a source file from `start` to `end`."""
+    text = read(name)
+    at = text.index(start)
+    return text[at:text.index(end, at)]
+
+
+def quoted(text):
+    return re.findall(r'"([^"]*)"', text)
+
+
+def toml_blocks(text):
+    return re.findall(r"(?ms)^```toml[^\n]*\n(.*?)^```$", text)
+
+
+def numbers(text):
+    return [int(n) for n in re.findall(r"\b\d+\b", text)]
+
+
+CONFIG = "packages/vein/settings/config.blood"
+SHORTCUTS = "packages/vein/input/shortcuts.blood"
+example = read("docs/config.toml")
+top = example[:example.index("\n[keys]")]
+# The shortcuts and colors are comments there. A comment with a setting has no words before the `=`.
+everything = tomllib.loads(re.sub(r"(?m)^# (\w+ = )", r"\1", example))
+
+
+def check_settings():
+    fields = re.findall(r"(?m)^    (\w+): (?!Vec)\w+ = (.*)$", source(CONFIG, "struct Config {"))
+    real = {(name, value.replace("_", "").removesuffix(".0")) for name, value in fields}
+    table = rows(section(page("settings.md"), "Every setting"))
+    same("the settings and defaults in settings.md", [(words(name)[0], words(default)[0]) for name, default, _ in table], real)
+    same("the settings and defaults in config.toml", [(name, json.dumps(value)) for name, value in tomllib.loads(top).items()], real)
+    same("the settings that Vein reads", [name for name, _ in real], re.findall(r'"(\w+)"', "".join(re.findall(r'(?m)^        ("\w+".*) =>', source(CONFIG, "priv fn set(")))))
+
+    ranges = {(name, int(low), int(high)) for name, low, high in re.findall(r'return "(\w+) must be a (?:whole )?number from (\d+) to (\d+)"', read(CONFIG))}
+    same("the ranges in settings.md", [(words(name)[0], *numbers(about)) for name, _, about in table if numbers(about)], ranges)
+    size, window, history = (re.search(text, " ".join(top.split())) for text in (r"In points, from (\d+) to (\d+)", r"(\d+) to (\d+) columns and (\d+) to (\d+) rows", r"above the screen, up to (\d+)"))
+    size, window, history = ([int(n) for n in found.groups()] for found in (size, window, history))
+    same("the ranges in config.toml", [("font_size", *size), ("columns", *window[:2]), ("rows", *window[2:]), ("scrollback", 0, *history)], ranges)
+    checked = {(name, int(low), int(high.replace("_", ""))) for name, low, high in re.findall(r'"(\w+)" => \{\n +let \.Some\(n\) = whole\(value, (\d+), ([\d_]+)\)', read(CONFIG))}
+    limits = re.findall(r"const M\w+_FONT: f32 = (\d+)\.0", read(CONFIG))
+    same("the ranges in the messages", ranges, checked | {("font_size", *map(int, limits))})
+
+
+def usual_keys(cell, name):
+    """`Alt+1 to Alt+9` as `alt`, and `Ctrl+Shift+arrow` for `focus_left` as `ctrl+shift+left`."""
+    keys = re.sub(r"\+1 to .*", "", cell).lower()
+    return keys.replace("arrow", name.removeprefix("focus_"))
+
+
+def check_shortcuts():
+    commands = re.findall(r'(?m)^        "(\w+)" =>', source(SHORTCUTS, "fn command_named"))
+    usual = re.findall(r'\("(\w+)", "(.*?)", "(.*?)"\)', source("packages/vein/input/usual_keys_tests.blood", "const USUAL", "\n]"))
+    same("the shortcuts in usual_keys_tests.blood", [name for name, _, _ in usual], commands)
+    table = [cells for cells in rows(page("shortcuts.md")) if len(cells) == 4]
+    same("the shortcuts in shortcuts.md", [(name, usual_keys(linux, name), usual_keys(mac, name)) for _, linux, mac, names in table for name in words(names)], usual)
+    others = re.search(r"# focus_left = .*# and (.*)", example)[1].split(", ")
+    keys = everything["keys"] | {name: everything["keys"]["focus_left"].replace("left", name.removeprefix("focus_")) for name in others}
+    same("the shortcuts in config.toml", keys.items(), [(name, linux) for name, linux, _ in usual])
+
+    # Both say "f1 to f12 without f11".
+    names = [name for name, _ in re.findall(r'\("(\w+)", ([\w.]+)\)', source(SHORTCUTS, "const KEY_NAMES", "\n]"))]
+    function = [f"f{n}" for n in range(1, 13) if n != 11]
+    own = section(page("shortcuts.md"), "Choose your own")
+    listed = re.search(r"one of these names:\n\n(.*?)- `f1` to `f12`, without `f11`\n", own, re.S)[1]
+    same("the names of keys in shortcuts.md", words(listed) + function, names)
+    listed = re.search(r"a sign or (.*?) and f1 to f12 without f11\.", example.replace("\n# ", " "))[1]
+    same("the names of keys in config.toml", listed.split(", ") + function, names)
+    held = quoted("".join(re.findall(r"(?m)^ +(\".*\") => \{ chord\.", read(SHORTCUTS))))
+    same("the modifiers in shortcuts.md", words(re.search(r"A shortcut is one or more of (.*?), and then the key", own)[1]), held)
+    same("the modifiers in config.toml", re.findall(r"\w+", re.search(r"The words are (.*?), then a letter", example.replace("\n# ", " "))[1].replace(" or ", " ").replace(" and ", " ")), held)
+
+
+def check_looks():
+    look = "packages/vein/look/theme.blood"
+    real = re.findall(r'Preset \{ name: "([\w-]+)"', read(look)) + re.findall(r'if name == "(\w+)"', source(look, "fn named_theme"))
+    themes = page("themes.md")
+    shown = [cell for cells in rows(section(themes, "The twelve themes")) for cell in cells]
+    same("the themes in themes.md", [words(cell)[0] for cell in shown if words(cell)], real)
+    pictures = re.findall(r"!\[The theme ([\w-]+)\]\(pictures/theme-([\w-]+)\.png\)", " ".join(shown) + themes)
+    same("the pictures in themes.md", pictures, [(name, name) for name in real])
+    same("the files with those pictures", [p.stem.removeprefix("theme-") for p in (ROOT / "docs/site/pictures").glob("theme-*.png")], real)
+    # Each picture is above its own name.
+    table = [re.findall(r"\| (.*?) \| (.*?) \|", line)[0] for line in section(themes, "The twelve themes").splitlines() if line.startswith(("| !", "| `"))]
+    under = [(re.search(r"theme-([\w-]+)\.png", above)[1], words(below)[0]) for a, b in zip(table[::2], table[1::2]) for above, below in zip(a, b)]
+    same("the names under the pictures", under, [(name, name) for name in real])
+    same("the themes in config.toml", re.findall(r"[\w-]+", re.search(r"(?s)font_size = 13\n\n(.*?)\.\ntheme =", example)[1].replace(" or ", " ")), real)
+    count = {12: "twelve"}.get(len(real))
+    for name in "themes.md", "index.md":
+        same(f"the number of themes in {name}", re.findall(r"(?i)\b(\w+) themes\b", page(name)), {count})
+
+    colors = quoted(source(look, "const COLOR_NAMES", "\n]"))
+    bright = [name for name in colors if name.startswith("bright_")]
+    own = section(themes, "Your own colors")
+    listed = words(" ".join(cells[0] for cells in rows(own)))
+    same("the first and last bright color in themes.md", [name for name in listed if name in bright], [bright[0], bright[-1]])
+    same("the colors in themes.md", set(listed) | set(bright), colors)
+    listed = re.search(r"The names are (.*?), each of those eight", example.replace("\n# ", " "))[1].replace(" and ", " ")
+    same("the colors in config.toml", re.findall(r"\w+", listed) + bright, colors)
+
+
+def check_lists():
+    marks = re.findall(r'\("([\w.]+)", \.(\w+)\)', source("packages/project/engine.blood", "const MARKS", "\n]"))
+    same("the engines in info-bar.md", [(file, engine) for engine, files in rows(page("info-bar.md")) for file in words(files)], marks)
+    arguments = "packages/vein/args.blood"
+    options = re.findall(r"(?<=\\n  )--?\w+", source(arguments, "const HELP", "\n\n"))
+    commands = " ".join(words(" ".join(cells[0] for cells in rows(section(page("install.md"), "Command line")))))
+    same("the options in install.md", re.findall(r"(?<= )--?\w+", commands), options)
+    same("the options that Vein knows", re.findall(r"--\w+|-e", source(arguments, "pub fn parse_args")), options)
+
+
+def check_examples():
+    settings = {name for name, _ in re.findall(r"(?m)^    (\w+): (?!Vec)(\w+)", source(CONFIG, "struct Config {"))}
+    shortcuts = re.findall(r'(?m)^        "(\w+)" =>', source(SHORTCUTS, "fn command_named"))
+    colors = quoted(source("packages/vein/look/theme.blood", "const COLOR_NAMES", "\n]"))
+    for file in sorted((ROOT / "docs/site").glob("*.md*")):
+        for block in toml_blocks(file.read_text()):
+            found = tomllib.loads(block)
+            unknown = (set(found) - settings - {"keys", "colors"}) | (set(found.get("keys", {})) - set(shortcuts)) | (set(found.get("colors", {})) - set(colors))
+            same(f"an example in {file.name}", unknown | {"settings"}, {"settings"})
+
+
+check_settings()
+check_shortcuts()
+check_looks()
+check_lists()
+check_examples()
+print(f"{len(failed)} parts of the documentation differ from the program" if failed else "the documentation says what the program does")
+sys.exit(1 if failed else 0)

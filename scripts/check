@@ -51,6 +51,7 @@ def main():
     built = step("packages", "scripts/blood.sh", "pkg", "fetch") and together(
         ("version", "scripts/check-version.py"),
         ("style", "scripts/style-lint.sh"),
+        ("documentation", "scripts/test-docs"),
         ("tests", "scripts/test.sh"),
         ("build", "scripts/build"),
     )

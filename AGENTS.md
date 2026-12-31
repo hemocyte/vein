@@ -11,6 +11,7 @@ scripts/build                    # builds build/vein
 scripts/check --quick            # everything but most window tests, and what GitHub runs
 scripts/check                    # everything
 scripts/test.sh                  # the unit tests and those of the C files
+scripts/test-docs                # compares docs/config.toml and the pages in docs/site with the program
 scripts/test-window.sh tabs keys # some window tests. --vein PATH tests another Vein
 scripts/blood.sh check           # the pinned Blood with the right C compiler: also lint, show, guide
 scripts/bench.sh latency 1       # Vein next to Alacritty and foot: start, latency or speed
@@ -36,7 +37,7 @@ scripts/site-pictures.sh         # takes the pictures for the documentation agai
 - `scripts/build-shader.sh` writes `ui_shader.spv` and `ui_shader.sums`. Don't edit those.
 - New measurements go to the end of [docs/measurements.md](docs/measurements.md). When they change the current state, measure Vein, Alacritty and foot again in the same runs and update "Today" at the top of that file and [docs/site/speed.mdx](docs/site/speed.mdx).
 - For a newer Blood, follow the [steps in the architecture](docs/architecture.md#a-newer-blood).
-- [docs/site](docs/site) has the pages for users. Change them together with a shortcut, a setting or anything else they describe, and give a new setting a row in [settings.md](docs/site/settings.md) and a place in [config.toml](docs/config.toml).
+- [docs/site](docs/site) has the pages for users. Change them together with a shortcut, a setting or anything else they describe, and give a new setting a row in [settings.md](docs/site/settings.md) and a place in [config.toml](docs/config.toml). `scripts/test-docs` fails when a list there and the program differ.
 
 ## Window tests
 

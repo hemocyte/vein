@@ -9,15 +9,19 @@ bright = "#a6ddb1"
 
 [[sidebar]]
 label = "Start"
-pages = ["install", "build", "shortcuts"]
+pages = ["install", "build"]
 
 [[sidebar]]
-label = "Use it"
+label = "Guides"
 pages = ["tabs", "window", "links-and-pictures", "info-bar"]
 
 [[sidebar]]
 label = "Configuration"
 pages = ["settings", "themes", "fonts"]
+
+[[sidebar]]
+label = "Reference"
+pages = ["shortcuts"]
 
 [[sidebar]]
 label = "About"

@@ -13,3 +13,8 @@ text = 'VERSION: str = "{version}"'
 path = "README.md"
 text = "version={version}"
 stable = true # a prerelease doesn't change this file
+
+[[files]]
+path = "docs/site/install.md"
+text = "version={version}"
+stable = true

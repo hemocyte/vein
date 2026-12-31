@@ -120,3 +120,18 @@ jobs:
       # Nothing can change after publishing, so that comes last.
       - run: gh release upload "$TAG" --clobber dist/*
       - run: gh release edit "$TAG" --draft=false --latest="$LATEST"
+
+  # The release is done by now. If this fails, the daily build of the site picks it up.
+  site:
+    name: Update the documentation
+    needs: publish
+    if: vars.SITE_APP_CLIENT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # Not in the environment `release`, because the App for releases trusts every job in that.
+    permissions:
+      id-token: write # to log in as the App of the site
+    steps:
+      - uses: hemocyte/.github/actions/update-site@49e9136ecc24b9b19838de623f99b74e14c25c3d # v0.2.0
+        with:
+          client-id: ${{ vars.SITE_APP_CLIENT_ID }}

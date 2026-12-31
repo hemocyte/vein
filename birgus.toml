@@ -1,4 +1,4 @@
-# How Vein releases. https://github.com/hemocyte/birgus/blob/main/docs/plan.md#configuration explains the keys.
+# How Vein releases. https://hemocyte.github.io/birgus/settings/ explains the keys.
 draft = true # so that the workflow can add the programs before it's published
 
 [[files]]

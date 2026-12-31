@@ -11,12 +11,14 @@ These help most:
 ## Make a change
 
 1. Set up as [Build it yourself](docs/site/build.md) says. For the window tests, also run `scripts/setup.sh` once. It unpacks sway and a few tools in `~/.cache/vein-tools` without installing them. Those tests also need `jq`, and the one in GNOME's window manager `python3-gi` and `scripts/setup.sh --gnome`.
-2. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says where things are, and [AGENTS.md](AGENTS.md) has the rules and which window test belongs to which change. They count for people too.
+2. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says where things are, and [AGENTS.md](AGENTS.md) has the rules and which window test belongs to which change. Vein's own rules, at the top, count for people too.
 3. Never start a test Vein by itself. It uses the pinned tabs of the one you work with. `scripts/compositor.sh` starts it in a display of its own.
 4. Run `scripts/check.py --quick`, and the window tests for what you changed.
 5. Open a pull request. Its title becomes the commit message, so it has to be a [conventional commit](https://www.conventionalcommits.org): `fix: ...`, `feat: ...`, `perf: ...`, `docs: ...`, `test: ...`, `refactor: ...`, `build: ...`, `ci: ...`, `chore: ...`, `style: ...` or `revert: ...`. A `!` before the colon marks a breaking change.
 
 If you aren't a collaborator, CI waits for a maintainer to approve the run. If GitHub has no Mac free for 15 minutes, that check fails, and starts again by itself.
+
+[AGENTS.md](AGENTS.md) and [.claude/skills](.claude/skills) have the rules for coding agents. All projects of Hemocyte share most of them, and those come from [hemocyte/.github](https://github.com/hemocyte/.github). CI fails if you change that part here.
 
 ## Tests
 

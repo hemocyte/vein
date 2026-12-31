@@ -58,22 +58,29 @@ jobs:
       - run: scripts/install-toolchain.sh && clang --version
       - run: scripts/check.py --quick
 
-  # The title becomes the commit on main, which release-please reads.
-  title:
-    name: Title of the pull request
+  # Checks the title, which becomes the commit on main, and birgus.toml with the versions in the files.
+  birgus:
+    name: Birgus
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      contents: read
     steps:
-      - uses: hemocyte/.github/actions/check-title@a4e21d9310dcd256d2c93462d1ff80624b07d4cf # v0.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: hemocyte/birgus@901329f09018b79c5fab6bb3f5433ad86eb44413 # v0.1.0
+        with:
+          command: check
 
   # The only check that main requires. A job that was skipped counts as passed on GitHub, so this says
   # which ones may be skipped.
   passed:
     name: CI passed
     if: always()
-    needs: [ubuntu, mac, title]
+    needs: [ubuntu, mac, birgus]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -94,5 +101,5 @@ jobs:
           }
           expect ubuntu true
           expect mac "$MAC"
-          expect title "$PULL_REQUEST"
+          expect birgus "$PULL_REQUEST"
           exit "$status"

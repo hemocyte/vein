@@ -4,25 +4,24 @@
     scripts/check-version.py          fails if they differ
     scripts/check-version.py v0.1.0   also if Vein's isn't this one
 """
-import json, pathlib, re, sys
+import pathlib, re, sys, tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-MANIFEST = ROOT / ".release-please-manifest.json"
+VERSION = r"\d+\.\d+\.\d+(?:-[a-z]+\.\d+)?"
 
 
 def found(pattern, *paths):
     return {str(p.relative_to(ROOT)): (re.search(pattern, p.read_text()) or [None, None])[1] for p in paths}
 
 
-# release-please only changes a line with this comment.
-vein = found(r'(?m)(?:version: |VERSION: str = )"(.*?)" // x-release-please-version$',
-             ROOT / "packages/vein/args.blood", *sorted(ROOT.glob("packages/*/package.blood")))
-# And every version in such a block of the README.
-for block in re.findall(r"(?s)x-release-please-start-version -->(.*?)<!-- x-release-please-end", (ROOT / "README.md").read_text()):
-    vein |= {f"README.md, version {i}": x for i, x in enumerate(re.findall(r"\d+\.\d+\.\d+", block), 1)}
-# This has the last release, so it's empty before the first.
-if released := json.loads(MANIFEST.read_text()).get("."):
-    vein[MANIFEST.name] = released
+vein, stable = {}, {}
+for entry in tomllib.loads((ROOT / "birgus.toml").read_text())["files"]:
+    before, after = map(re.escape, entry["text"].split("{version}"))
+    places = stable if entry.get("stable") else vein
+    places |= found(f"{before}({VERSION}){after}", *sorted(ROOT.glob(entry["path"])))
+# In a prerelease, a file for stable releases still has the last stable version.
+if "-" not in (vein["packages/vein/package.blood"] or ""):
+    vein |= stable
 if len(sys.argv) > 1:
     vein["the tag"] = sys.argv[1].removeprefix("v")
 blood = found(r'(?m)^(?: *toolchain: "|BLOOD_VERSION=)([\d.]+)', ROOT / "workspace.blood", ROOT / "scripts/toolchain.sh")

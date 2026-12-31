@@ -1,6 +1,6 @@
 /// The Git branch and the engine of the project that a folder is in.
 Package {
     name: "project"
-    version: "0.2.0"
+    version: "0.2.1"
     caps: []
 }

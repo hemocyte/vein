@@ -1,7 +1,7 @@
 /// The file with the pinned tabs, which all windows share.
 Package {
     name: "saved_tabs"
-    version: "0.2.0"
+    version: "0.2.1"
     caps: []
     deps: [
         Dep { name: "layout", source: .Workspace }

@@ -10,7 +10,7 @@ The download is for Ubuntu 24.04 and 26.04, with an Intel or AMD processor that 
 These commands download Vein and compare its SHA-256:
 
 ```sh
-version=0.2.0
+version=0.2.1
 curl -fLO "https://github.com/hemocyte/vein/releases/download/v$version/vein-$version-linux-x64.tar.gz"
 curl -fLO "https://github.com/hemocyte/vein/releases/download/v$version/SHA256SUMS"
 sha256sum --check SHA256SUMS

@@ -17,6 +17,7 @@ scripts/test-window.sh tabs keys # some window tests. --vein PATH tests another 
 scripts/blood.sh check           # the pinned Blood with the right C compiler: also lint, show, guide
 scripts/bench.sh latency 1       # Vein next to Alacritty and foot: start, latency, speed or tabs
 scripts/bench-check.py --vs PATH # whether Vein got slower than another one
+scripts/benchmark --write        # measures everything in docs/site/speed.mdx again, and writes it there
 scripts/package                  # packs build/vein for a release, in dist/
 scripts/site-pictures.sh         # takes the pictures for the documentation again
 ```
@@ -36,7 +37,7 @@ scripts/site-pictures.sh         # takes the pictures for the documentation agai
 - `changed_area.blood` has to count everything that can change a pixel. When Vein starts to draw something new, add it to `tests/window/changed.sh`.
 - Vein has to start on Ubuntu 24.04, with glibc 2.39. `scripts/check-glibc.sh` fails when it needs a newer one, and names the functions.
 - `scripts/build-shader.sh` writes `ui_shader.spv` and `ui_shader.sums`. Don't edit those.
-- New measurements go to the end of [docs/measurements.md](docs/measurements.md). When they change the current state, measure Vein, Alacritty and foot again in the same runs and update "Today" at the top of that file and [docs/site/speed.mdx](docs/site/speed.mdx).
+- New measurements go to the end of [docs/measurements.md](docs/measurements.md). The numbers in [docs/site/speed.mdx](docs/site/speed.mdx) come from `scripts/benchmark --write`, right before each release. Never edit them by hand, and keep numbers out of the sentences around them.
 - For a newer Blood, follow the [steps in the architecture](docs/architecture.md#a-newer-blood).
 - [docs/site](docs/site) has the pages for users. Change them together with a shortcut, a setting or anything else they describe, and give a new setting a row in [settings.md](docs/site/settings.md) and a place in [config.toml](docs/config.toml). `scripts/test-docs` fails when a list there and the program differ.
 

@@ -1,34 +1,14 @@
 # Measurements
 
-"Today" is the current state. "History" has the old and new numbers, in the order they were taken, and [decisions.md](decisions.md) the decisions that came from them.
+"Today" says where the current state is. "History" has the old and new numbers, in the order they were taken, and [decisions.md](decisions.md) the decisions that came from them.
 
 Only the numbers in one table can be compared, because the same program varies between runs. Everything here was measured on an Intel i5-9500T with UHD 630 graphics, Ubuntu 26.04, in a 1920x1080 display without a screen at 60 Hz, with Alacritty and foot from Ubuntu's packages. Names of sections in quotes are in this file or in decisions.md.
 
-## Today, 1 January 2027
+## Today
 
-Vein from commit 940245d, shortly before version 0.4.0, built with Blood 0.0.30, next to Alacritty 0.16.1 and foot 1.25.0. Only the start is older, from that morning with Vein 0.2.1. The best number in each row is bold, and also those too close to it to tell apart:
+[The page about speed](site/speed.mdx) has the numbers of the newest release, next to Alacritty and foot, and says how they were measured. `scripts/benchmark --write` writes them, right before each release.
 
-| | Vein | Alacritty | foot |
-|---|---|---|---|
-| Typing delay, full screen, ms | 3.6 | 5.0 | **3.3** |
-| Typing delay, 800x600, ms | 3.4 | 3.4 | **3.3** |
-| Start, ms, with Vein 0.2.1 | **21.1** | 72.4 | **20.3** |
-| Memory, MB | 16.6 | 59.5 | **9.7** |
-| Memory right after 60 MB of text, MB | **43.2** | 119.6 | 60.9 |
-| The same, seven seconds later, MB | **22.9** | 119.6 | 60.9 |
-| Graphics memory, MB | 30.4 | 27.5 | **0** |
-| Plain text, MB/s | **269** | 58 | 83 |
-| Coloured text, MB/s | **163** | 66 | 87 |
-| Unicode text, MB/s | **203** | 79 | 50 |
-
-- foot needs less memory with an empty window. It draws without the graphics card, so it has no graphics memory.
-- Alacritty needs 3 MB less graphics memory than Vein.
-- Vein packs its history about five seconds after the last output. The other two keep theirs as it is.
-- Ten tabs with 10,000 lines each take 54 MB in Vein one second after the last output, and 35 MB 15 seconds after it. Alacritty and foot have no tabs on Linux.
-- Vein shows the sidebar until the user hides it, which 0.2.1 didn't. That makes a start about 1.3 ms slower.
-- From 28 to 30 December, one core was kept busy for typing and start, so that the processor didn't fall asleep in between. This table is without that, so its typing and start are slower for all three than in the tables of those days. "Before 0.4.0" at the end has both ways, and why the start has no newer number here.
-
-All three ran in turn in the same runs, with Liberation Mono at the same size, 60 rows and 10,000 lines of history. foot keeps only 1,000 lines unless its settings say otherwise, and then needs less memory after a lot of text. The numbers are medians: 400 key presses in two runs for each typing delay, eight windows for the memory, six rounds of text, and 40 starts. The memory of an empty window is with the sidebar. For typing and text it was hidden, so that all three had 240 or 241 columns. The start is the second of two runs that differed much: the first gave 21.1 ms for Vein, 96.5 for Alacritty and 29.6 for foot. The keys were simulated, so the delay of a keyboard and a screen is not in them.
+Its start is with one processor core kept busy, and its typing without. The tables below did either one, so look at how they were measured before you compare them with the page.
 
 ## History
 
@@ -566,7 +546,7 @@ Vein from commit 940245d and 0.3.1, each with a copy of itself, so that the diff
 | Alacritty | 72.0, copy 71.9 | 71.9, copy 72.1 | |
 | foot | 20.2, copy 20.1 | 19.9, copy 20.0 | |
 
-In the run from which "Today" has the start, the quarters were 20.5 ms for Vein, 71.8 for Alacritty and 19.9 for foot.
+In the run with the 21.1 ms that the page about speed had that day, the quarters were 20.5 ms for Vein, 71.8 for Alacritty and 19.9 for foot.
 
 So the sidebar costs 1.1 to 1.5 ms at start, also with a busy core, and the rest of Vein starts as fast as 0.3.1. The processor agrees: a start takes 212.0 million instructions with the sidebar and 205.4 without, in both versions, and two copies differ by less than 0.1. A program straight from the linker starts as fast as a copy of it.
 
@@ -597,3 +577,9 @@ Apart from the sidebar, that is at least as fast as on 30 December. So typing an
 | Unicode text, MB/s | 204 | 203 | 203 |
 
 With the sidebar the memory is 16.6 MB, and typing takes as long as without it. Without a `tabs.json`, 0.3.1 hides it and takes 16.3 MB.
+
+### The page for 0.4.0, 1 January 2027
+
+`scripts/benchmark` now measures everything on [the page about speed](site/speed.mdx) in one go, in eight minutes. The numbers of Vein and foot for 0.4.0 are the ones above within the noise, except for the ten tabs: 44 MB instead of 54, and 28 instead of 35 after Vein packed them. The memory of Alacritty varies by about 0.7 MB from one run to the next.
+
+The tabs above were measured with an empty home folder. Mesa keeps the finished shaders in `~/.cache`, and the first Vein that doesn't find them there has to make them, which takes 8 MB more until it closes: 25.1 MB for an empty window, and 16.6 the next time. So measure with a home folder in which Vein has run before.

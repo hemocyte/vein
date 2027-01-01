@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Measures Vein next to Alacritty and foot, for the page about speed. Takes about eight minutes.
+
+    scripts/benchmark           prints what's in docs/site/speed.mdx
+    scripts/benchmark --write   also puts it there
+
+Use a computer with a graphics card that does nothing else. Before each measurement it waits until other
+programs are done, and repeats one when another program is busy after it. A copy of Vein takes part too, and the
+difference between the two is the noise.
+"""
+import argparse, datetime, itertools, json, os, pathlib, platform, re, shutil, subprocess, sys, time
+from statistics import median, quantiles
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+PAGE = ROOT / "docs/site/speed.mdx"
+COPY = ROOT / "build/bench/vein-copy"
+NAMES = {"vein": "Vein", "alacritty": "Alacritty", "foot": "foot"}
+
+
+def wait_until_idle():
+    """Another program makes the start slower, and can halve the typing delay by keeping the processor awake.
+    Whether it was idle at once."""
+    def ticks():
+        numbers = [int(x) for x in open("/proc/stat").readline().split()[1:9]]
+        return sum(numbers), numbers[3] + numbers[4]
+    time.sleep(1)
+    for turn in itertools.count():
+        total, idle = ticks()
+        time.sleep(2)
+        new_total, new_idle = ticks()
+        busy = 1 - (new_idle - idle) / (new_total - total)
+        if busy < 0.08:
+            return turn == 0
+        print(f"benchmark: waits, because other programs use {busy:.0%} of the processor", file=sys.stderr)
+        time.sleep(10)
+
+
+def run(what, rounds, names="vein,alacritty,foot", **env):
+    """All numbers of one measurement, for each terminal."""
+    wait_until_idle()
+    while True:
+        print(f"benchmark: {what}", *(f"{k}={v}" for k, v in env.items()), file=sys.stderr)
+        subprocess.run(["scripts/bench.sh", what, str(rounds), names], cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       env={**os.environ, "VEIN_HZ": "60", "VEIN_SIZE": "", **env})
+        if wait_until_idle():
+            break
+    found = json.loads((ROOT / f"build/bench/result-{what}-60.json").read_text())
+    for name, numbers in found.items():
+        if "grid" in numbers and numbers.pop("grid")[0] not in ([240, 60], [241, 60]):
+            sys.exit(f"benchmark: {name} has another number of rows or columns than the others")
+    return found
+
+
+def version(*command):
+    return re.search(r"\d+\.\d+\.\d+(-[a-z]+\.\d+)?", subprocess.run(command, check=True, capture_output=True, text=True).stdout)[0]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--write", action="store_true")
+    options = parser.parse_args()
+    subprocess.run(["scripts/build"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    COPY.parent.mkdir(exist_ok=True)
+    shutil.copy2(ROOT / "build/vein", COPY)
+
+    small = {"VEIN_SIZE": "800x600"}
+    with_copy = f"vein,copy={COPY},alacritty,foot"
+    start, idle_start = run("start", 50, with_copy), run("start", 50, VEIN_BUSY="0")
+    typing, typing_small = run("latency", 4, with_copy), run("latency", 4, with_copy, **small)
+    busy, busy_small = run("latency", 2, VEIN_BUSY="1"), run("latency", 2, VEIN_BUSY="1", **small)
+    text, tabs = run("speed", 6, with_copy), run("tabs", 3, "vein")["vein"]
+
+    # The label in the table, the title of the bars, the unit and its digits, and the numbers.
+    rows = [
+        ("Typing delay, full screen, idle", "From a key press to the changed picture, full screen, on an idle computer", "ms", 1, typing, "latency_ms"),
+        ("Typing delay, 800x600, idle", None, "ms", 1, typing_small, "latency_ms"),
+        ("Start, with a busy core", "Start, with one processor core kept busy", "ms", 1, start, "start_ms"),
+        ("Memory", "Memory of an empty window", "MB", 1, start, "memory_mb"),
+        ("Memory right after 60 MB of text", None, "MB", 1, text, "memory_after_mb"),
+        ("The same, seven seconds later", "Memory seven seconds after 60 MB of text", "MB", 1, text, "memory_later_mb"),
+        ("Graphics memory", None, "MB", 1, start, "gpu_mb"),
+        ("Plain text", "Reading plain text", "MB/s", 0, text, "plain_mb_s"),
+        ("Colored text", "Reading colored text", "MB/s", 0, text, "colour_mb_s"),
+        ("Unicode text", "Reading Unicode text", "MB/s", 0, text, "unicode_mb_s"),
+    ]
+    bars, table, noise = {"ms": [], "MB/s": []}, ["| | Vein | Alacritty | foot |", "| --- | ---: | ---: | ---: |"], []
+    for label, title, unit, digits, found, key in rows:
+        values = {name: median(found[name][key]) for name in found}
+        shown = {name: f"{values[name]:.{digits if values[name] else 0}f}" for name in NAMES}
+        table.append(f"| {label} | " + " | ".join(f"{x} {unit}" for x in shown.values()) + " |")
+        noise.append(f"{label:32} {values['vein']:8.2f} {values['copy']:8.2f} {unit}")
+        if title:
+            entries = [f'  {{ name: "{NAMES[name]}", value: {x}, text: "{x} {unit}"{", main: true" if name == "vein" else ""} }},' for name, x in shown.items()]
+            bars["MB/s" if unit == "MB/s" else "ms"] += [f'<Bars title="{title}" rows={{[', *entries, "]} />", ""]
+
+    each = lambda found, key: "{:.1f} ms with Vein, {:.1f} with Alacritty and {:.1f} with foot".format(*(median(found[name][key]) for name in NAMES))
+    # About half of the idle starts come later, so the two quarters are in the middle of the two groups.
+    quarters = {name: quantiles(idle_start[name]["start_ms"], n=4) for name in NAMES}
+    later = "{:.0f} ms with Vein, {:.0f} with Alacritty and {:.0f} with foot".format(*(q[2] - q[0] for q in quarters.values()))
+    count = lambda found, key: len(found["vein"][key])
+    cpu = re.sub(r"\((R|TM)\)| CPU| @.*", "", re.search(r"model name\s*: (.*)", pathlib.Path("/proc/cpuinfo").read_text())[1])
+    blood = re.search(r"^BLOOD_VERSION=(.*)", (ROOT / "scripts/toolchain.sh").read_text(), re.M)[1]
+    graphics = re.search(r"VGA.*\[(.*)\]", subprocess.run(["lspci"], check=True, capture_output=True, text=True).stdout)[1]
+    after = [
+        f"- When the processor fell asleep before a start, the window came later: {later}.",
+        f"- With one core busy, a key press took {each(busy, 'latency_ms')} in full screen. At 800x600 it took {each(busy_small, 'latency_ms')}.",
+        f"- Ten tabs with 10,000 lines each took {median(tabs['tabs_mb']):.0f} MB in Vein, and {median(tabs['tabs_later_mb']):.0f} MB seven seconds later.",
+        "",
+        f"Measured on {datetime.date.today():%Y-%m-%d} with Vein {version('build/vein', '--version')}, built with Blood {blood}, Alacritty {version('alacritty', '--version')}"
+        f" and foot {version('foot', '--version')}, on an {cpu} with {graphics} and {platform.freedesktop_os_release()['PRETTY_NAME']}. The numbers are medians, for each terminal:"
+        f" {count(typing, 'latency_ms')} key presses in four rounds for each typing delay, and {count(busy, 'latency_ms')} with a busy core,"
+        f" {count(start, 'start_ms')} starts with a busy core and {count(idle_start, 'start_ms')} without one, {count(start, 'memory_mb')} empty windows for the memory,"
+        f" and {count(text, 'plain_mb_s')} rounds of text, with the memory seven seconds later in {count(text, 'memory_later_mb')} of them. The ten tabs were opened {len(tabs['tabs_mb'])} times.",
+    ]
+    block = "\n".join(["## Shorter is better", "", *bars["ms"], "## Longer is better", "", *bars["MB/s"], "## All numbers", "", *table, "", *after])
+    print(block, "\nVein and its copy, which shows the noise:", *noise, sep="\n")
+    if options.write:
+        new, found = re.subn(r"(?s)(\{/\* benchmark \*/\}\n\n).*?(\n\n\{/\* /benchmark \*/\})", lambda m: m[1] + block + m[2], PAGE.read_text())
+        if found != 1:
+            sys.exit(f"benchmark: {PAGE.relative_to(ROOT)} has no place for the numbers")
+        PAGE.write_text(new)
+
+
+main()

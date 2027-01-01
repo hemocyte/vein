@@ -3,6 +3,8 @@ namespace vein
 
 priv const PATH_CAP: u64 = 4096
 priv const NAME_CAP: u64 = 64
+/// The longest wait before Vein tries again to send something.
+priv const MAX_RETRY_MS: u64 = 50
 
 /// Set by other terminals. Programs that find one think they run in that terminal, which happens when
 /// Vein is started from it, and then draw pictures its way.
@@ -20,6 +22,8 @@ struct Shell {
     alive: bool = true
     /// The program itself has ended, but a job that it left behind still has the terminal open.
     priv ended: bool = false
+    /// Since when the program has taken nothing of what waits for it.
+    priv stuck_ns: Option<u64> = .None
 }
 
 /// A shell whose terminal is closed already. It gets some time to save its history.
@@ -96,14 +100,27 @@ fn Shell.send(mut s: Shell, bytes: [u8]) -> bool needs { pty.PtySys, std.os.Libc
 }
 
 /// Sends what the program was not ready to take earlier.
-fn Shell.flush(mut s: Shell) needs { pty.PtySys, std.os.Libc } {
-    if !s.session.has_pending_tx() { return }
-    try {
-        let _ = s.session.flush_tx()?
-    } catch {
-        std.sys.IoError { .. } => { s.alive = false }
+fn Shell.flush(mut s: Shell, now_ns: u64) needs { pty.PtySys, std.os.Libc } {
+    let before = s.session.pending_tx_len()
+    if before > 0 {
+        try {
+            let _ = s.session.flush_tx()?
+        } catch {
+            std.sys.IoError { .. } => { s.alive = false }
+        }
     }
+    let waits = before > 0 && s.session.pending_tx_len() == before
+    s.stuck_ns = if waits { .Some(s.stuck_ns ?? now_ns) } else { .None }
 }
+
+/// How many milliseconds to wait before the next `flush`. None when there is nothing to send.
+fn Shell.flush_ms(s: Shell, now_ns: u64) -> Option<u64> {
+    if s.session.has_pending_tx() { .Some(retry_ms(now_ns.saturating_sub(s.stuck_ns ?? now_ns))) } else { .None }
+}
+
+/// The same for a program that has taken nothing for `stuck_ns`. Nothing tells Vein when it reads again, and it can
+/// be one that never does, such as `sleep`.
+fn retry_ms(stuck_ns: u64) -> u64 { std.num.min(1 + stuck_ns / 8_000_000, MAX_RETRY_MS) }
 
 fn Shell.resize(mut s: Shell, size: vt.GridSize, pixels: Option<vt.PixelSize>) needs { pty.PtySys } {
     try {

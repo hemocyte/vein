@@ -192,10 +192,10 @@ Lock {
     LockedDep {
       name: "update"
       url: "https://github.com/hemocyte/plasma.git"
-      version: "0.2.0"
-      ref: "refs/tags/update-v0.2.0"
-      commit: "5081c77f2b77beda9ae4f351e0c6f4efb02e877d"
-      hash: "blake3:723640ea5a8d1e8153f7d358c761ea824c96056a2cc431a6babbb793803654c9"
+      version: "0.2.1"
+      ref: "refs/tags/update-v0.2.1"
+      commit: "a05a03d9d462212608db4f7333ccba100e383c5b"
+      hash: "blake3:3b1f3e1f152ac26d770c63165c241582057483fe4f40e958c9cc993dc8f0baf5"
       path: "packages/update"
       deps: ["semver", "tar"]
       caps: [.Fs, .Process]

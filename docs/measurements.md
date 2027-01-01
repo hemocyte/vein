@@ -549,7 +549,7 @@ Vein 0.3.1 against a Vein that shows the sidebar when there is no `tabs.json`. B
 | 240 Hz | 21.9, 29.7 | 22.2, 30.4 |
 | 240 Hz | 21.3, 29.5 | 22.3, 30.4 |
 
-So the sidebar costs something at start, the same as in 0.3.1 when it was left open. It looks like 0.3 to 1 ms here, but the better measurement in "Before 0.4.0" below says 1.3. Typing takes 3.5 ms with and without it, and the memory goes from 16.3 to 16.5 MB. `scripts/bench.sh` starts without a `tabs.json`, so from now on its Vein has the sidebar.
+So the sidebar costs something at start, the same as in 0.3.1 when it was left open. It looks like 0.3 to 1 ms here, but the better measurement in "Before 0.4.0" below says 1.3. Typing takes 3.5 ms with and without it, and the memory goes from 16.3 to 16.5 MB. `scripts/bench.sh` shows the sidebar for the start and hides it for typing and text.
 
 ### Before 0.4.0, 1 January 2027
 

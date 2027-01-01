@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks that Vein didn't get slower or larger. Takes about a minute.
+"""Checks that Vein didn't get slower or larger. Takes about a minute, on a computer that does nothing else.
 
     scripts/bench-check.py             against bench/baseline.json
     scripts/bench-check.py --vs PATH   against another Vein, in turns with it
@@ -14,9 +14,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 BASELINE = ROOT / "bench/baseline.json"
 VEIN = ROOT / "build/vein"
 CARD = "/dev/dri/renderD128"
-RUNS = (("start", 20), ("latency", 2), ("speed", 2))
+RUNS = (("start", 20), ("latency", 2), ("speed", 4))
 # How much worse a number may be, in percent: against the baseline, and against another Vein in the same runs.
-LIMITS = {"start_ms": (20, 10), "latency_ms": (20, 10), "memory_mb": (10, 5), "gpu_mb": (3, 3), "memory_after_mb": (15, 10), "program_mb": (3, 3)}
+LIMITS = {"start_ms": (20, 10), "latency_ms": (20, 10), "memory_mb": (10, 5), "gpu_mb": (3, 3), "memory_after_mb": (15, 10), "memory_later_mb": (15, 10), "program_mb": (3, 3)}
 SPEED_LIMIT = (20, 12)
 
 
@@ -25,14 +25,8 @@ def computer():
     return f"{model}, {platform.freedesktop_os_release()['PRETTY_NAME'].rsplit('.', 1)[0]}"
 
 
-def typical(name, values):
-    """The median. A start ends on one frame of the screen or the next, 7 ms later, and about half of them do
-    either, so its median jumps between the two for the same program. A quarter from the fastest it doesn't."""
-    return round(statistics.quantiles(values, n=4)[0] if name == "start_ms" else statistics.median(values), 2)
-
-
 def measure(programs):
-    """The typical value of every number, for each program."""
+    """The median of every number, for each program."""
     names = ",".join("vein" if name == "vein" else f"{name}={path}" for name, path in programs.items())
     found = {name: {"program_mb": os.path.getsize(path) / 1e6} for name, path in programs.items()}
     for what, rounds in RUNS:
@@ -40,7 +34,7 @@ def measure(programs):
         result = json.loads((ROOT / f"build/bench/result-{what}-{os.environ.get('VEIN_HZ', '60')}.json").read_text())
         for name in programs:
             numbers = {k: v for k, v in result[name].items() if k not in ("grid", "missed")}
-            found[name] |= {k: typical(k, v) for k, v in numbers.items()}
+            found[name] |= {k: round(statistics.median(v), 2) for k, v in numbers.items()}
     return found
 
 

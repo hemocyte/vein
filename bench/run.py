@@ -1,17 +1,19 @@
 """Compares terminals inside the virtual display. Started by scripts/bench.sh.
 
-A name such as `old=/path/to/vein` measures another Vein under that name.
+A name such as `old=/path/to/vein` measures another Vein under that name. A copy of the same one shows the noise.
 """
-import json, os, re, statistics as st, subprocess as sp, sys, threading, time
+import json, os, random, re, statistics as st, subprocess as sp, sys, threading, time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 OUT = os.path.join(ROOT, "build/bench")
 HERE = os.path.join(ROOT, "bench")
-# Default settings, apart from font sizes that give each terminal about the same number of rows.
+# The same font and 10,000 lines of history, and 60 rows of 240 or 241 columns in a window of 1920x1080. Vein's
+# settings are in bench/vein.
 TERMINALS = {
-    "vein": [ROOT + "/build/vein", "-e"],
-    "alacritty": ["alacritty", "--config-file", "/dev/null", "-e"],
-    "foot": ["foot", "--config=/dev/null", "--font=monospace:size=11"],
+    "vein": [ROOT + "/build/vein"],
+    "alacritty": ["alacritty", "--config-file", "/dev/null", "-o", 'font.normal.family="Liberation Mono"', "-o", "font.size=9.75",
+                  "-o", "font.offset.y=3", "-o", "scrolling.history=10000"],
+    "foot": ["foot", "--config=/dev/null", "--font=Liberation Mono:size=9.75", "-o", "line-height=13.5", "-o", "scrollback.lines=10000"],
 }
 mapped = []
 
@@ -24,10 +26,26 @@ def listen():
             mapped.append(t)
 
 
+def keep_busy():
+    """Keeps one core busy. Otherwise the processor falls asleep between two starts, and about half of the windows
+    come later. The loop ends by itself when this program is gone, also after it was killed."""
+    loop = "import os, sys\nwhile os.getppid() == int(sys.argv[1]): pass"
+    p = sp.Popen([sys.executable, "-c", loop, str(os.getpid())])
+    os.sched_setaffinity(p.pid, {max(os.sched_getaffinity(0))})
+
+
+def show_sidebar(shown):
+    """Without it, a Vein has as many columns as the others. This never touches the user's own file."""
+    os.environ["XDG_STATE_HOME"] = OUT + "/state"
+    os.makedirs(OUT + "/state/vein", exist_ok=True)
+    with open(OUT + "/state/vein/tabs.json", "w") as f:
+        json.dump({"sidebar": shown}, f)
+
+
 def start(name, *cmd):
     seen = len(mapped)
     t = time.perf_counter()
-    p = sp.Popen(TERMINALS[name] + list(cmd), stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+    p = sp.Popen(TERMINALS[name] + (["-e", *cmd] if cmd else []), stdout=sp.DEVNULL, stderr=sp.DEVNULL)
     while len(mapped) == seen:
         if time.perf_counter() - t > 10:
             raise SystemExit(name + " never opened a window")
@@ -68,19 +86,22 @@ def main():
     for i, name in enumerate(names):
         if "=" in name:
             names[i], program = name.split("=", 1)
-            TERMINALS[names[i]] = [program, "-e"]
+            TERMINALS[names[i]] = [program]
     threading.Thread(target=listen, daemon=True).start()
     time.sleep(0.3)
+    show_sidebar(what in ("start", "tabs"))
+    if os.environ.get("VEIN_BUSY", "1" if what == "start" else "0") == "1":
+        keep_busy()
     res = {n: {} for n in names}
     add = lambda n, k, v: res[n].setdefault(k, []).append(v)
     if what == "start":
         for n in names:
             stop(start(n, "sleep", "30")[0])  # fills the caches
         for i in range(rounds):
-            for n in names[i % len(names):] + names[:i % len(names)]:
+            for n in random.sample(names, len(names)):
                 p, ms = start(n, "sleep", "30")
                 add(n, "start_ms", ms)
-                if i < 3:
+                if i < 8:
                     time.sleep(0.6)
                     pss, gpu = memory(p.pid)
                     add(n, "memory_mb", pss)
@@ -88,7 +109,7 @@ def main():
                 stop(p)
     elif what == "latency":
         for i in range(rounds):
-            for n in names[i % len(names):] + names[:i % len(names)]:
+            for n in random.sample(names, len(names)):
                 p, _ = start(n, "cat")
                 time.sleep(0.6)
                 lines = sp.run([OUT + "/latency", "60"], capture_output=True, text=True, timeout=60).stdout.split()
@@ -97,7 +118,7 @@ def main():
                 stop(p)
     elif what == "speed":
         for i in range(rounds):
-            for n in names[i % len(names):] + names[:i % len(names)]:
+            for n in random.sample(names, len(names)):
                 f = f"{OUT}/speed-{n}.json"
                 if os.path.exists(f):
                     os.remove(f)
@@ -110,6 +131,32 @@ def main():
                 for k, v in r.items():
                     add(n, k + "_mb_s", v)
                 add(n, "memory_after_mb", memory(p.pid)[0] if p.poll() is None else float("nan"))
+                if i < 2:
+                    time.sleep(7)  # Vein packs its history after five
+                    add(n, "memory_later_mb", memory(p.pid)[0])
+                stop(p)
+    elif what == "tabs":
+        # Instead of a shell, each tab gets a program that prints and then waits. Vein also starts the shell with
+        # arguments, to ask it for its variables.
+        os.environ["SHELL"] = OUT + "/lines"
+        with open(OUT + "/lines", "w") as f:
+            f.write("#!/bin/sh\n[ $# = 0 ] || exit 1\nseq -f 'The quick brown fox jumps over the lazy dog %06.0f while the shell scrolls by.' 10000\nexec sleep 60\n")
+        os.chmod(OUT + "/lines", 0o755)
+        keys = sp.Popen([ROOT + "/build/window/drive"], stdin=sp.PIPE, stdout=sp.PIPE, text=True)
+        for i in range(rounds):
+            for n in random.sample(names, len(names)):
+                p = start(n)[0]
+                for _ in range(9):
+                    time.sleep(0.4)
+                    print("key ctrl+shift+t", file=keys.stdin, flush=True)
+                    keys.stdout.readline()
+                time.sleep(1)
+                tabs = len(open(f"/proc/{p.pid}/task/{p.pid}/children").read().split())
+                if tabs != 10:
+                    raise SystemExit(f"{n} has {tabs} tabs instead of 10")
+                add(n, "tabs_mb", memory(p.pid)[0])
+                time.sleep(7)
+                add(n, "tabs_later_mb", memory(p.pid)[0])
                 stop(p)
     hz = os.environ.get("VEIN_HZ", "60")
     json.dump(res, open(f"{OUT}/result-{what}-{hz}.json", "w"))

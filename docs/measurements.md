@@ -498,3 +498,41 @@ Since 0.0.29 `ui` draws exactly the pixels of the screen at scales such as 125%.
 With an emoji that `ui` draws itself, such as 🐿 in the name of a tab, Vein needs 34.6 MB of graphics memory instead of 30.4, because `ui` then makes a second texture. Emoji in a pane cost the same as before, and so does a start: `fast_start.c` looks up the emoji font on its own thread.
 
 A window of `ui` with the real wgpu-native opens in 110 to 125 ms with 0.0.30, in 109 to 137 with 0.0.28, and Vein in 21 to 24 in the same runs. So Vein's own files still pay off.
+
+### Waiting and hidden tabs, 1 January 2027
+
+Two things kept Vein busy while nothing on the screen changed. Before is Vein 0.3.0, and both were measured with one window of 100 by 30 characters:
+
+| | Before | After |
+|---|---|---|
+| A large paste into a program that reads nothing, such as `sleep`: wakeups per second | 843 | 20 |
+| The same, processor time | 7% of a core | 0% |
+| An open search in a hidden tab with 10,000 lines that prints 20 lines a second, processor time | 7% of a core | 0% |
+
+Nothing else got faster or slower. All changes of that day together against 0.3.0, with `scripts/bench-check.py --vs`, two runs on a quiet computer:
+
+| | Before | After |
+|---|---|---|
+| Start, ms | 21.2, 21.4 | 21.1, 20.4 |
+| Typing delay, full screen, ms | 3.52, 3.55 | 3.55, 3.53 |
+| Memory, MB | 16.3, 16.2 | 16.1, 16.3 |
+| Graphics memory, MB | 30.4, 30.4 | 30.4, 30.4 |
+| Memory after 60 MB of text, MB | 42.5, 42.7 | 42.7, 42.5 |
+| Plain text, MB/s | 277, 275 | 268, 270 |
+| Coloured text, MB/s | 159, 168 | 168, 165 |
+| Unicode text, MB/s | 208, 209 | 207, 209 |
+| Program, MB | 4.57 | 4.58 |
+
+A profile shows where the rest goes:
+
+- **Start:** the Vulkan driver, and Fontconfig on its own thread.
+- **Typing:** the Vulkan driver, `ui` and Wayland.
+- **Text:** `vt`, and the kernel when it hands the text over.
+- **Memory:** 4.4 of 16 MB are Intel's Vulkan driver, and 4.1 are the code of Vein.
+
+Looked at, and not changed:
+
+- **Signs that aren't ASCII** make a frame slower. Processor time per frame with one changed letter, 100 by 28 characters: 1.2 ms with ASCII, 4 with Chinese or arrows, and 8 with lines as in boxes. Three quarters of it is `ui.terminal`, which works out every row again. Blood: hemocyte/.github#45.
+- **A search that is open on the screen** while a program prints takes 25% of a core, and 2% without the search. `ui` searches the whole history again after every output.
+- **Reading the pinned tabs** after the shell has started, and not before, saves less than 0.3 ms.
+- **Keeping the processor busy** for 10 ms before each start doesn't make the times of Vein steadier. Keeping one core busy the whole time does.

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/hemocyte/vein/compare/v0.2.1...v0.3.0) (2027-01-01)
+<!-- birgus: 71d975875638cd24027961d1a5b28e3582ab30cb -->
+
+### Features
+
+* add the command update and an install script ([#26](https://github.com/hemocyte/vein/issues/26)) ([71d9758](https://github.com/hemocyte/vein/commit/71d975875638cd24027961d1a5b28e3582ab30cb))
+
 ## [0.2.1](https://github.com/hemocyte/vein/compare/v0.2.0...v0.2.1) (2026-12-31)
 <!-- birgus: abbdf102797c106781748b1c20b9938500dd1359 -->
 

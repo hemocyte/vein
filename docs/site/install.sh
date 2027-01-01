@@ -60,6 +60,13 @@ locked_out() {
   done
 }
 
+# Whether a script in the folder $1 can start. It can't where "noexec" is set, which some systems do for /tmp.
+can_run_in() {
+  # If even writing fails, it's something else, and the next step says what.
+  { printf '#!/bin/sh\n' > "$1/try" && chmod +x "$1/try"; } || return 0
+  "$1/try" 2> /dev/null
+}
+
 # Everything is in functions, so that a download that's cut off does nothing.
 main() {
   version=
@@ -97,6 +104,10 @@ main() {
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
   trap 'exit 1' HUP INT TERM
+  # Otherwise it would look as if the program itself doesn't work.
+  can_run_in "$work" || fail "programs can't run in ${TMPDIR:-/tmp} on this system, so nothing was installed. Choose another folder for the download, such as your home folder:
+
+  curl -fsSL $pages/install.sh | TMPDIR=\"\$HOME\" sh"
   fetch --output "$work/SHA256SUMS" "$releases/download/v$version/SHA256SUMS" || fail "couldn't get $name $version. All versions are at $releases"
   wanted=$(while read -r sum file; do [ "${file#\*}" != "$archive.tar.gz" ] || echo "$sum"; done < "$work/SHA256SUMS")
   [ -n "$wanted" ] || fail "$name $version has no program for $platform"

@@ -576,8 +576,8 @@ So the sidebar costs 1.1 to 1.5 ms at start, also with a busy core, and the rest
 |---|---|---|---|---|
 | Start, ms | 18.0, copy 18.1 | 16.6 | 67.7 | 16.0, copy 15.9 |
 | Start, hidden sidebar, ms | 16.8 | 16.6 | | |
-| Typing delay, full screen, ms | 1.77 | 1.75 | 2.63 | 2.10 |
-| Typing delay, 800x600, ms | 1.71, copy 1.69 | 1.67 | 1.85 | 2.09 |
+| Typing delay, full screen, ms | 1.72 | 1.74 | 2.64 | 2.06 |
+| Typing delay, 800x600, ms | 1.65, copy 1.65 | 1.61 | 1.83 | 2.06 |
 
 Apart from the sidebar, that is at least as fast as on 30 December. So typing and start look slower in the tables of 1 January because of how they were measured.
 

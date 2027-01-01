@@ -1,0 +1,35 @@
+/// `vein update` and `vein update --check`. The package `update` does the work, and this knows where Vein belongs.
+namespace vein
+
+priv fn update_vein(request: update.Request) -> u8
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio }
+    fails { std.sys.IoError }
+{
+    if request is .Update {
+        if cannot_update() is .Some(why) {
+            std.sys.Stdio.eprintln("vein: $why")
+            return 2
+        }
+    }
+    let program = update.Program {
+        name: "Vein", command: "vein", repository: "hemocyte/vein", version: VERSION, installer: .Some("scripts/install.sh")
+    }
+    let answer = update.answer(program, request)
+    std.sys.Stdio.write_err_bytes(answer.problem)?
+    std.sys.Stdio.write_out(answer.text)?
+    answer.status
+}
+
+/// Why this Vein can't be replaced. The script of a release only installs one in `~/.local/bin`, so for a Vein
+/// that is somewhere else, `update` would leave the old one there and say that it's new.
+priv fn cannot_update() -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if std.os.target() == .MacOs {
+        return .Some("There are no releases for a Mac yet, so build it again: https://hemocyte.github.io/vein/build/")
+    }
+    let usual = "${std.sys.Env.var("HOME") ?? ""}/.local/bin/vein"
+    let .Ok(running) = try std.sys.Process.self_path() else {
+        return .Some("Couldn't find the file of the running program. Nothing has changed.")
+    }
+    if (try std.sys.Fs.resolve(usual)) is .Ok(installed) && installed == running { return .None }
+    .Some("This Vein is $running, and only the one in ~/.local/bin can be updated. Nothing has changed.")
+}

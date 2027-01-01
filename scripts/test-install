@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Tries docs/site/install.sh, `vein update` and `vein update --check` with a made-up release, in a home folder of its
+own. A program called `curl` stands in for the real one, so this needs no network. It opens no window.
+
+    scripts/test-install          with build/vein
+    scripts/test-install PATH     with another Vein
+"""
+import glob, hashlib, io, os, pathlib, subprocess, sys, tarfile, tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+VEIN = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "build/vein").resolve()
+INSTALLER = ROOT / "docs/site/install.sh"
+NEWEST, OLDER = "99.0.0", "98.0.0"
+LINUX = sys.platform == "linux"
+# Knows the addresses that GitHub has for the releases in $RELEASES, and fails for any other, as curl does.
+CURL = """#!/bin/sh
+output= head= address=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --output) output=$2; shift ;;
+    --head) head=1 ;;
+    https://*) address=$1 ;;
+  esac
+  shift
+done
+at=https://github.com/hemocyte/vein/releases
+[ -d "$RELEASES" ] || { echo "curl: (6) Could not resolve host: github.com" >&2; exit 6; }
+if [ -n "$head" ] && [ "$address" = "$at/latest" ]; then printf %s "$at/tag/v$(cat "$RELEASES/latest")"; exit; fi
+file=$RELEASES/${address#"$at/download/"}
+[ -f "$file" ] || { echo "curl: (22) The requested URL returned error: 404" >&2; exit 22; }
+if [ -n "$output" ]; then cat "$file" > "$output"; else cat "$file"; fi
+"""
+# Every package is installed, except for the ones in $MISSING.
+DPKG = '#!/bin/sh\nfor last; do :; done\ncase " $MISSING " in *" $last "*) exit 1 ;; *) printf installed ;; esac\n'
+failed = []
+
+
+def wrong(name, text):
+    failed.append(name)
+    print(f"failed: {name}\n  {text}")
+
+
+def expect(name, got, wanted):
+    if got != wanted:
+        wrong(name, f"wanted: {wanted!r}\n  got:    {got!r}")
+
+
+def has(name, result, status, *texts):
+    """Whether the status is right, and each text is somewhere in the output."""
+    expect(f"{name}: the exit status", result[0], status)
+    for text in texts:
+        if text not in result[1] + result[2]:
+            wrong(name, f"no {text!r} in: {result!r}")
+
+
+def program(version):
+    """Stands for the Vein of a release."""
+    return f'#!/bin/sh\necho "vein {version}"\n'.encode()
+
+
+def release(place, version, content):
+    """A release as scripts/package makes it, with the real script that installs it."""
+    folder, name = place / f"v{version}", f"vein-{version}-linux-x64"
+    folder.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(folder / f"{name}.tar.gz", "w:gz") as archive:
+        info = tarfile.TarInfo(f"{name}/vein")
+        info.size, info.mode = len(content), 0o755
+        archive.addfile(info, io.BytesIO(content))
+        for path in ("packaging", "scripts/install.sh"):
+            archive.add(ROOT / path, f"{name}/{path}")
+    (folder / "SHA256SUMS").write_text(f"{hashlib.sha256((folder / f'{name}.tar.gz').read_bytes()).hexdigest()}  {name}.tar.gz\n")
+    (place / "latest").write_text(version)
+
+
+class Place:
+    """A new folder with its own home, releases and `curl`."""
+
+    def __init__(self, here):
+        self.here, self.home, self.releases = here, here / "my home", here / "releases"
+        self.home.mkdir()
+        self.vein = self.home / ".local/bin/vein"
+        self.tool("curl", CURL)
+        self.tool("dpkg-query", DPKG)
+        self.env = {"PATH": f"{here}/tools:/usr/bin:/bin", "HOME": str(self.home), "RELEASES": str(self.releases), "LC_ALL": "C"}
+        release(self.releases, OLDER, program(OLDER))
+        release(self.releases, NEWEST, program(NEWEST))
+
+    def tool(self, name, text):
+        (self.here / "tools").mkdir(exist_ok=True)
+        (self.here / "tools" / name).write_text(text)
+        (self.here / "tools" / name).chmod(0o755)
+
+    def run(self, *command, stdin=b"", **env):
+        done = subprocess.run(command, cwd=self.home, env={**self.env, **env}, input=stdin, capture_output=True, timeout=60)
+        return done.returncode, done.stdout.decode(), done.stderr.decode()
+
+    def install(self, *options, **env):
+        """As in the documentation, where the shell reads the script from a pipe."""
+        return self.run("sh", "-s", "--", *options, stdin=INSTALLER.read_bytes(), **env)
+
+    def files(self):
+        return sorted(str(p.relative_to(self.home)) for p in self.home.rglob("*") if p.is_file())
+
+    def break_sums(self, version):
+        (self.releases / f"v{version}/SHA256SUMS").write_text(f"{'0' * 64}  vein-{version}-linux-x64.tar.gz\n")
+
+
+FILES = [".local/bin/vein", ".local/share/applications/vein.desktop", ".local/share/icons/hicolor/scalable/apps/vein.svg"]
+
+
+def install(place):
+    found = place.install()
+    has("install.sh", found, 0, f"Installed vein {NEWEST} in {place.vein}.")
+    expect("install.sh: the program", place.vein.read_bytes(), program(NEWEST))
+    expect("install.sh: the files", place.files(), FILES)
+    expect("install.sh: no command for libraries", "these libraries" in found[1], False)
+    cards = glob.glob("/dev/dri/renderD*")
+    locked = bool(cards) and not any(os.access(card, os.R_OK | os.W_OK) for card in cards)
+    expect("install.sh: a command for the graphics card", "sudo usermod -aG render " in found[1], locked)
+
+    has("install.sh --version", place.install("--version", f"v{OLDER}"), 0, f"Installed vein {OLDER} in")
+    expect("install.sh --version: the program", place.vein.read_bytes(), program(OLDER))
+    has("install.sh without some libraries", place.install(MISSING="libvulkan1 libxcb1"), 0, "Installed", "\n  sudo apt install libvulkan1 libxcb1\n")
+
+    has("install.sh with a version that isn't there", place.install("--version", "1.2.3"), 1, "couldn't get Vein 1.2.3")
+    has("install.sh with a wrong version", place.install("--version", "../x"), 1, "isn't a version")
+    has("install.sh with a wrong option", place.install("--nonsense"), 1, "there's no option --nonsense")
+    has("install.sh without the network", place.install(RELEASES="/nowhere"), 1, "couldn't ask GitHub")
+    release(place.releases, "99.0.1", b"#!/bin/sh\necho 'no libvulkan.so.1' >&2\nexit 127\n")
+    has("install.sh without a library that it needs to start", place.install(MISSING="libvulkan1"), 1, "no libvulkan.so.1", "\n  sudo apt install libvulkan1\n")
+    has("install.sh with a program that doesn't start", place.install(), 1, "doesn't start on this system, so nothing was installed")
+    place.break_sums("99.0.1")
+    has("install.sh with a wrong checksum", place.install(), 1, "is wrong, so nothing was installed")
+    place.tool("grep", "#!/bin/sh\nexit 1\n")
+    has("install.sh without AVX2", place.install(), 1, "needs a processor with AVX2")
+    (place.here / "tools/grep").unlink()
+    place.tool("uname", '#!/bin/sh\nif [ "$1" = -s ]; then echo Darwin; else echo arm64; fi\n')
+    has("install.sh on a Mac", place.install(), 1, "no Vein to download for this system (macos)", "/vein/build/")
+    (place.here / "tools/uname").unlink()
+    expect("install.sh: the program after all that", place.vein.read_bytes(), program(NEWEST))
+
+    # Only a part of it, as after a lost connection.
+    script = INSTALLER.read_bytes()
+    place.vein.unlink()
+    for part in range(1, 10):
+        place.run("sh", stdin=script[: len(script) * part // 10])
+    expect("install.sh after a lost connection", place.files(), FILES[1:])
+
+
+def own(place):
+    """This Vein, where the script installs it."""
+    place.vein.parent.mkdir(parents=True)
+    place.vein.write_bytes(VEIN.read_bytes())
+    place.vein.chmod(0o755)
+    return VEIN.read_bytes(), place.run(place.vein, "--version")[1].split()[1]
+
+
+def check(place):
+    _, current = own(place)
+    for path in place.vein, VEIN:
+        expect(f"update --check of {path.name}", place.run(path, "update", "--check"), (1, f"Vein {NEWEST} is available. You have {current}.\n", ""))
+    has("update --check without the network", place.run(place.vein, "update", "--check", RELEASES="/nowhere"), 2, "vein: Couldn't get it from GitHub.")
+    (place.releases / "latest").write_text(current)
+    expect("update --check with the newest version", place.run(place.vein, "update", "--check"), (0, f"Vein {current} is the newest version.\n", ""))
+    has("another word after update", place.run(place.vein, "update", "--nonsense"), 2, "update takes only --check")
+
+
+def update(place):
+    before, current = own(place)
+    elsewhere = place.run(VEIN, "update")
+    has("update of a Vein somewhere else", elsewhere, 2, f"This Vein is {VEIN}, and only the one in ~/.local/bin can be updated.")
+    has("update without the network", place.run(place.vein, "update", RELEASES="/nowhere"), 2, "Nothing has changed.")
+    release(place.releases, "99.0.1", b"#!/no/such/program\n")
+    has("update to a Vein that doesn't start", place.run(place.vein, "update"), 2, "doesn't start on this system. Nothing has changed.")
+    place.break_sums("99.0.1")
+    has("update with a wrong checksum", place.run(place.vein, "update"), 2, "Nothing has changed.")
+    expect("update: the files after all that", (place.files(), place.vein.read_bytes() == before), (FILES[:1], True))
+    (place.releases / "latest").write_text(current)
+    expect("update with the newest version", place.run(place.vein, "update"), (0, f"Vein {current} is the newest version.\n", ""))
+
+    (place.releases / "latest").write_text(NEWEST)
+    expect("update", place.run(place.vein, "update"), (0, f"Updated Vein from {current} to {NEWEST}.\n", ""))
+    expect("update: the new program", place.vein.read_bytes(), program(NEWEST))
+    expect("update: the files", place.files(), FILES)
+    expect("update: nothing else in the folder", [p.name for p in place.vein.parent.iterdir()], ["vein"])
+
+
+def update_on_a_mac(place):
+    own(place)
+    has("update on a Mac", place.run(place.vein, "update"), 2, "There are no releases for a Mac yet", "/vein/build/")
+
+
+for test in (install, check, update) if LINUX else (check, update_on_a_mac):
+    with tempfile.TemporaryDirectory(prefix="vein-") as name:
+        test(Place(pathlib.Path(name).resolve()))
+print(f"{len(failed)} parts of installing and updating are wrong" if failed else "installing and updating works")
+sys.exit(1 if failed else 0)

@@ -12,6 +12,7 @@ scripts/check --quick            # everything but most window tests, and what Gi
 scripts/check                    # everything
 scripts/test.sh                  # the unit tests and those of the C files
 scripts/test-docs                # compares docs/config.toml and the pages in docs/site with the program
+scripts/test-install             # tries docs/site/install.sh and `vein update` with a made-up release
 scripts/test-window.sh tabs keys # some window tests. --vein PATH tests another Vein
 scripts/blood.sh check           # the pinned Blood with the right C compiler: also lint, show, guide
 scripts/bench.sh latency 1       # Vein next to Alacritty and foot: start, latency or speed

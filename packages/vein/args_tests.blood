@@ -15,3 +15,11 @@ test "-e without a command is refused" {
 test "an unknown option is refused" {
     assert parse_args(["--nope"]) == .Bad("unknown option: --nope")
 }
+
+test "update takes only --check" {
+    assert parse_args(["update"]) == .Update(.Update)
+    assert parse_args(["update", "--check"]) == .Update(.Check)
+    assert parse_args(["update", "--force"]) == .Bad("update takes only --check")
+    assert parse_args(["update", "--check", "x"]) == .Bad("update takes only --check")
+    assert parse_args(["-e", "update"]) == .Command(["update"])
+}

@@ -147,10 +147,10 @@ def check_lists():
     marks = re.findall(r'\("([\w.]+)", \.(\w+)\)', source("packages/project/engine.blood", "const MARKS", "\n]"))
     same("the engines in info-bar.md", [(file, engine) for engine, files in rows(page("info-bar.md")) for file in words(files)], marks)
     arguments = "packages/vein/args.blood"
-    options = re.findall(r"(?<=\\n  )--?\w+", source(arguments, "const HELP", "\n\n"))
-    commands = " ".join(words(" ".join(cells[0] for cells in rows(section(page("install.md"), "Command line")))))
-    same("the options in install.md", re.findall(r"(?<= )--?\w+", commands), options)
-    same("the options that Vein knows", re.findall(r"--\w+|-e", source(arguments, "pub fn parse_args")), options)
+    options = re.findall(r"\\n  (-*\w+)", source(arguments, "const HELP", "\n\n"))
+    commands = words(" ".join(cells[0] for cells in rows(section(page("install.md"), "Command line"))))
+    same("the options in install.md", [command.split()[1] for command in commands if " " in command], options)
+    same("the options that Vein knows", re.findall(r'"(--\w+|-e|update)"', source(arguments, "pub fn parse_args")), options)
 
 
 def check_examples():

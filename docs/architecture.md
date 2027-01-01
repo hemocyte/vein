@@ -31,7 +31,7 @@ All of them share the namespace `vein`, so a function can move between files wit
 
 | Folder | What is in it |
 |---|---|
-| `packages/vein` | `main.blood` provides the services and starts the loop, `args.blood` reads the command line |
+| `packages/vein` | `main.blood` provides the services and starts the loop, `args.blood` reads the command line, `updating.blood` is `vein update` |
 | `app` | `host.blood` is the window loop: it waits, reads the shells, handles events and draws. `pointer.blood` has what the mouse does. `drip.blood` and `redraws.blood` decide when it reads and draws. `closing.blood` asks before closing. |
 | `panes` | `panes.blood` has the state of the window, `App`, and opens, splits, resizes and closes panes. `tabs.blood` does that for tabs, and says what of them is saved. `shell.blood` is the program behind a pane, `packing.blood` packs the history of hidden tabs, `versions.blood` asks the shell for the version of an engine. |
 | `sidebar` | `naming.blood` gives a tab a name |

@@ -1,6 +1,6 @@
 // What the files of Vein's own graphics layer share. `ui` draws through functions of wgpu-native, a
-// library that can draw anything on any computer. Vein needs six pipelines, one window and one texture
-// of glyphs, so `vulkan_*.c` answer the same functions and send them straight to Vulkan:
+// library that can draw anything on any computer. Vein needs seven pipelines, one window, one
+// texture of glyphs and one of emoji, so `vulkan_*.c` answer the same functions and send them straight to Vulkan:
 //   vulkan_open.c     opens the graphics card, and makes the pipelines on another thread
 //   vulkan_draw.c     memory, pictures, glyphs, and the commands of a frame
 //   vulkan_window.c   the images of the window, and showing one
@@ -61,7 +61,7 @@ extern PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR vkGetPhysicalDeviceSurface
 // What the shader reads for a whole frame: the entries of `@group(0)` in ui_shader.wgsl.
 enum { FRAME_PARTS = 10 };
 
-enum { QUAD, VIBRANCY, GLYPH, TRIANGLE, STROKE, PICTURE, PIPELINES };
+enum { QUAD, VIBRANCY, GLYPH, TRIANGLE, STROKE, PICTURE, COLOR_GLYPH, PIPELINES };
 
 // Written while the graphics card opens, and only read after that.
 extern struct Vk {

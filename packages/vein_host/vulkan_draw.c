@@ -484,9 +484,30 @@ static uint32_t rows_with_glyphs(const uint8_t *bytes, uint32_t rows, uint32_t w
     return rows;
 }
 
-// `ui` only writes glyphs this way, in whole rows.
+// The emoji that `ui` draws among letters, in a texture that it makes for the first one. Unlike the glyphs
+// it has all its rows from the start, with zeros where nothing was written.
+static bool make_emoji(struct WGPUTextureImpl *texture) {
+    if (!begin_work() || !make_image(texture, VK_FORMAT_B8G8R8A8_UNORM, texture->width, texture->height)) return false;
+    change_layout(texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    vkCmdClearColorImage(copies(), texture->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &(VkClearColorValue){ 0 }, 1,
+        &(VkImageSubresourceRange){ VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 });
+    change_layout(texture, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    return true;
+}
+
+static void write_emoji(struct WGPUTextureImpl *texture, void const *data, uint32_t top, uint32_t rows) {
+    struct Place place;
+    const size_t size = (size_t)rows * texture->width * 4;
+    uint8_t *bytes = rows ? take_place(size, false, &place) : NULL;
+    if (!bytes) return;
+    memcpy(bytes, data, size);
+    copy_rows(texture, &place, top, rows, texture->width);
+}
+
+// `ui` only writes glyphs and emoji this way, in whole rows. The texture of the glyphs has no image of its own.
 void wgpuQueueWriteTexture(WGPUQueue queue, WGPUTexelCopyTextureInfo const *to, void const *data, size_t size, WGPUTexelCopyBufferLayout const *layout, WGPUExtent3D const *extent) {
     (void)queue; (void)layout; (void)size;
+    if (to->texture->image) { write_emoji(to->texture, data, to->origin.y, extent->height); return; }
     const uint32_t width = to->texture->width, top = to->origin.y;
     uint32_t rows = extent->height;
     const bool all = rows == to->texture->height;
@@ -514,6 +535,7 @@ WGPUTexture wgpuDeviceCreateTexture(WGPUDevice device, WGPUTextureDescriptor con
     }
     if (!vulkan_is_lost() && descriptor->format == WGPUTextureFormat_RGBA8UnormSrgb && vulkan_has_device()
         && make_image(texture, VK_FORMAT_R8G8B8A8_SRGB, texture->width, texture->height)) return texture;
+    if (!vulkan_is_lost() && descriptor->format == WGPUTextureFormat_BGRA8Unorm && vulkan_has_device() && make_emoji(texture)) return texture;
     free(texture);
     return NULL;
 }
@@ -580,15 +602,20 @@ WGPUBindGroup wgpuDeviceCreateBindGroup(WGPUDevice device, WGPUBindGroupDescript
         free(group);
         return NULL;
     }
-    vkUpdateDescriptorSets(vk.device, 1, &(VkWriteDescriptorSet){
+    const VkDescriptorImageInfo info = {
+        .sampler = *(const VkSampler *)descriptor->entries[1].sampler,
+        .imageView = ((WGPUTexture)descriptor->entries[0].textureView)->view, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+    };
+    VkWriteDescriptorSet writes[2];
+    for (uint32_t i = 0; i < 2; i++) writes[i] = (VkWriteDescriptorSet){
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
         .dstSet = group->set,
+        .dstBinding = i,
         .descriptorCount = 1,
-        .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-        .pImageInfo = &(VkDescriptorImageInfo){
-            .imageView = ((WGPUTexture)descriptor->entries[0].textureView)->view, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-        },
-    }, 0, NULL);
+        .descriptorType = i ? VK_DESCRIPTOR_TYPE_SAMPLER : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+        .pImageInfo = &info,
+    };
+    vkUpdateDescriptorSets(vk.device, 2, writes, 0, NULL);
     return group;
 }
 

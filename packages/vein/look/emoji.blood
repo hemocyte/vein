@@ -1,6 +1,6 @@
-/// Emoji in colour on Linux. `ui` marks where they are and, on a Mac, draws them. Here Vein draws each one
-/// once into a sheet, and shows its part of the sheet as a picture. The sheet is one picture for `ui`,
-/// however many emoji there are.
+/// Emoji in the panes and the names of tabs on Linux. `ui` marks where they are and, on a Mac, draws them.
+/// Here Vein draws each one once into a sheet, and shows its part of the sheet as a picture. The sheet is
+/// one picture for `ui`, however many emoji there are.
 /// Blood: hemocyte/.github#34.
 namespace vein
 
@@ -59,8 +59,8 @@ priv fn has_two_cells(runs: [ui.engine.TextRun], i: u64, text: [u8], cell_w: f32
     from < text.len && text[from] == ' '
 }
 
-/// The emoji that `ui` takes for text, such as 🐿, when only the emoji font has them. They are one cell
-/// wide, and get two when the next one is empty. Each comes with the number of its run.
+/// The emoji that count as text, such as 🐿. They are one cell wide, and get two when the next one is
+/// empty: `ui` would draw them over the next letter. Each comes with the number of its run.
 fn emoji_among(runs: [ui.engine.TextRun], text: [u8], cell_w: f32, cell_h: f32) -> Vec<(u64, ui.engine.IconRun)> needs { vein_host.EmojiSys } {
     let found: Vec<(u64, ui.engine.IconRun)> = []
     for i in 0..runs.len {

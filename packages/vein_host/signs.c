@@ -25,6 +25,7 @@ enum { GLYPHS = 0x10000, OTHERS = 254, EMOJI = 255 };
 // In emoji.c.
 FT_UInt vein_emoji_glyph(FT_ULong sign) __attribute__((visibility("hidden")));
 const FT_Bitmap *vein_emoji_picture(FT_UInt glyph) __attribute__((visibility("hidden")));
+bool vein_is_emoji_font(FT_Face face) __attribute__((visibility("hidden")));
 
 static struct {
     FT_UInt (*glyph_of)(FT_Face, FT_ULong);
@@ -119,10 +120,12 @@ static FT_UInt elsewhere(FT_ULong sign) {
     return kept[i].glyph;
 }
 
-// 1 when only the emoji font has this sign.
+// 1 when `ui` draws this sign with the emoji font: one of its blocks of emoji, also when another font has
+// it, or one that only the emoji font has.
 int32_t vein_sign_is_emoji(uint32_t sign) {
     pthread_once(&once, find_real);
-    return elsewhere(sign) / GLYPHS == EMOJI;
+    const bool block = (sign >= 0x1F300 && sign <= 0x1FAFF) || (sign >= 0x1F1E6 && sign <= 0x1F1FF);
+    return (block && vein_emoji_glyph(sign)) || elsewhere(sign) / GLYPHS == EMOJI;
 }
 
 // These replace the functions of FreeType and HarfBuzz for `ui` in Vein only.
@@ -148,12 +151,21 @@ void shape(hb_font_t *font, hb_buffer_t *buffer, const hb_feature_t *features, u
     unsigned length = hb_buffer_get_length(buffer);
     hb_glyph_info_t text[MOST];
     FT_Face face = hb_ft_font_get_face(font);
+    // `ui` asks the emoji font for an older sign, such as ✔, before any other font. That would make it wider
+    // than its cell. So when another font has a letter for it, the emoji font has nothing.
+    hb_glyph_info_t *alone = length == 1 ? hb_buffer_get_glyph_infos(buffer, NULL) : NULL;
+    const hb_codepoint_t sign = alone ? alone->codepoint : 0;
+    const bool letter = sign && sign < 0x10000 && face && FT_HAS_COLOR(face) && vein_is_emoji_font(face) && elsewhere(sign) && elsewhere(sign) / GLYPHS != EMOJI;
     const bool one_letter = length > 1 && length <= MOST && face && FT_IS_SCALABLE(face);
     if (one_letter) memcpy(text, hb_buffer_get_glyph_infos(buffer, NULL), length * sizeof *text);
     real.shape(font, buffer, features, feature_count);
-    if (!one_letter) return;
+    if (!one_letter && !letter) return;
     unsigned drawn;
     hb_glyph_info_t *glyphs = hb_buffer_get_glyph_infos(buffer, &drawn);
+    if (letter) {
+        for (unsigned i = 0; i < drawn; i++) glyphs[i].codepoint = 0;
+        return;
+    }
     for (unsigned i = 0; i < drawn; i++) if (glyphs[i].codepoint) return;
     const FT_UInt number = elsewhere(text[0].codepoint) / GLYPHS;
     if (!number || number == EMOJI) return;

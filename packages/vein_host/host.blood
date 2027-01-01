@@ -24,7 +24,7 @@ pub extern service FaceSys {
 pub extern service EmojiSys {
     /// See `emoji.c`. `pixels` has rows of `across` pixels.
     fn draw_emoji(text: [u8], mut pixels: [u8], across: i32, x: i32, y: i32, side: i32) -> i32 = "vein_draw_emoji"
-    /// See `signs.c`. 1 when no font has this sign except the one with the emoji.
+    /// See `signs.c`. 1 when `ui` would draw this sign with the font of the emoji.
     fn sign_is_emoji(sign: u32) -> i32 = "vein_sign_is_emoji"
 }
 

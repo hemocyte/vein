@@ -1,5 +1,5 @@
-// Draws an emoji from the colour font of the system. `ui` does that on a Mac, but on Linux it only has
-// room for letters of one colour.
+// Draws an emoji from the colour font of the system. `ui` can do that too, but in a pane an emoji of one cell
+// covers the next letter, and ⚡ is a letter when the font has one.
 // Blood: hemocyte/.github#34.
 #include <stdint.h>
 #include <stddef.h>
@@ -49,6 +49,11 @@ static bool open_font(void) {
 __attribute__((visibility("hidden"))) FT_UInt vein_emoji_glyph(FT_ULong sign) {
     hb_codepoint_t glyph;
     return open_font() && hb_font_get_nominal_glyph(shaper, (hb_codepoint_t)sign, &glyph) ? glyph : 0;
+}
+
+// Whether this is the same font, opened by `ui`. It asks Fontconfig the same question.
+__attribute__((visibility("hidden"))) bool vein_is_emoji_font(FT_Face other) {
+    return open_font() && other != face && face->family_name && other->family_name && strcmp(face->family_name, other->family_name) == 0;
 }
 
 // The picture of a glyph, or NULL.

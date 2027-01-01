@@ -98,6 +98,7 @@ save ''; key l; clean "a cursor that blinks"; sleep 0.6; clean "a cursor that bl
 kill $app; wait $app 2>/dev/null
 total=$(grep -c 'wl_surface.*attach(wl_buffer' "$out/calls"); whole=$(grep -cE 'wl_surface.*damage(_buffer)?\(0, 0, 2147483647, 2147483647\)' "$out/calls")
 echo "      $whole of $total frames redrew the whole window"
+is "at 150% it draws the pixels of the screen, and none that get shrunk" "$(grep -q 'wp_viewport.*set_destination(' "$out/calls" && echo yes)" yes
 is "most frames redraw only some rows" "$([ "$total" -gt 0 ] && [ $((whole * 2)) -lt "$total" ] && echo yes)" yes
 exec {DRIVE[1]}>&-
 if [ -n "${second:-}" ]; then

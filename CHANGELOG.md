@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0](https://github.com/hemocyte/vein/compare/v0.3.1...v0.4.0) (2027-01-01)
+<!-- birgus: 940245d01f03df4348d763451231d5e992fc198f -->
+
+### Features
+
+* show the sidebar until you hide it ([#41](https://github.com/hemocyte/vein/issues/41)) ([4911abe](https://github.com/hemocyte/vein/commit/4911abea5e7909be98646bc7ef7b9b419ab56fb5))
+
+### Bug Fixes
+
+* open /bin/sh when the shell can't start ([#40](https://github.com/hemocyte/vein/issues/40)) ([8e9e96a](https://github.com/hemocyte/vein/commit/8e9e96a02886117c78d463891fed57c43b71e4a9))
+* say when the installer can't run programs in /tmp ([#42](https://github.com/hemocyte/vein/issues/42)) ([f0037cc](https://github.com/hemocyte/vein/commit/f0037cce476ae72e58f48b313030cd2090f8a72e))
+
 ## [0.3.1](https://github.com/hemocyte/vein/compare/v0.3.0...v0.3.1) (2027-01-01)
 <!-- birgus: 85f8b272ef34f725c1df4d22bced8878ed61e8a5 -->
 

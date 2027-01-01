@@ -53,7 +53,7 @@ Vein 0.2.1 and older don't have this command, so run the script above again for 
 A workflow of the repository builds each released program, and signs a statement about that. The [GitHub CLI](https://cli.github.com) can check it for a download. The last command compares the program in the download with the one that you installed:
 
 ```sh
-version=0.3.1
+version=0.4.0
 name=vein-$version-linux-x64
 gh release download "v$version" --repo hemocyte/vein --pattern "$name.tar.gz"
 gh attestation verify "$name.tar.gz" --repo hemocyte/vein

@@ -33,9 +33,13 @@ Comments that start with `Blood:` explain where the code works around Blood. Our
 ```sh
 scripts/bench.sh start 8       # start time and memory
 scripts/bench.sh latency 1     # from a key press to the changed picture
-scripts/bench.sh speed 3       # how fast it reads text
+scripts/bench.sh speed 3       # how fast it reads text, and the memory after it
+scripts/bench.sh tabs 1 vein   # memory of ten tabs
 VEIN_SIZE=800x600 scripts/bench.sh latency 1
+scripts/bench.sh start 8 vein,other=PATH   # next to another Vein. A copy of the same one shows the noise
 ```
+
+All three get the same font, rows, columns and history. The start is measured with one processor core kept busy, because otherwise the processor falls asleep between two starts, and about half of the windows come later. `VEIN_BUSY=0` measures it without, and `VEIN_BUSY=1` does the same for the others. Use a computer that does nothing else: any other program that keeps a core busy halves the typing delay.
 
 `VEIN_TRACE=1` makes Vein print when its window, fonts and first frame were ready.
 

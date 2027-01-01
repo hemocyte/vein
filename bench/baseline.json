@@ -1,14 +1,15 @@
 {
   "computer": "Intel(R) Core(TM) i5-9500T CPU @ 2.20GHz, Ubuntu 26.04",
   "numbers": {
-    "program_mb": 4.421728,
-    "start_ms": 20.65,
-    "memory_mb": 16.68,
+    "program_mb": 4.585656,
+    "start_ms": 17.85,
+    "memory_mb": 16.48,
     "gpu_mb": 30.36,
-    "latency_ms": 3.42,
-    "plain_mb_s": 281.12,
-    "colour_mb_s": 193.12,
-    "unicode_mb_s": 193.58,
-    "memory_after_mb": 42.54
+    "latency_ms": 3.5,
+    "plain_mb_s": 271.64,
+    "colour_mb_s": 161.99,
+    "unicode_mb_s": 203.03,
+    "memory_after_mb": 43.05,
+    "memory_later_mb": 22.91
   }
 }

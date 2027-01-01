@@ -15,7 +15,7 @@ scripts/test-docs                # compares docs/config.toml and the pages in do
 scripts/test-install             # tries docs/site/install.sh and `vein update` with a made-up release
 scripts/test-window.sh tabs keys # some window tests. --vein PATH tests another Vein
 scripts/blood.sh check           # the pinned Blood with the right C compiler: also lint, show, guide
-scripts/bench.sh latency 1       # Vein next to Alacritty and foot: start, latency or speed
+scripts/bench.sh latency 1       # Vein next to Alacritty and foot: start, latency, speed or tabs
 scripts/bench-check.py --vs PATH # whether Vein got slower than another one
 scripts/package                  # packs build/vein for a release, in dist/
 scripts/site-pictures.sh         # takes the pictures for the documentation again

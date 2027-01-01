@@ -1,67 +1,72 @@
 ---
 title: Install
-description: How to download Vein for Ubuntu, check the download, update it and remove it.
+description: How to install Vein on Ubuntu, update it, check where it was built, and remove it.
 ---
+
+```sh
+curl -fsSL https://hemocyte.github.io/vein/install.sh | sh
+```
+
+This downloads the newest version, compares its SHA-256, and installs it in `~/.local`, for you alone. It never uses `sudo`. If a library is missing, or your account may not use the graphics card, it prints the command that changes that.
+
+Then open Vein from the app menu, where a right click pins it to the dock, or type `vein`. If your shell doesn't find it, log out and in once, or add `~/.local/bin` to your `PATH`.
 
 The download is for Ubuntu 24.04 and 26.04, with an Intel or AMD processor that has AVX2. Most have it since 2013. For another processor or a Mac, [build it yourself](build.md).
 
-## Download it
+## Another version
 
-These commands download Vein and compare its SHA-256:
-
-```sh
-version=0.2.1
-curl -fLO "https://github.com/hemocyte/vein/releases/download/v$version/vein-$version-linux-x64.tar.gz"
-curl -fLO "https://github.com/hemocyte/vein/releases/download/v$version/SHA256SUMS"
-sha256sum --check SHA256SUMS
-```
-
-## Check where it was built
-
-A workflow of the repository builds each released program, and signs a statement about that. The [GitHub CLI](https://cli.github.com) can check it:
+The [script](https://hemocyte.github.io/vein/install.sh) installs an older version with `--version`, which goes after `sh -s --`:
 
 ```sh
-gh attestation verify "vein-$version-linux-x64.tar.gz" --repo hemocyte/vein
+curl -fsSL https://hemocyte.github.io/vein/install.sh | sh -s -- --version 0.2.1
 ```
 
-## Install it
+## What it needs
 
-Install the libraries and fonts that Vein needs. A desktop has most of them already.
+A desktop has most of these libraries and fonts already. This installs all of them:
 
 ```sh
 sudo apt install mesa-vulkan-drivers libvulkan1 libwayland-client0 libxkbcommon0 libxcb1 libxcb-randr0 \
   libharfbuzz0b libfontconfig1 libfreetype6 fonts-dejavu-core fonts-dejavu-mono fonts-noto-color-emoji
 ```
 
-Let your account use the graphics card without root:
+This lets your account use the graphics card without root, after you log out and in once:
 
 ```sh
 sudo usermod -aG render "$USER"
 ```
 
-Then install Vein, for you alone:
-
-```sh
-tar -xzf "vein-$version-linux-x64.tar.gz"
-cd "vein-$version-linux-x64"
-scripts/install.sh vein
-```
-
-Log out and in once. Then open Vein from the app menu, where a right click pins it to the dock, or type `vein`. If your shell doesn't find it, add `~/.local/bin` to your `PATH`.
-
 ## Update it
 
-Download the new version with the commands above, and run its `scripts/install.sh vein`. A window that is open keeps running the old version. The [changelog](https://github.com/hemocyte/vein/blob/main/CHANGELOG.md) says what's new.
+```sh
+vein update
+```
+
+This gets the newest version, compares its SHA-256, and installs it over the old one. A window that is open keeps running the old version, and the next one you open is the new one. It only updates a Vein in `~/.local/bin`, which is where the script above puts it. The [changelog](https://github.com/hemocyte/vein/blob/main/CHANGELOG.md) says what's new.
+
+`vein update --check` only says whether there's a newer version. Its exit status is 0 if you have the newest one, 1 if there's a newer one, and 2 if it couldn't find out. `vein update` ends with 0, or with 2 if it didn't work.
+
+Vein 0.2.1 and older don't have this command, so run the script above again for those. On a Mac, [build it again](build.md).
+
+## Check where it was built
+
+A workflow of the repository builds each released program, and signs a statement about that. The [GitHub CLI](https://cli.github.com) can check it for a download. The last command compares the program in the download with the one that you installed:
+
+```sh
+version=0.2.1
+name=vein-$version-linux-x64
+gh release download "v$version" --repo hemocyte/vein --pattern "$name.tar.gz"
+gh attestation verify "$name.tar.gz" --repo hemocyte/vein
+tar -xzOf "$name.tar.gz" "$name/vein" | cmp - ~/.local/bin/vein
+```
 
 ## Remove it
 
-Run this in the folder of a download, of any version:
-
 ```sh
-scripts/install.sh --remove
+rm ~/.local/bin/vein ~/.local/share/applications/vein.desktop ~/.local/share/icons/hicolor/scalable/apps/vein.svg
 ```
 
-It removes the program, its icon and its entry in the app menu. Your settings in `~/.config/vein` and your pinned tabs in `~/.local/state/vein` stay, so remove those folders too if you don't want them.
+These are the program, its entry in the app menu and its icon. Your settings in `~/.config/vein` and your pinned tabs in `~/.local/state/vein` stay, so remove those folders too if you don't want them.
 
 ## Build it yourself
 
@@ -73,6 +78,8 @@ Building Vein takes about a minute. [Build it yourself](build.md) has the comman
 | --- | --- |
 | `vein` | Opens a window |
 | `vein -e htop` | Runs a command instead of your shell. Everything after `-e` belongs to the command |
+| `vein update` | Gets the [newest version](#update-it) |
+| `vein update --check` | Only says whether there's a newer version |
 | `vein --version` | Prints the version |
 | `vein --help` | Prints the options |
 

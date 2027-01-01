@@ -7,6 +7,11 @@ Package {
         Dep { name: "layout", source: .Workspace }
         Dep { name: "project", source: .Workspace }
         Dep { name: "saved_tabs", source: .Workspace }
+        Dep {
+            name: "update"
+            source: .Git { url: "https://github.com/hemocyte/plasma.git", tag: "update-v0.2.0", path: "packages/update" }
+            caps: [.Fs, .Process]
+        }
         Dep { name: "vein_host", source: .Workspace, allow_ffi: true }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.terminal", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler], allow_ffi: true }

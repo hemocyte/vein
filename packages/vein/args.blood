@@ -3,7 +3,7 @@ namespace vein
 
 pub const VERSION: str = "0.2.1"
 
-pub const HELP: str = "usage: vein [-e COMMAND [ARGS...]]\n\n  -e          run COMMAND instead of your shell\n  --version   print the version\n  --help      print this text\n"
+pub const HELP: str = "usage: vein [-e COMMAND [ARGS...]]\n       vein update [--check]\n\n  -e          run COMMAND instead of your shell\n  update      get the newest version. With --check, only say whether there is one\n  --version   print the version\n  --help      print this text\n"
 
 @derive(Eq, Show)
 pub enum Launch {
@@ -11,12 +11,14 @@ pub enum Launch {
     Command(Vec<str>)
     Help
     Version
+    Update(update.Request)
     Bad(str)
 }
 
 /// Everything after `-e` belongs to the command, so its own flags pass through untouched.
 pub fn parse_args(words: [str]) -> Launch {
     if words.len == 0 { return .Shell }
+    if update.requested(words) is .Some(request) { return .Update(request) }
     match words[0] {
         "-e" => {
             if words.len == 1 { return .Bad("-e needs a command") }
@@ -26,6 +28,7 @@ pub fn parse_args(words: [str]) -> Launch {
         }
         "-h" | "--help" => .Help,
         "-V" | "--version" => .Version,
+        "update" => .Bad("update takes only --check"),
         other => .Bad("unknown option: ${other}"),
     }
 }

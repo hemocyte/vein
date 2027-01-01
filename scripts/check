@@ -58,6 +58,8 @@ def main():
     # Not next to the tests. With an empty cache Blood stops the older one of `check` and `test`.
     step("types", "scripts/blood.sh", "check")
     step("lint", "scripts/blood.sh", "lint")
+    if dict(results).get("build") == "ok":
+        step("installing", "scripts/test-install")
     if LINUX and dict(results).get("build") == "ok":
         step("glibc", "scripts/check-glibc.sh")
         if options.quick:

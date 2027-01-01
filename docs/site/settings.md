@@ -26,7 +26,7 @@ background = "#1e1e2e"
 | `font` | `""` | A [font](fonts.md). `""` is the monospaced font of the system |
 | `font_size` | `13` | In points, from 6 to 72 |
 | `theme` | `"moss"` | One of the [themes](themes.md) |
-| `shell` | `""` | The full path of the program in new tabs and splits. `""` is the shell of your user account |
+| `shell` | `""` | The full path of the program in new tabs and splits. `""` is the program in `$SHELL`, which is usually the shell of your user account |
 | `columns` | `100` | The width of a new window in characters, from 20 to 500 |
 | `rows` | `30` | The height of a new window in lines, from 5 to 200 |
 | `scrollback` | `10000` | The lines to keep above the screen, from 0 to 1000000 |
@@ -52,4 +52,4 @@ Vein notices a saved change within about a second.
 
 ## Mistakes in the file
 
-When something in the file is wrong, a bar at the bottom of the window says what, and Vein keeps the settings it had. When Vein starts with such a file, it uses the settings that are fine.
+When something in the file is wrong, a bar at the bottom of the window says what, and Vein keeps the settings it had. When Vein starts with such a file, it uses the settings that are fine. If the mistake is one of TOML itself, such as a missing quote, it can read none of them and uses the defaults.

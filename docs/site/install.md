@@ -91,6 +91,6 @@ Building Vein takes about a minute. [Build it yourself](build.md) has the comman
 | `~/.local/share/applications/vein.desktop` | The entry in the app menu |
 | `~/.local/share/icons/hicolor/scalable/apps/vein.svg` | The icon |
 | `~/.config/vein/config.toml` | [Your settings](settings.md), when you make that file |
-| `~/.local/state/vein/tabs.json` | Your [pinned tabs](tabs.md) and the width of the sidebar |
+| `~/.local/state/vein/tabs.json` | Your [pinned tabs](tabs.md), the width of the sidebar and whether it is hidden |
 
 `XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `XDG_STATE_HOME` count for the last four when they are set.

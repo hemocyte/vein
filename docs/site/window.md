@@ -11,7 +11,7 @@ A click focuses a pane, and so do the [shortcuts](shortcuts.md) with the arrows.
 
 ## Closing
 
-If a program still runs in the pane, tab or window that you close, Vein asks first, with a line at the bottom. Close it again within five seconds to end the program. An idle shell closes at once, and so does one with jobs in the background. A pane opened with `vein -e` closes without a question.
+If a program still runs in the pane, tab or window that you close, Vein asks first, with a line at the bottom. Close it again within five seconds to end the program. An idle shell closes at once, and so does one with jobs in the background. A pane opened with `vein -e` closes without a question, unless its command has started another program in front, as a shell does.
 
 The shell then hears that its terminal is gone, as in other terminals. So it saves its history, and what you started with `nohup` goes on. Vein ends a shell that is still there after two seconds.
 
@@ -48,4 +48,4 @@ GNOME draws no title bar for Vein. There, and on other desktops without one, the
 - To move the window, drag the space above the panes or the empty part of the sidebar.
 - To resize it, drag its edges and corners. At the top, only the outermost 3 points resize.
 
-Without the sidebar there are no buttons, but you can still move and resize the window.
+The sidebar is hidden when you open Vein for the first time. There are no buttons then, but you can still move and resize the window. Ctrl+Shift+S [shows the sidebar](tabs.md).

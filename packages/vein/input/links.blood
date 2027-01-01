@@ -3,7 +3,7 @@
 /// The text comes from any program, also one on another computer, so a link never runs a program.
 namespace vein
 
-/// How long a message about a link stays.
+/// How long a message at the bottom stays, and the question before closing.
 const MESSAGE_NS: u64 = 5_000_000_000
 /// An opener that fails later than this was the opened program itself, closing.
 priv const FAILED_WITHIN_NS: u64 = 10_000_000_000

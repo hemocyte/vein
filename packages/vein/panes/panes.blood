@@ -432,8 +432,6 @@ fn args_of(program: str, platform: ui.terminal.HostPlatform) -> Vec<str> {
     if starts_login(program, platform) { ["-l"] } else { [] }
 }
 
-fn App.shell_args(app: App) -> Vec<str> { args_of(app.program(), app.platform) }
-
 /// What to ask `vt` for to get a history of `lines`. It makes no more room for a line than 240 columns take.
 /// Blood: hemocyte/.github#28.
 fn lines_for(lines: u64, cols: u64) -> u64 { (lines * std.num.max(cols, 240) + 239) / 240 }
@@ -482,12 +480,23 @@ priv fn start_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64
     true
 }
 
-/// The same, but in the home folder when the program can't start in `folder`, such as one that this user can't enter.
-priv fn start_near(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64, program: str, args: [str], folder: str, now_ns: u64, move early: Option<Started> = .None) -> bool
+/// Starts the user's shell, or `/bin/sh` when that one can't start. It may be gone, or be no program at all.
+priv fn start_shell(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64, folder: str, now_ns: u64, move early: Option<Started> = .None) -> bool
     needs { ui.WindowHost, pty.PtySys, std.os.Libc, std.sys.Fs }
 {
-    if start_pane(mut app, mut shells, win, id, program, args, folder, move early) { return true }
-    if folder.is_empty() || !start_pane(mut app, mut shells, win, id, program, args, app.home) { return false }
+    let shell = app.program()
+    if start_pane(mut app, mut shells, win, id, shell, args_of(shell, app.platform), folder, move early) { return true }
+    if shell == LAST_SHELL || !start_pane(mut app, mut shells, win, id, LAST_SHELL, [], folder) { return false }
+    show_message(mut app, "can't start the shell ${shell}, so this is ${LAST_SHELL}", now_ns)
+    true
+}
+
+/// The same, but in the home folder when no shell can start in `folder`, such as one that this user can't enter.
+priv fn start_near(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64, folder: str, now_ns: u64, move early: Option<Started> = .None) -> bool
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc, std.sys.Fs }
+{
+    if start_shell(mut app, mut shells, win, id, folder, now_ns, move early) { return true }
+    if folder.is_empty() || !start_shell(mut app, mut shells, win, id, app.home, now_ns) { return false }
     show_message(mut app, "can't start in the folder $folder", now_ns)
     true
 }
@@ -513,13 +522,12 @@ priv fn split_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, cut: la
 {
     if !has_room(app, cut) { return }
     let folder = current_folder(app, shells)
-    let program = app.program()
     let before = app.focused()
     let id = app.take_id()
     app.tabs[app.active].split(cut, id)
     relayout(mut app, mut shells, win, true, now_ns)
-    if !start_near(mut app, mut shells, win, id, program, app.shell_args(), folder, now_ns) {
-        show_message(mut app, "could not start ${program}", now_ns)
+    if !start_near(mut app, mut shells, win, id, folder, now_ns) {
+        show_message(mut app, "could not start ${app.program()}", now_ns)
         let _ = app.tabs[app.active].remove(id)
         app.tabs[app.active].focused = before
     }
@@ -683,8 +691,7 @@ fn run_command(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, 
     let tabs = app.tabs.len()
     match command {
         .NewTab => {
-            let program = app.program()
-            if !open_tab(mut app, mut shells, win, program, app.shell_args(), now_ns) { show_message(mut app, "could not start ${program}", now_ns) }
+            if !open_tab(mut app, mut shells, win, [], now_ns) { show_message(mut app, "could not start ${app.program()}", now_ns) }
         }
         .Split(cut) => split_pane(mut app, mut shells, win, cut, now_ns),
         .ClosePane => {

@@ -51,6 +51,7 @@ Each script in `tests/window` opens Vein in a display without a screen, presses 
 | `search`, `packing` | the search, `packing.blood` |
 | `redraws` | `redraws.blood`, `drip.blood`, reading, or when a frame is drawn. It measures time, so it runs alone. |
 | `config`, `fonts`, `themes` | settings, fonts, colours |
+| `no-shell` | how a shell starts |
 | `emoji`, `signs`, `ligatures` | emoji, `signs.c`, fonts |
 | `links`, `clipboard`, `images` | links, copying and messages, pictures |
 | `changed` | drawing. Run it with a few seeds. |

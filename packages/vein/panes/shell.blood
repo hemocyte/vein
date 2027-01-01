@@ -1,6 +1,8 @@
 /// The program behind a pane and the connection to it.
 namespace vein
 
+/// Runs when the user's own shell can't start. Every system has it.
+const LAST_SHELL: str = "/bin/sh"
 priv const PATH_CAP: u64 = 4096
 priv const NAME_CAP: u64 = 64
 /// The longest wait before Vein tries again to send something.

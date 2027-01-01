@@ -24,7 +24,8 @@ priv fn show_tab(mut app: App, tab: u64, now_ns: u64) {
     }
 }
 
-fn open_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, program: str, args: [str], now_ns: u64, move early: Option<Started> = .None) -> bool
+/// Opens a tab with `command`, or with the shell when that is empty.
+fn open_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, command: [str], now_ns: u64, move early: Option<Started> = .None) -> bool
     needs { ui.WindowHost, pty.PtySys, std.os.Libc, vein_host.FolderSys, std.sys.Fs }
 {
     let folder = current_folder(app, shells)
@@ -34,7 +35,11 @@ fn open_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, program: str, 
     let tab = app.tabs.len() - 1
     show_tab(mut app, tab, now_ns)
     relayout(mut app, mut shells, win, true, now_ns)
-    let started = start_near(mut app, mut shells, win, id, program, args, folder, now_ns, move early)
+    let started = if command.len > 0 {
+        start_pane(mut app, mut shells, win, id, command[0], command[1..command.len], folder, move early)
+    } else {
+        start_near(mut app, mut shells, win, id, folder, now_ns, move early)
+    }
     if !started {
         let _ = take_at(mut app.tabs, app.active)
         app.active = before
@@ -93,7 +98,6 @@ priv fn wake_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, tab: u64,
     needs { ui.WindowHost, pty.PtySys, std.os.Libc, std.sys.Fs }
 {
     let before = app.active
-    let program = app.program()
     let beds: Vec<layout.Bed> = app.tabs[tab].beds.clone()
     app.tabs[tab].beds = []
     show_tab(mut app, tab, now_ns)
@@ -102,10 +106,10 @@ priv fn wake_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, tab: u64,
     for bed in beds {
         let there = is_folder(bed.folder)
         if !there && !bed.folder.is_empty() { show_message(mut app, "the folder ${bed.folder} is gone", now_ns) }
-        let started = there && start_pane(mut app, mut shells, win, bed.pane, program, app.shell_args(), bed.folder)
+        let started = there && start_shell(mut app, mut shells, win, bed.pane, bed.folder, now_ns)
         if started { continue }
         // The folder may be on a drive that isn't there now, or one that this user can't enter.
-        if !start_pane(mut app, mut shells, win, bed.pane, program, app.shell_args(), app.home) {
+        if !start_shell(mut app, mut shells, win, bed.pane, app.home, now_ns) {
             failed.push(bed.pane)
             continue
         }
@@ -115,7 +119,7 @@ priv fn wake_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, tab: u64,
     if failed.len() == beds.len() {
         app.tabs[tab].beds = beds.clone()
         app.active = before
-        show_message(mut app, "could not start ${program}", now_ns)
+        show_message(mut app, "could not start ${app.program()}", now_ns)
     } else {
         for pane in failed { let _ = app.tabs[tab].remove(pane) }
         // Until a program sets another title, the tab keeps its name.

@@ -26,7 +26,7 @@ background = "#1e1e2e"
 | `font` | `""` | A [font](fonts.md). `""` is the monospaced font of the system |
 | `font_size` | `13` | In points, from 6 to 72 |
 | `theme` | `"moss"` | One of the [themes](themes.md) |
-| `shell` | `""` | The full path of the program in new tabs and splits. `""` is the program in `$SHELL`, which is usually the shell of your user account |
+| `shell` | `""` | The full path of the program in new tabs and splits. `""` is the program in `$SHELL`, which is usually the shell of your user account. If that program can't start, Vein opens `/bin/sh` and says so |
 | `columns` | `100` | The width of a new window in characters, from 20 to 500 |
 | `rows` | `30` | The height of a new window in lines, from 5 to 200 |
 | `scrollback` | `10000` | The lines to keep above the screen, from 0 to 1000000 |

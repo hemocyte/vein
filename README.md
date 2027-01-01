@@ -12,27 +12,13 @@ Vein is a prototype. It runs on Ubuntu 24.04 and 26.04, with an Intel or AMD pro
 
 ## Install on Ubuntu
 
-Download Vein, and check it before you use it. The last line checks that a workflow of this repository built it, and needs the [GitHub CLI](https://cli.github.com).
-
 ```sh
-version=0.3.0
-curl -fLO "https://github.com/hemocyte/vein/releases/download/v$version/vein-$version-linux-x64.tar.gz"
-curl -fLO "https://github.com/hemocyte/vein/releases/download/v$version/SHA256SUMS"
-sha256sum --check SHA256SUMS
-gh attestation verify "vein-$version-linux-x64.tar.gz" --repo hemocyte/vein
+curl -fsSL https://hemocyte.github.io/vein/install.sh | sh
 ```
 
-Then install the libraries that it needs, which a desktop has most of, and Vein itself for you alone:
+This downloads the newest version, compares its SHA-256, and installs it for you alone. It never uses `sudo`, and prints the commands for what only root can change. Then open Vein from the app menu, or type `vein`. Later, `vein update` gets a newer one.
 
-```sh
-sudo apt install mesa-vulkan-drivers libvulkan1 libwayland-client0 libxkbcommon0 libxcb1 libxcb-randr0 \
-  libharfbuzz0b libfontconfig1 libfreetype6 fonts-dejavu-core fonts-dejavu-mono fonts-noto-color-emoji
-sudo usermod -aG render "$USER"   # lets you use the graphics card without root
-tar -xzf "vein-$version-linux-x64.tar.gz"
-cd "vein-$version-linux-x64" && scripts/install.sh vein
-```
-
-Log out and in once. Then open Vein from the app menu, or type `vein`. [Install](https://hemocyte.github.io/vein/install/) also explains how to update and remove it.
+[Install](https://hemocyte.github.io/vein/install/) explains what Vein needs, how to check where a download was built, and how to remove it.
 
 ## Contributing
 

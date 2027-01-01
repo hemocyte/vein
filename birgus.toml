@@ -10,11 +10,6 @@ path = "packages/vein/args.blood"
 text = 'VERSION: str = "{version}"'
 
 [[files]]
-path = "README.md"
-text = "version={version}"
-stable = true # a prerelease doesn't change this file
-
-[[files]]
 path = "docs/site/install.md"
 text = "version={version}"
-stable = true
+stable = true # a prerelease doesn't change this file

@@ -41,6 +41,12 @@ struct Pane {
 /// The folder to start in next time.
 fn Pane.saved_folder(p: Pane) -> str { if p.missed.is_empty() { p.folder.clone() } else { p.missed.clone() } }
 
+/// `ui` searches the whole history again after every output. Nobody sees that in a hidden tab, so this leaves it out.
+fn Pane.rest_search(mut p: Pane) { p.state.find_dirty = false }
+
+/// Lets an open search look at what was printed while the tab was hidden.
+fn Pane.search_again(mut p: Pane) { p.state.find_dirty = p.state.overlay is ui.terminal.Overlay.Find(_) }
+
 /// The sidebar on its way to being open or closed.
 @derive(Copy, Eq, Show)
 struct Slide {

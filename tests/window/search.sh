@@ -25,5 +25,14 @@ key ctrl+shift+f; d type "two"; sleep 0.2; is "only the pane with the focus is s
 key ctrl+shift+Left; key ctrl+shift+f; d type "two"; sleep 0.2; differs "and the other one after a change" "$(text other 440)" "$left"
 key ctrl+shift+t; is "a new tab is not in a search" "$(ask 'echo new')" new
 key alt+1; key Escape; is "and the first one goes on" "$(ask 'echo ok')" ok
+
+# A search stays open while its tab is hidden.
+run "clear; (sleep 1.2; echo nee''dle) &"; key ctrl+shift+f; d type needle; key alt+2; sleep 1.5; key alt+1; sleep 0.2; back=$(text back)
+key BackSpace; d type e; sleep 0.2; is "a search finds what came while the tab was hidden" "$back" "$(text anew)"; key Escape
+run "seq -f '%g word word word word word word word word' 20000; while sleep 0.02; do echo more; done"; sleep 0.5; key ctrl+shift+f; d type word; key alt+2
+ticks() { awk '{ print $14 + $15 }' /proc/$app/stat; }
+from=$(ticks); sleep 3; took=$(($(ticks) - from)); echo "$took hundredths of a second in three"
+is "and takes no time until then" "$([ "$took" -le 15 ] && echo yes || echo "no, $took hundredths")" yes
+key alt+1; key Escape; key ctrl+c
 key ctrl+shift+q; wait $app 2>/dev/null
 finish

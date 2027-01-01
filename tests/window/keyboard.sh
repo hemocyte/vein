@@ -3,7 +3,7 @@
 # Run it like tabs.sh. Needs jq.
 export VEIN_LAYOUT=dk
 source "$(dirname "$0")/lib.sh"
-export HOME=$work XDG_STATE_HOME=$work/state XDG_CONFIG_HOME=$work/conf LANG=C.UTF-8
+export HOME=$work XDG_STATE_HOME=$work/state XDG_CONFIG_HOME=$work/conf LANG=C.UTF-8; no_sidebar
 mkdir -p "$work/conf/vein"; printf '[keys]\nsplit_below = "ctrl+/"\n' > "$work/conf/vein/config.toml"
 "$vein" 2>> "$out/errors" & app=$!; opened
 # types WHAT EXPECTED COMMAND...   what a program without line editing gets from the keys of COMMAND.

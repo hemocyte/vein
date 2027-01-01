@@ -6,9 +6,10 @@ work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); printf '#!/bin/bash\nPS1="$ " exe
 opened() { for _ in $(seq 200); do swaymsg -t get_tree | grep -q "\"pid\": $app," && break; sleep 0.05; done; sleep 0.8; }
 # try NAME open|closed COMMAND...   "close" is the close button of the desktop, the rest goes to drive
 try() {
-  local name=$1 want=$2 app got; shift 2
-  # Every window starts without a sidebar.
-  XDG_STATE_HOME=$(mktemp -d "$XDG_RUNTIME_DIR/state.XXX") "$vein" & app=$!; opened
+  local name=$1 want=$2 app got state; shift 2
+  # Every window starts without pinned tabs and with a hidden sidebar.
+  state=$(mktemp -d "$XDG_RUNTIME_DIR/state.XXX"); mkdir "$state/vein"; echo '{"sidebar": false}' > "$state/vein/tabs.json"
+  XDG_STATE_HOME=$state "$vein" & app=$!; opened
   { for c in "$@"; do [ "$c" = close ] && { sleep 0.5; swaymsg -q '[title=".*"] kill'; } || echo "$c"; done; sleep 0.3; } | "$root/build/window/drive" > /dev/null
   sleep 0.3; got=$(kill -0 $app 2>/dev/null && echo open || echo closed)
   if [ "$got" = "$want" ]; then echo "ok    $name"; else echo "FAIL  $name: $got"; failed=1; fi

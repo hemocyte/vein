@@ -5,6 +5,10 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd); vein=$(realpath "${1:-
 out=$root/build/window/${out:-$(basename "$0" .sh)}; rm -rf "$out"; mkdir -p "$out"
 work=$(mktemp -d "$XDG_RUNTIME_DIR/work.XXX"); cd "$work" || exit 2
 printf '#!/bin/bash\nPS1="$ " exec /bin/bash --norc --noprofile -i\n' > shell; chmod +x shell; export SHELL=$work/shell
+# Vein shows the sidebar until the user hides it. The tests start without it, so that the first pane is at the
+# left edge, and show it when they need it. Call this again after another XDG_STATE_HOME.
+no_sidebar() { mkdir -p "$XDG_STATE_HOME/vein"; echo '{"sidebar": false}' > "$XDG_STATE_HOME/vein/tabs.json"; }
+no_sidebar
 coproc DRIVE { "$root/build/window/drive"; }
 failed=0
 d() { echo "$*" >&"${DRIVE[1]}"; read -r -t 10 _ <&"${DRIVE[0]}" || { echo "FAIL driver: $*"; exit 2; }; }

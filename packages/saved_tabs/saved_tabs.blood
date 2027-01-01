@@ -35,7 +35,8 @@ struct SavedTab {
 
 @derive(std.Json, Eq)
 struct Saved {
-    sidebar: bool = false
+    /// Shown until the user hides it, so also without a file, or when the file doesn't say.
+    sidebar: bool = true
     /// Of the sidebar, in points. Older files don't have it.
     width: f32 = layout.SIDEBAR_W
     tabs: Vec<SavedTab> = []

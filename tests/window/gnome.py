@@ -16,7 +16,7 @@ OUT = f"{ROOT}/build/window/gnome"
 WORK = os.environ["XDG_RUNTIME_DIR"]
 CALLS, SIZES, SHELL = f"{OUT}/calls", f"{WORK}/sizes", f"{WORK}/shell"
 SCREEN = (1920, 1080)
-CTRL, SHIFT, S, SUPER, ARROW_LEFT = 29, 42, 31, 125, 105
+SUPER, ARROW_LEFT = 125, 105
 HIDE, ENLARGE = 1, 2
 
 # The keyboard and mouse of GNOME's remote desktop.
@@ -128,12 +128,15 @@ os.makedirs(OUT, exist_ok=True)
 with open(SHELL, "w") as f:
     f.write(f"#!/bin/bash\ntrap 'stty size >> {SIZES}' WINCH\nstty size >> {SIZES}\nwhile :; do sleep 0.02; done\n")
 os.chmod(SHELL, 0o755)
+# The places below are those with a sidebar.
+os.makedirs(f"{os.environ['XDG_STATE_HOME']}/vein")
+with open(f"{os.environ['XDG_STATE_HOME']}/vein/tabs.json", "w") as f:
+    f.write('{"sidebar": true}')
 # Before Vein, because a program can miss the first key of a new keyboard.
 send("Start")
 send("NotifyPointerMotionRelative", "dd", -5000, -5000)
 app = subprocess.Popen([VEIN, "-e", SHELL], stderr=open(CALLS, "w"), env=dict(os.environ, WAYLAND_DEBUG="1"))
 time.sleep(1.5)
-keys(CTRL, SHIFT, S)
 box = window()
 drag(300, 5, 7, 7)  # The first drag tells which size the window has.
 box = window()

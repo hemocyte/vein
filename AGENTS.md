@@ -60,7 +60,7 @@ Each script in `tests/window` opens Vein in a display without a screen, presses 
 
 - After a new version of Blood, run all of them.
 - After a change to `vulkan_*.c`, also run Vein with Vulkan's validation layer and `VK_LAYER_VALIDATE_SYNC=1`, under Wayland and X11.
-- `lib.sh` has the places of the rows in the sidebar, and most scripts read or click fixed places. A change to the layout moves them all.
+- `lib.sh` has the places of the rows in the sidebar, and most scripts read or click fixed places. A change to the layout moves them all. It also starts every test with a hidden sidebar. After you set another `XDG_STATE_HOME`, call `no_sidebar` again, unless the test is about the first start.
 - `VEIN_SOFTWARE=1` lets the processor draw. `VEIN_OWN_BUTTONS=1` shows the window buttons, and `scripts/check` runs `sidebar`, `dragging`, `names`, `info` and `changed` with them too. `VEIN_CONFIG_HOME` names a folder with settings. `VEIN_SCALE=1.5` sets the scale of the screen, such as `VEIN_SIZE=900x600 VEIN_SCALE=1.5 scripts/compositor.sh tests/window/changed.sh build/vein 7`.
 - One with another seed: `scripts/lib/build-driver.sh`, then `VEIN_SIZE=900x600 scripts/compositor.sh tests/window/changed.sh build/vein 7`.
 

@@ -91,13 +91,14 @@ test "a share or a focus outside the tab is put right" {
 test "two windows keep each other's changes" {
     let start = Saved { tabs: [pinned("a", "a"), pinned("b", "b")] }
     // The other window removed a, renamed b and added c.
-    let file = Saved { sidebar: true, tabs: [pinned("b", "b2"), pinned("c", "c")] }
+    let file = Saved { sidebar: false, tabs: [pinned("b", "b2"), pinned("c", "c")] }
     let now = Saved { tabs: [pinned("a", "a2"), pinned("b", "b"), pinned("d", "d")] }
     let both = merge(file, start, now)
     assert names(both) == "b=b2 c=c d=d "
-    assert both.sidebar
+    assert !both.sidebar
     assert names(merge(file, start, Saved { tabs: [pinned("a", "a")] })) == "c=c "
-    assert !merge(Saved { sidebar: true }, Saved { sidebar: true }, Saved {}).sidebar
+    assert !merge(Saved {}, Saved {}, Saved { sidebar: false }).sidebar
+    assert merge(Saved { sidebar: false }, Saved { sidebar: false }, Saved {}).sidebar
 }
 
 test "pins are saved, read and changed" {
@@ -110,6 +111,21 @@ test "pins are saved, read and changed" {
         assert f.save(Saved { sidebar: true }) == .Done
         let (_, last, _) = PinFile.open(PINS)
         assert last.tabs.is_empty()
+    }
+}
+
+test "the sidebar shows until the user hides it" {
+    provide { std.sys.MemFs } {
+        let (f, first, _) = PinFile.open(PINS)
+        assert first.sidebar
+        // A start alone writes nothing.
+        assert f.save(move first) == .Done && !std.sys.Fs.exists(PINS)?
+        assert f.save(Saved { sidebar: false }) == .Done
+        let (_, hidden, _) = PinFile.open(PINS)
+        assert !hidden.sidebar
+        std.sys.write_text(PINS, "{\"tabs\":[]}")?
+        let (_, silent, wrong) = PinFile.open(PINS)
+        assert silent.sidebar && wrong == ""
     }
 }
 
@@ -152,7 +168,7 @@ test "without a home folder nothing is saved" {
     assert pins_path("", "") == ""
     provide { std.sys.MemFs } {
         let (f, _, wrong) = PinFile.open("")
-        assert wrong == "" && f.save(Saved { sidebar: true }) == .Failed
+        assert wrong == "" && f.save(Saved { sidebar: false }) == .Failed
     }
 }
 
@@ -165,7 +181,7 @@ test "a new order is kept, and only the window that changed it says so" {
     let file = Saved { tabs: [a.clone(), d.clone(), c.clone()] }
     assert names(merge(file, before, moved)) == "c=c d=d a=a "
     // A window that knows the old order, and changes something else.
-    assert names(merge(moved, before, Saved { sidebar: true, ..before.clone() })) == "c=c a=a b=b "
+    assert names(merge(moved, before, Saved { sidebar: false, ..before.clone() })) == "c=c a=a b=b "
 }
 
 test "the width of the sidebar" {
@@ -173,5 +189,5 @@ test "the width of the sidebar" {
     assert old.width == 220.0
     let wide = Saved { width: 300.0 }
     assert merge(Saved {}, Saved {}, wide).width == 300.0
-    assert merge(wide, Saved {}, Saved { sidebar: true }).width == 300.0
+    assert merge(wide, Saved {}, Saved { sidebar: false }).width == 300.0
 }

@@ -11,11 +11,16 @@ for t in json.load(open(sys.argv[1]))["tabs"]: print(t["name"] + ":" + ",".join(
 name() { run "printf '\e]2;$1\a'"; }
 columns() { local s; s=$(ask "stty size"); echo "${s#* }"; }
 
-open; whole=$(columns)
+# The first start ever. Every other test begins with a hidden sidebar.
+open; shot first-start; narrow=$(columns)
 is "no file before it is needed" "$(ls "$XDG_STATE_HOME" 2>/dev/null)" ""
-key ctrl+shift+s; narrow=$(columns)
-is "the sidebar takes room from the panes" "$([ "$narrow" -lt $((whole - 20)) ] && echo yes)" yes
-key ctrl+shift+s; is "and gives it back" "$(columns)" "$whole"
+key ctrl+shift+s; whole=$(columns)
+is "the first start shows the sidebar, which takes room from the panes" "$([ "$narrow" -lt $((whole - 20)) ] && echo yes)" yes
+quit; open; is "a hidden one stays hidden" "$(columns)" "$whole"
+key ctrl+shift+s; is "until it is shown again" "$(columns)" "$narrow"
+quit; open; is "and then that is kept" "$(columns)" "$narrow"
+echo '{"tabs": []}' > "$file"; quit; open; is "a file that doesn't say shows it" "$(columns)" "$narrow"
+key ctrl+shift+s
 d hold ctrl+shift+s; sleep 0.2; is "holding the shortcut switches it once" "$(columns)" "$narrow"
 
 name one; first=$(ask tty)

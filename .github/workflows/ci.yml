@@ -101,6 +101,29 @@ jobs:
         with:
           command: check
 
+  # Reminds of measuring the speed again before a release, as docs/releasing.md says. It isn't in `CI passed`, so
+  # that an urgent fix doesn't have to wait.
+  speed:
+    name: Speed page
+    if: github.head_ref == 'birgus/release' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # so that a new run sees the newest page
+          persist-credentials: false
+      - run: |
+          version=${TITLE#chore: release }
+          if ! grep --quiet --fixed-strings "Vein $version" docs/site/speed.mdx; then
+            echo "::error file=docs/site/speed.mdx::The numbers aren't from $version. docs/releasing.md says how to measure it"
+            exit 1
+          fi
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+
   # The only check that main requires. A job that was skipped counts as passed on GitHub, so this says
   # which ones may be skipped.
   passed:

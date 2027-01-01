@@ -414,10 +414,8 @@ fn run(command: [str], login_shell: str) -> u8
     let shells: Vec<Shell> = []
     let leaving: Vec<Leaving> = []
     trace(tracing, "fonts")
-    let program = if command.len > 0 { command[0].clone() } else { app.program() }
-    let args: Vec<str> = if command.len > 0 { command[1..command.len].to_vec() } else { app.shell_args() }
-    if !open_tab(mut app, mut shells, win, program, args, std.sys.Clock.now(), move early) {
-        warn("could not start ${program}")
+    if !open_tab(mut app, mut shells, win, command, std.sys.Clock.now(), move early) {
+        warn("could not start ${if command.len > 0 { command[0] } else { app.program() }}")
         win.close()
         stop_all(move shells, move leaving)
         return 1

@@ -53,7 +53,8 @@ Not tried yet: a Mac, a real Ubuntu desktop, a real keyboard and mouse. On a Mac
 - Vein looks at the file's time, size and number once a second instead of using a file watcher of the system. That works through links and for editors that replace the file, and needs no code of its own for a Mac.
 - A file counts only after it stayed the same for 0.1 seconds, so a half written one is never read.
 - A file with a mistake changes nothing in a running Vein. The message is in the window, because nobody sees the error output of a program started from the desktop.
-- A shell that doesn't exist is ignored. Otherwise the window would close at once and the setting could not be fixed from Vein.
+- A shell in the settings that doesn't exist is ignored. Otherwise the window would close at once and the setting could not be fixed from Vein.
+- When the shell can't start, from the settings or from `$SHELL`, `/bin/sh` opens with a message, because it may be the only terminal to repair the shell with. Only the start itself shows whether it works, so Vein tries the shell again for every pane. `vein -e` has no such way out, because a shell is not what was asked for.
 - Shortcuts are in the table `[keys]`, see "Own shortcuts".
 
 ## Themes

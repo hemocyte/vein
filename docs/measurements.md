@@ -532,7 +532,8 @@ A profile shows where the rest goes:
 
 Looked at, and not changed:
 
-- **Signs that aren't ASCII** make a frame slower. Processor time per frame with one changed letter, 100 by 28 characters: 1.2 ms with ASCII, 4 with Chinese or arrows, and 8 with lines as in boxes. Three quarters of it is `ui.terminal`, which works out every row again. Blood: hemocyte/.github#45.
-- **A search that is open on the screen** while a program prints takes 25% of a core, and 2% without the search. `ui` searches the whole history again after every output.
+- **Signs that aren't ASCII** make a frame slower. Processor time per frame with one changed letter, 100 by 28 characters: 1.2 ms with ASCII, 4 with Chinese or arrows, and 8 with lines as in boxes. Three quarters of it is `ui.terminal`, which works out every row again and draws each cell of a line on its own. Blood: hemocyte/.github#45 and hemocyte/.github#47.
+- **A search that is open on the screen** while a program prints takes 25% of a core, and 2% without the search. `ui` searches the whole history again after every output. Blood: hemocyte/.github#46.
 - **Reading the pinned tabs** after the shell has started, and not before, saves less than 0.3 ms.
 - **Keeping the processor busy** for 10 ms before each start doesn't make the times of Vein steadier. Keeping one core busy the whole time does.
+- **The check of the start can fail by chance.** In one of three runs 0.3.0 came out 29% slower than a copy of itself. So measure again before you believe it.

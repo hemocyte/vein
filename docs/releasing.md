@@ -21,6 +21,6 @@ The workflow needs a GitHub App, which [hemocyte/.github](https://github.com/hem
 
 ## Where the version is
 
-[birgus.toml](../birgus.toml) names every place, and `scripts/check-version.py` fails if they disagree. The README and the install page keep the last stable version during a prerelease. `birgus preview` shows the next version and every line that would change.
+[birgus.toml](../birgus.toml) names every place, and `scripts/check-version.py` fails if they disagree. The install page keeps the last stable version during a prerelease. `birgus preview` shows the next version and every line that would change.
 
 The changelog starts after commit d49c05f. The titles before that aren't conventional commits.

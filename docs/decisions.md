@@ -27,7 +27,7 @@ Two things explained the whole gap in typing to Alacritty, and both grew with th
 1. **The background, fixed on Linux.** The pane drew it as one rectangle over the whole window, through `ui`'s general shader for rounded corners, borders and shadows. A frame then takes the graphics card 5.0 ms. It takes 1.5 ms when the window is cleared to the background colour instead.
 2. **The changed area, fixed under Wayland.** `ui` reports the whole window as changed on every key, so the desktop redraws all of it. Alacritty and foot report a small area around the cursor. See "Changed rows".
 
-The first fix left the rectangle out when the background was the colour that `ui` clears the window to. Since the themes, Vein never uses the rectangle, and since the panels it chooses the colour of the clearing itself. See "Themes" and "Panels".
+Vein never draws that rectangle, and chooses the colour of the clearing itself. See "Themes" and "Panels".
 
 Known gaps:
 
@@ -118,20 +118,20 @@ Not tried: old pixels under GNOME's compositor, an AMD or Nvidia card, a real X1
 
 **Only the drivers that fit.** The Vulkan loader loaded all nine drivers that Ubuntu installs. `fast_start.c` picks the ones for the graphics cards on the PCI bus, and sets the loader's own variable for that while the window opens. With a card from another maker than Intel, AMD or Nvidia, or no card, Vein loads all drivers as before. When the chosen ones can't open a window, it tries again with all of them. The variables of the Vulkan loader, such as `VK_DRIVER_FILES`, still count. The font settings are read on a second thread meanwhile, which saves up to 5 ms.
 
-**Our own layer on Vulkan.** `ui` draws through wgpu-native, a large library in Rust. Vein has none of it. `vulkan_open.c`, `vulkan_draw.c` and `vulkan_window.c` have the 64 functions of it that `ui` calls, and do only what `ui` needs. Until 29 December 2026 Vein was built with wgpu-native and twelve patches, 2,500 lines, which did the same things from the outside.
+**Our own layer on Vulkan.** `ui` draws through wgpu-native, a large library in Rust. Vein has none of it. `vulkan_open.c`, `vulkan_draw.c` and `vulkan_window.c` have the 64 functions of it that `ui` calls, and do only what `ui` needs.
 
 - `ui` still asks the linker for wgpu-native. `scripts/lib/clang` lets it find an empty one, `scripts/lib/no-wgpu/libwgpu_native.a`. The two header files still go to `/usr/local/include`, because `ui` reads them and Blood, still in 0.0.30, doesn't let it read headers from Vein's folder.
 - The shader of `ui` is compiled ahead of time, into `ui_shader.spv`. `scripts/build-shader.sh` makes it again, and only that needs Rust. `ui_shader.wgsl` is the text it came from. `scripts/test.sh` fails when only one of the two files changed, and `start.sh` when the text isn't the one in `ui`.
-- When `ui` has another shader than Vein, Vein says so and opens no window. Before, it compiled the one of `ui` instead. That needs a compiler in the program, and it can only happen after a new Blood version.
+- When `ui` has another shader than Vein, Vein says so and opens no window. Compiling the one of `ui` instead would need a compiler in the program, and the two can only differ after a new Blood version.
 - The layer knows how `ui` draws: one pass per frame, seven pipelines, one texture with glyphs and one with emoji. A new version of `ui` that calls another function doesn't link. One that uses a known function in a new way can draw wrongly, and `changed.sh`, `images.sh` and `emoji.sh` are there to see it.
 - When the graphics card stops, Vein says so. Before the first picture it also ends, because there would be no window to close.
-- Vein only opens on a screen that takes 8 bits per colour in the order blue, green, red (`B8G8R8A8_SRGB`). Intel's driver and the one for the processor do, and others are untested. With wgpu-native it also opened in other formats, such as those with 10 bits per colour that X11 can be set to.
+- Vein only opens on a screen that takes 8 bits per colour in the order blue, green, red (`B8G8R8A8_SRGB`). Intel's driver and the one for the processor do, and others are untested. It doesn't open in other formats, such as those with 10 bits per colour that X11 can be set to.
 
 `start.sh` checks which drivers and libraries get loaded, and the fallback. Not tried: AMD, Nvidia, a computer with two cards, ARM. Nothing changes on a Mac, where `ui` uses Metal.
 
 ## Fine-tuning
 
-**Start.** The graphics card opens on another thread while Vein reads its settings, and so do the shader and the pipelines. The usual fonts are looked up early and the answers kept, because `ui` asks for most of them twice. A newer Intel card needs only one of Mesa's two Intel drivers.
+**Start.** Vein reads its settings first, because the font is in them. Then the graphics card opens on another thread while the shell starts, and so do the shader and the pipelines. The usual fonts are looked up early and the answers kept, because `ui` asks for most of them twice. A newer Intel card needs only one of Mesa's two Intel drivers.
 
 - The shell starts before the window, because it needs longer. It gets the size from the settings, and at once the first size that the desktop gives the window. `vein -e` waits for the window, so that a command never runs without one. A shell whose window doesn't open is ended.
 - `ui` clears its 4 MB of glyphs twice while Vein starts. `vulkan_draw.c` replaces `memset` for Vein's own code, and lets the system do it without touching that memory. It also asks Linux which rows have memory instead of reading them all.
@@ -151,7 +151,7 @@ Not tried: old pixels under GNOME's compositor, an AMD or Nvidia card, a real X1
 
 - A program that prints word by word, as compilers do, woke Vein up to 100,000 times a second. `drip.blood` notices that, and Vein then reads once a millisecond (Linux only).
 - A program often draws one picture with several writes. When the output looks unfinished, `redraws.blood` lets the frame wait up to 1 ms for the next write, and 4 ms at most.
-- In a flood of pictures marked with mode 2026, the last finished one in each read is shown. Before, only the end of the flood was.
+- In a flood of pictures marked with mode 2026, the last finished one in each read is shown.
 - For a second after a key, panes without the focus are read for 0.3 ms at a time, so that the next key doesn't wait for them. They are also shown only every 100 ms then instead of every 33, because a letter that comes while the screen takes such a frame has to wait for the next one.
 
 **Idle.** `ui` made a frame for every blink of the cursor, also of a steady one. Vein now lets it blink only when a program asks for that, so a quiet window draws nothing. After sending a frame, `ui` asks the driver whether it is done, which costs a fifth of a key. The answer is always no, so `vulkan_draw.c` doesn't pass the question on.
@@ -195,7 +195,7 @@ Not tried: AMD, Nvidia, two cards, older Intel cards, ARM, drawing under GNOME, 
 - While a tab is being named, no key reaches its shell, and its panes don't have the focus. The field itself comes from `ui` (`TextField`), but Vein draws it, with a cursor that doesn't blink. A tab is found again by its `id`, because its place in the list can change meanwhile.
 - Output in the first half second after leaving a tab doesn't count as new. Many programs draw once more when they lose the focus.
 
-Moving tabs by dragging and another width came later. See "Daily use".
+"Daily use" has the reasons for how tabs are dragged.
 
 ## Panels
 

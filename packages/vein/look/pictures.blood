@@ -5,8 +5,10 @@ namespace vein
 /// How much a pane keeps of its pictures, counted unpacked. The oldest go first. `ui` keeps 64 MB, and a
 /// photo of 12 megapixels takes 48.
 const PICTURE_BYTES: u64 = 256 * 1024 * 1024
-/// What the graphics card holds for the whole window. `ui` allows 1024 pictures, of which the emoji take
-/// one, and nothing limits the bytes. Before Blood 0.0.27 it allowed 256.
+/// Above one of these, the hidden panes give up what they have on the graphics card. They don't limit the panes
+/// on screen: `ui` lets each of them load `KM_MAX_RESIDENT_BYTES`, 128 MB, so four splits can have 512 MB there.
+/// For the whole window, `ui` allows 1024 pictures, of which the emoji take one, and doesn't limit the bytes.
+/// Before Blood 0.0.27 it allowed 256 pictures.
 priv const LOADED_MAX: u64 = 255
 priv const LOADED_MAX_BYTES: u64 = 256 * 1024 * 1024
 

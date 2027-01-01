@@ -60,7 +60,7 @@ Tests are next to the code, in files that end in `_tests.blood`.
 | `vulkan_open.c`, `vulkan_draw.c`, `vulkan_window.c` | the 64 functions of wgpu-native that `ui` calls | wgpu-native is large and slow to start. These only do what `ui` needs, in the way it uses them. |
 | `vulkan_draw.c` | `memset`, for Vein's own code | `ui` clears 4 MB of glyphs twice at start |
 | `fast_start.c` | three functions of Fontconfig, and `fork` | `ui` looks up most fonts twice, and the shell can start before the window |
-| `signs.c` | three functions of FreeType and HarfBuzz | `ui` looks for a missing sign in one other font only |
+| `signs.c` | three functions of FreeType and HarfBuzz | `ui` looks for a missing sign in one other font only, and draws signs such as ✔ as wide emoji |
 | `dead_keys.c` | five functions of libxkbcommon | `ui` types nothing after a dead key that can't be combined, and doesn't say which sign Ctrl+Shift with a key gives |
 | `frame_wait.c` | two functions of libwayland | `ui` doesn't say when the compositor is ready. `window_frame.c` uses the listeners that this one sees. |
 | `terminal_speed.c` | `cfgetispeed` and `cfgetospeed` | the standard library takes the versions from glibc 2.42, and Ubuntu 24.04 has 2.39 |
@@ -70,7 +70,7 @@ The other files are called by Vein:
 | File | What it does |
 |---|---|
 | `changed_area.c`, `clear_color.c` | Tell the Vulkan layer which rows changed and which colour to clear the window to |
-| `emoji.c` | Draws emoji in colour into a picture |
+| `emoji.c` | Draws the emoji of panes and tab names in colour into a picture |
 | `folder.c` | Finds the folder and the program in front of a terminal |
 | `open.c` | Starts the program for a link, and asks the shell a question in the background |
 | `read_ahead.c` | Reads from a shell on a second thread while text pours in |

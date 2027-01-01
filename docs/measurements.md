@@ -4,29 +4,30 @@
 
 Only the numbers in one table can be compared, because the same program varies between runs. Everything here was measured on an Intel i5-9500T with UHD 630 graphics, Ubuntu 26.04, in a 1920x1080 display without a screen at 60 Hz, with Alacritty and foot from Ubuntu's packages. Names of sections in quotes are in this file or in decisions.md.
 
-## Today, 30 December 2026
+## Today, 1 January 2027
 
-Vein as of commit `ab685b3`, Alacritty 0.16.1 and foot 1.25.0. The best number in each row is bold, and also those too close to it to tell apart:
+Vein 0.2.1 built with Blood 0.0.30, Alacritty 0.16.1 and foot 1.25.0. The best number in each row is bold, and also those too close to it to tell apart:
 
 | | Vein | Alacritty | foot |
 |---|---|---|---|
-| Typing delay, full screen, ms | **2.12** | 2.68 | **2.14** |
-| Typing delay, 800x600, ms | **2.06** | **2.04** | **2.15** |
-| Start, ms | 16.5 | 66.9 | **15.6** |
-| Memory, MB | 16.5 | 59.8 | **10.0** |
-| Memory right after 60 MB of text, MB | **42.8** | 119.5 | 60.9 |
-| The same, seven seconds later, MB | **22.6** | 119.5 | 60.8 |
+| Typing delay, full screen, ms | **3.5** | 4.9 | **3.3** |
+| Typing delay, 800x600, ms | **3.4** | **3.4** | **3.3** |
+| Start, ms | **21.1** | 72.4 | **20.3** |
+| Memory, MB | 16.1 | 60.7 | **9.7** |
+| Memory right after 60 MB of text, MB | **42.5** | 120.4 | 60.5 |
+| The same, seven seconds later, MB | **22.3** | 120.4 | 60.5 |
 | Graphics memory, MB | 30.4 | 27.5 | **0** |
-| Plain text, MB/s | **289** | 59 | 78 |
-| Coloured text, MB/s | **192** | 65 | 86 |
-| Unicode text, MB/s | **181** | 79 | 48 |
+| Plain text, MB/s | **271** | 58 | 81 |
+| Coloured text, MB/s | **166** | 65 | 87 |
+| Unicode text, MB/s | **203** | 79 | 50 |
 
-- foot starts about 1 ms sooner and needs less memory with an empty window. It draws without the graphics card, so it has no graphics memory.
+- foot needs less memory with an empty window. It draws without the graphics card, so it has no graphics memory.
 - Alacritty needs 3 MB less graphics memory than Vein.
 - Vein packs its history about five seconds after the last output. The other two keep theirs as it is.
 - Ten tabs with 10,000 lines each take 51 MB in Vein, measured on 29 December. Alacritty and foot have no tabs on Linux.
+- Typing and start took longer for all three than on 30 December. Vein with Blood 0.0.28 was as slow on the same day, so the cause is the computer and not Vein.
 
-All three ran in turn in the same runs, with Liberation Mono at the same size, 60 rows of 240 or 241 columns and 10,000 lines of history. foot keeps only 1,000 lines unless its settings say otherwise, and then needs less memory after a lot of text. The numbers are medians: 200 key presses for each typing delay, 40 starts, and six rounds of text. The keys were simulated, so the delay of a keyboard and a screen is not in them. Runs where something else used the machine were measured again.
+All three ran in turn in the same runs, with Liberation Mono at the same size, 60 rows of 240 or 241 columns and 10,000 lines of history. foot keeps only 1,000 lines unless its settings say otherwise, and then needs less memory after a lot of text. The numbers are medians: 200 key presses for each typing delay, 40 starts, and six rounds of text. Typing and start were measured twice. Two starts differed much: Alacritty with 96.5 and 72.4 ms, and foot with 29.6 and 20.3. A window opens with one frame of the screen or a later one, and the median jumps between them. The table has the second run, and so does the page on speed. The keys were simulated, so the delay of a keyboard and a screen is not in them.
 
 ## History
 
@@ -467,4 +468,33 @@ Another program used the computer now and then, so the speeds of text vary. Proc
 
 The cause is `vt`, the terminal in Blood. A small program that only feeds it, built with the same Blood, needs 5.5 ms for 1 MB of coloured text with `vt` from 0.0.28 and 4.4 with the one from 0.0.25, 23% more. About half of that comes from two changes: `StyleTable.try_intern` now converts all three colours of a style each time, and the states for escape codes became one. Vein can't replace `vt`, because Blood refuses a local copy next to `ui.terminal`.
 
-"Today" still has the numbers with Blood 0.0.25. All three terminals have to be measured again on a quiet computer.
+### Blood 0.0.30, 1 January 2027
+
+Vein with Blood 0.0.28 and 0.0.30 in turns, with `scripts/bench-check.py --vs`, two runs on a quiet computer:
+
+| | 0.0.28 | 0.0.30 |
+|---|---|---|
+| Start, ms | 20.8, 20.4 | 20.4, 20.8 |
+| Typing delay, full screen, ms | 3.55, 3.53 | 3.55, 3.50 |
+| Memory, MB | 16.0, 16.0 | 16.0, 16.0 |
+| Graphics memory, MB | 30.4, 30.4 | 30.4, 30.4 |
+| Memory after 60 MB of text, MB | 42.0, 42.0 | 42.0, 42.1 |
+| Plain text, MB/s, eight rounds | 263 | 274 |
+| Coloured text, MB/s, eight rounds | 167 | 164 |
+| Unicode text, MB/s, eight rounds | 186 | 207 |
+| Program, MB | 4.58 | 4.27 |
+
+Unicode text is 11% faster in every run. Coloured text is as slow as with 0.0.28, because `vt` didn't change. Plain text varies too much to tell apart: two copies of the same program gave between 197 and 287 MB/s.
+
+Since 0.0.29 `ui` draws exactly the pixels of the screen at scales such as 125%. Before, it drew at twice the size, and the desktop made the picture smaller:
+
+| | 0.0.28 | 0.0.30 |
+|---|---|---|
+| Graphics memory at 125%, MB | 69.1 | 30.4 |
+| Graphics memory at 150%, MB | 49.6 | 30.4 |
+| Typing delay at 125%, ms | 3.4 | 3.5 |
+| Typing delay at 150%, ms | 4.5 | 4.5 |
+
+With an emoji that `ui` draws itself, such as 🐿 in the name of a tab, Vein needs 34.6 MB of graphics memory instead of 30.4, because `ui` then makes a second texture. Emoji in a pane cost the same as before, and so does a start: `fast_start.c` looks up the emoji font on its own thread.
+
+A window of `ui` with the real wgpu-native opens in 110 to 125 ms with 0.0.30, in 109 to 137 with 0.0.28, and Vein in 21 to 24 in the same runs. So Vein's own files still pay off.

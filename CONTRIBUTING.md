@@ -28,7 +28,7 @@ Comments that start with `Blood:` explain where the code works around Blood. Our
 
 ## Speed
 
-`scripts/bench.sh` compares Vein with Alacritty and foot, and `scripts/bench-check.py` compares it with the numbers in `bench/baseline.json`. Both only work on Linux:
+`scripts/bench.sh` compares Vein with Alacritty and foot, and `scripts/bench-check.py` compares it with the numbers in `bench/baseline.json`. `scripts/benchmark` measures everything on [the page about speed](docs/site/speed.mdx), and writes it there with `--write`. They only work on Linux:
 
 ```sh
 scripts/bench.sh start 8       # start time and memory

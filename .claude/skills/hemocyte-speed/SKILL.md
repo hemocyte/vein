@@ -46,6 +46,10 @@ Start time and memory count too, not only how fast large input is.
   the commit. Say how to measure it again.
 - Give the time as well as "26 times as fast". Don't use the best case as the headline.
 
-Measure the published numbers again after a move to a newer Blood, after a new version of the program we
-compare with, or when a change makes something more than 10% faster or slower. Otherwise they can stay,
-because the page says which version they're from.
+Measure the page `speed` again for each release, right before it, as
+[these steps](https://github.com/hemocyte/.github/blob/main/docs/releasing.md#the-speed-page) say. An urgent fix
+doesn't wait for that, and the page follows after the release.
+
+One command of the project writes all numbers into the page, with the version and the date. Never mix two
+versions of our program on it. If a number varies too much, find a steadier way to measure it and say so on the
+page, or leave it out. Don't keep the old one.

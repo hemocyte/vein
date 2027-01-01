@@ -53,7 +53,7 @@ outline of each.
 - Examples are real. Run the command and copy what it prints. If its output is always the same,
   `scripts/check` compares it with the page.
 - If one of these tests is missing, say so in your report.
-- The site shows the newest release. If a page is wrong or misleading, give the correction the title `fix:`,
+- The site shows the newest release, and only `speed` is from `main`. If a page is wrong or misleading, give the correction the title `fix:`,
   so that it gets released. Typos and better wording are `docs:` and wait for the next release.
 
 ## Words

@@ -33,7 +33,7 @@ fn open_tab(mut app: App, mut shells: Vec<Shell>, win: ui.Window, program: str, 
     let tab = app.tabs.len() - 1
     show_tab(mut app, tab, now_ns)
     relayout(mut app, mut shells, win, true, now_ns)
-    let started = start_pane(mut app, mut shells, win, id, program, args, folder, move early)
+    let started = start_near(mut app, mut shells, win, id, program, args, folder, now_ns, move early)
     if !started {
         let _ = take_at(mut app.tabs, app.active)
         app.active = before

@@ -475,6 +475,16 @@ priv fn start_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64
     true
 }
 
+/// The same, but in the home folder when the program can't start in `folder`, such as one that this user can't enter.
+priv fn start_near(mut app: App, mut shells: Vec<Shell>, win: ui.Window, id: u64, program: str, args: [str], folder: str, now_ns: u64, move early: Option<Started> = .None) -> bool
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc, std.sys.Fs }
+{
+    if start_pane(mut app, mut shells, win, id, program, args, folder, move early) { return true }
+    if folder.is_empty() || !start_pane(mut app, mut shells, win, id, program, args, app.home) { return false }
+    show_message(mut app, "can't start in the folder $folder", now_ns)
+    true
+}
+
 priv fn current_folder(app: App, shells: Vec<Shell>) -> str needs { vein_host.FolderSys } {
     match app.index_of(app.focused()) {
         .Some(i) => shells[i].folder(),
@@ -501,7 +511,7 @@ priv fn split_pane(mut app: App, mut shells: Vec<Shell>, win: ui.Window, cut: la
     let id = app.take_id()
     app.tabs[app.active].split(cut, id)
     relayout(mut app, mut shells, win, true, now_ns)
-    if !start_pane(mut app, mut shells, win, id, program, app.shell_args(), folder) {
+    if !start_near(mut app, mut shells, win, id, program, app.shell_args(), folder, now_ns) {
         show_message(mut app, "could not start ${program}", now_ns)
         let _ = app.tabs[app.active].remove(id)
         app.tabs[app.active].focused = before

@@ -14,7 +14,7 @@ The sidebar lists the tabs, each with its name, folder and Git branch. A dot mar
 
 Ctrl+Shift+S hides the sidebar, or Cmd+S on a Mac. Nothing on the screen shows the other tabs then, but the [shortcuts](shortcuts.md) still work.
 
-A new tab starts in the folder of the pane you were in.
+A new tab starts in the folder of the pane you were in, or in your home folder if a shell can't start there.
 
 ## Names
 

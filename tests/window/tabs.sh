@@ -60,6 +60,9 @@ key ctrl+shift+w; key ctrl+shift+w
 is "closing the last pane closes the tab" "$(ask tty)" "$second"
 is "the pane that is left gets the whole window" "$(ask "stty size")" "$whole"
 shot last
+mkdir "$work/locked"; run "cd $work/locked; chmod 0 ."
+key ctrl+shift+t; shot locked; is "a tab from a folder that nobody may enter opens in the home folder" "$(ask pwd) $(ask tty | grep -cv "$second")" "$(realpath ~) 1"; run exit
+key ctrl+shift+d; is "and a split too" "$(ask pwd) $(ask tty | grep -cv "$second")" "$(realpath ~) 1"; run exit
 right() { part "870,20 20x540"; }
 run "clear; seq 1 200"; d move 300 580; sleep 2; thin=$(right); d move 887 300; sleep 0.4; differs "the scroll bar grows under the pointer" "$(right)" "$thin"
 shot scroll-bar; d move 300 580; sleep 2; is "and not when that is gone" "$(right)" "$thin"

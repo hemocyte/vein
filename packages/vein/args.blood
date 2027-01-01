@@ -1,7 +1,7 @@
 /// Command line of `vein`.
 namespace vein
 
-pub const VERSION: str = "0.2.1"
+pub const VERSION: str = "0.3.0"
 
 pub const HELP: str = "usage: vein [-e COMMAND [ARGS...]]\n       vein update [--check]\n\n  -e          run COMMAND instead of your shell\n  update      get the newest version. With --check, only say whether there is one\n  --version   print the version\n  --help      print this text\n"
 

@@ -15,7 +15,7 @@ Vein is a prototype. It runs on Ubuntu 24.04 and 26.04, with an Intel or AMD pro
 Download Vein, and check it before you use it. The last line checks that a workflow of this repository built it, and needs the [GitHub CLI](https://cli.github.com).
 
 ```sh
-version=0.2.1
+version=0.3.0
 curl -fLO "https://github.com/hemocyte/vein/releases/download/v$version/vein-$version-linux-x64.tar.gz"
 curl -fLO "https://github.com/hemocyte/vein/releases/download/v$version/SHA256SUMS"
 sha256sum --check SHA256SUMS

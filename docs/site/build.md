@@ -14,9 +14,10 @@ Vein needs one exact version of Blood, which `scripts/install-toolchain.sh` gets
 
 ## On Ubuntu
 
-Build it on 26.04. The program from there also runs on 24.04, and nobody has tried to build it on 24.04. It takes Clang 19 or newer.
+Build it on 26.04. The program from there also runs on 24.04, and nobody has tried to build it on 24.04. It takes Clang 19 or newer, which the first command installs.
 
 ```sh
+sudo apt install clang
 sudo scripts/install-ubuntu.sh   # graphics driver, headers, libraries, and Alacritty and foot to compare with
 scripts/install-toolchain.sh     # Blood, about 140 MB
 scripts/install.sh               # builds Vein and puts it in the app menu, for you alone

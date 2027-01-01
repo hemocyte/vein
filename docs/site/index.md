@@ -3,7 +3,7 @@ title: Vein
 description: A small, fast terminal for Ubuntu and macOS, with tabs in a sidebar, splits and one settings file.
 ---
 
-Vein is a terminal written in [Blood](https://blood-lang.org). It answers a key press in about [2 milliseconds](speed.md), opens in 17 milliseconds, and keeps your tabs in a sidebar.
+Vein is a terminal written in [Blood](https://blood-lang.org). It answers a key press in about [3.5 milliseconds](speed.md), opens in 21 milliseconds, and keeps your tabs in a sidebar.
 
 ![A window of Vein. The sidebar has four tabs, and two of them are pinned. Three panes show a Git diff, the result of some tests and a Git log.](pictures/window.png)
 

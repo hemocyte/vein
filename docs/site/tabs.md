@@ -12,7 +12,7 @@ The sidebar lists the tabs, each with its name, folder and Git branch. A dot mar
 - Drag a row to move the tab. Pinned tabs stay above the others.
 - Drag the space between the sidebar and the panes to make the sidebar wider or narrower.
 
-Ctrl+Shift+S hides the sidebar, or Cmd+S on a Mac. Nothing on the screen shows the other tabs then, but the [shortcuts](shortcuts.md) still work.
+Ctrl+Shift+S shows and hides the sidebar, or Cmd+S on a Mac. It is hidden when you open Vein for the first time, and after that as you left it. Nothing on the screen shows the other tabs while it is hidden, but the [shortcuts](shortcuts.md) still work.
 
 A new tab starts in the folder of the pane you were in.
 
@@ -40,4 +40,4 @@ When a folder isn't there, such as one on a drive, the shell starts in your home
 
 ## Several windows
 
-The pinned tabs and the width of the sidebar are in `~/.local/state/vein/tabs.json`, or under `$XDG_STATE_HOME` when that is set. All windows share them, but a window shows the pins of another one only after you open it again.
+The pinned tabs, the width of the sidebar and whether it is hidden are in `~/.local/state/vein/tabs.json`, or under `$XDG_STATE_HOME` when that is set. All windows share them, but a window shows the pins of another one only after you open it again.

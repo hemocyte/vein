@@ -49,6 +49,6 @@ use them.
 
 ## Themes
 
-The colours of all themes but `moss` are those in
+The colours of all themes but `moss`, `dark` and `light` are those in
 [iTerm2-Color-Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes), © 2011 to present Mark Badolato, under
 the same MIT license as Blood above. The themes themselves are the work of their own authors.

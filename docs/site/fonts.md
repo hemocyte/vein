@@ -32,4 +32,4 @@ There's no setting to turn ligatures off, so pick a font without them instead.
 
 ## Emoji and other signs
 
-Emoji are in color with Ubuntu's `fonts-noto-color-emoji`. Other signs that your font lacks come from whichever installed font has them. A sign that none has shows as a box.
+Emoji are in color with Ubuntu's `fonts-noto-color-emoji`. Other signs that your font lacks come from whichever installed font has them, except variable fonts, which have all their weights in one file, and bitmap fonts. A sign that none has shows as a box.

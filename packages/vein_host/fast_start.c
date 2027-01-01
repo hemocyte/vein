@@ -198,6 +198,16 @@ static void look_up(const char *family, int weight) {
     if (found) FcPatternDestroy(found);
 }
 
+// The colour font for emoji. Without one, `ui` asks for five of them by name as well.
+static void look_up_emoji(void) {
+    FcPattern *p = FcPatternBuild(NULL, FC_FAMILY, FcTypeString, (const FcChar8 *)"emoji", FC_COLOR, FcTypeBool, FcTrue, (char *)NULL);
+    if (!p) return;
+    FcResult result;
+    FcPattern *found = FcFontMatch(NULL, p, &result);
+    if (found) FcPatternDestroy(found);
+    FcPatternDestroy(p);
+}
+
 // The faces of a font. `ui` finds a bold one by its weight, but an italic one only by the name in the
 // font file, and it gives up when the monospaced font of the system has neither.
 // Blood: hemocyte/.github#38.
@@ -308,6 +318,7 @@ static void *read_font_settings(void *unused) {
     look_up("monospace", FC_WEIGHT_REGULAR);
     look_up("sans-serif", FC_WEIGHT_LIGHT);
     look_up("DejaVu Sans", FC_WEIGHT_REGULAR);
+    look_up_emoji();
     if (!wanted_family[0] || !look_up_faces(wanted_family)) look_up_faces("");
     return unused;
 }

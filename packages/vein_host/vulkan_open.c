@@ -248,7 +248,7 @@ static bool make_layouts(void) {
     frame[7] = (VkDescriptorSetLayoutBinding){ 7, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, &vk.nearest };
     const VkDescriptorSetLayoutBinding picture[] = {
         { 0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
-        { 1, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, &vk.linear },
+        { 1, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
     };
     if (!vk.nearest || !vk.linear || !vk.pass_new || !vk.pass_kept) return false;
     vk.frame_set = make_set(FRAME_PARTS, frame);
@@ -267,6 +267,7 @@ static const struct { const char *vertex, *fragment; VkBlendFactor source; } par
     [TRIANGLE] = { "tri_vs", "tri_fs", VK_BLEND_FACTOR_ONE },
     [STROKE]   = { "stroke_vs", "stroke_fs", VK_BLEND_FACTOR_ONE },
     [PICTURE]  = { "image_vs", "image_fs", VK_BLEND_FACTOR_ONE },
+    [COLOR_GLYPH] = { "glyph_vs", "color_glyph_fs", VK_BLEND_FACTOR_ONE },
 };
 
 static VkPipeline make_pipeline(VkShaderModule module, int which) {
@@ -575,7 +576,11 @@ WGPUShaderModule wgpuDeviceCreateShaderModule(WGPUDevice device, WGPUShaderModul
 
 WGPUBindGroupLayout wgpuDeviceCreateBindGroupLayout(WGPUDevice device, WGPUBindGroupLayoutDescriptor const *descriptor) { (void)descriptor; return (WGPUBindGroupLayout)device; }
 WGPUPipelineLayout wgpuDeviceCreatePipelineLayout(WGPUDevice device, WGPUPipelineLayoutDescriptor const *descriptor) { (void)descriptor; return (WGPUPipelineLayout)device; }
-WGPUSampler wgpuDeviceCreateSampler(WGPUDevice device, WGPUSamplerDescriptor const *descriptor) { (void)descriptor; return (WGPUSampler)device; }
+// The handle is the place of the sampler, which the thread may still have to make.
+WGPUSampler wgpuDeviceCreateSampler(WGPUDevice device, WGPUSamplerDescriptor const *descriptor) {
+    (void)device;
+    return (WGPUSampler)(descriptor->magFilter == WGPUFilterMode_Linear ? &vk.linear : &vk.nearest);
+}
 
 static bool is(WGPUStringView name, const char *wanted) { return name.length == strlen(wanted) && memcmp(name.data, wanted, name.length) == 0; }
 

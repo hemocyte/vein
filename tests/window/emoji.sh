@@ -11,7 +11,9 @@ next() { d key space; }
 # How many colours lie in cells $1 to $2 of line $3, counted from 0. Grey and the colour of the text don't
 # count, so letters and empty boxes give 0.
 colours() {
-  grim -t ppm -g "$(awk -v w="$cw" -v h="$ch" -v a="$1" -v b="$2" -v l="$3" 'BEGIN{printf "%d,%d %dx%d", 18+a*w, 16+l*h, (b-a)*w, h}')" cells.ppm
+  grim -t ppm -g "$(awk -v w="$cw" -v h="$ch" -v a="$1" -v b="$2" -v l="$3" 'BEGIN{printf "%d,%d %dx%d", 18+a*w, 16+l*h, (b-a)*w, h}')" cells.ppm; colours_in
+}
+colours_in() {
   python3 - <<'END'
 data = open("cells.ppm", "rb").read().split(b"\n", 3)[3]
 pixels = [data[i:i + 3] for i in range(0, len(data), 3)]
@@ -40,5 +42,8 @@ key ctrl+shift+t; empty=$(grim -g "20,68 60x40" -t ppm - | md5sum); key ctrl+shi
 grim -t ppm -g "20,12 180x20" cells.ppm; is "in the name of a tab" "$(some "$(python3 -c '
 d = open("cells.ppm", "rb").read().split(b"\n", 3)[3]
 print(len({d[i:i + 3] for i in range(0, len(d), 3) if max(d[i:i + 3]) - min(d[i:i + 3]) > 60}))')")" colours
+# `ui` draws these itself, in the field for the search.
+run "clear; printf '\e]52;c;$(printf '😀😀' | base64)\a'"; sleep 0.3; key ctrl+shift+f; key ctrl+shift+v; shot search
+grim -t ppm -g "632,24 27x22" cells.ppm; is "in the search" "$(some "$(colours_in)")" colours; key Escape
 kill $app; wait $app 2>/dev/null
 finish

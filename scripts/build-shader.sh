@@ -15,12 +15,15 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 python3 - ui_shader.wgsl "$work/ui.wgsl" <<'P'
 import sys
 text = open(sys.argv[1]).read()
-first = '    var cov = textureSampleLevel(atlas, atlas_samp, in.uv, 0.0).r;\n'
-read = 'textureSampleLevel(atlas, atlas_samp, in.uv'
-if text.count(first) != 1 or text.count(read) != 4 or text.count('atlas, atlas_samp') != 4:
+first = '    let cov = sample_glyph_tex(atlas, atlas_samp, in).r;\n'
+# The texture of the emoji always has all its rows, and shares this function.
+shared = 'let texel = 1.0 / vec2<f32>(textureDimensions(tex));'
+if text.count(first) != 1 or text.count('atlas_samp') != 2 or text.count(shared) != 1 or text.count('(atlas)') != 0:
     sys.exit('ui_shader.wgsl reads the glyphs in a new way, so scripts/build-shader.sh has to change too')
-rows = '    let uv = in.uv * vec2<f32>(1.0, 2048.0 / f32(textureDimensions(atlas).y));\n'
-open(sys.argv[2], 'w').write(text.replace(first, rows + first).replace(read, 'textureSampleLevel(atlas, atlas_samp, uv'))
+rows = '''    var glyph = in;
+    glyph.uv.y *= 2048.0 / f32(textureDimensions(atlas).y);
+'''
+open(sys.argv[2], 'w').write(text.replace(first, rows + first.replace(', in)', ', glyph)')))
 P
 "$naga" "$work/ui.wgsl" "$work/ui.spv" --spirv-version 1.3 --keep-coordinate-space
 cp "$work/ui.spv" ui_shader.spv

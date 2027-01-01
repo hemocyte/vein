@@ -1,5 +1,6 @@
 #!/bin/bash
-# VEIN_HZ and VEIN_SIZE (such as 800x600) set the refresh rate and the window size.
+# VEIN_HZ, VEIN_SIZE (such as 800x600) and VEIN_SCALE (such as 1.5) set the refresh rate, the window size and
+# the scale of the screen.
 # Starts a headless sway on the GPU, runs "$@" inside it, then stops it. Without a graphics card that you may
 # use, or with VEIN_SOFTWARE=1, the processor draws for both sway and Vein.
 T=${VEIN_TOOLS:-$HOME/.cache/vein-tools}
@@ -7,7 +8,7 @@ export XDG_RUNTIME_DIR=$(mktemp -d /run/user/$(id -u)/vein.XXX); chmod 700 "$XDG
 # Vein keeps the pinned tabs here, so a test never touches the real ones. The user's settings don't count
 # either. VEIN_CONFIG_HOME gives it others.
 export XDG_STATE_HOME=$XDG_RUNTIME_DIR/state XDG_CONFIG_HOME=${VEIN_CONFIG_HOME:-$XDG_RUNTIME_DIR/config}
-printf 'output HEADLESS-1 mode 1920x1080@%sHz\ndefault_border none\nxwayland disable\nseat * fallback true\n' "${VEIN_HZ:-60}" > "$XDG_RUNTIME_DIR/cfg"
+printf 'output HEADLESS-1 mode 1920x1080@%sHz scale %s\ndefault_border none\nxwayland disable\nseat * fallback true\n' "${VEIN_HZ:-60}" "${VEIN_SCALE:-1}" > "$XDG_RUNTIME_DIR/cfg"
 if [ -n "${VEIN_SIZE:-}" ]; then
   printf 'for_window [title=".*"] floating enable, resize set %s, move position 0 0\n' "${VEIN_SIZE/x/ }" >> "$XDG_RUNTIME_DIR/cfg"
 fi

@@ -66,7 +66,7 @@ Each script in `tests/window` opens Vein in a display without a screen, presses 
 - `VEIN_SOFTWARE=1` lets the processor draw. `VEIN_OWN_BUTTONS=1` shows the window buttons, and `scripts/check` runs `sidebar`, `dragging`, `names`, `info` and `changed` with them too. `VEIN_CONFIG_HOME` names a folder with settings. `VEIN_SCALE=1.5` sets the scale of the screen, such as `VEIN_SIZE=900x600 VEIN_SCALE=1.5 scripts/compositor.sh tests/window/changed.sh build/vein 7`.
 - One with another seed: `scripts/lib/build-driver.sh`, then `VEIN_SIZE=900x600 scripts/compositor.sh tests/window/changed.sh build/vein 7`.
 
-<!-- hemocyte shared rules, version 0.4.0. Change them in hemocyte/.github, not here. -->
+<!-- hemocyte shared rules, version 0.5.0. Change them in hemocyte/.github, not here. -->
 ## Rules for every Hemocyte repository
 
 This repository's own rules win over these and over the `hemocyte-` skills, except that nothing allows you to

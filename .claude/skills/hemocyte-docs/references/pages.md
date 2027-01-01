@@ -61,7 +61,8 @@ also says what wins when a value is set in two places, and when a change counts.
 4. Where the difference comes from, and where the other program is better.
 5. The computer, the date, and how to measure it again.
 
-`hemocyte-speed` has the rules for the numbers.
+`hemocyte-speed` has the rules for the numbers. The site takes this page from `main` and all others from the
+newest release, so only link to what that release has.
 
 ## differences
 

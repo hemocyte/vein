@@ -11,7 +11,7 @@ Vein from commit 940245d, shortly before version 0.4.0, built with Blood 0.0.30,
 | | Vein | Alacritty | foot |
 |---|---|---|---|
 | Typing delay, full screen, ms | 3.6 | 5.0 | **3.3** |
-| Typing delay, 800x600, ms | **3.4** | **3.4** | **3.3** |
+| Typing delay, 800x600, ms | 3.4 | 3.4 | **3.3** |
 | Start, ms, with Vein 0.2.1 | **21.1** | 72.4 | **20.3** |
 | Memory, MB | 16.6 | 59.5 | **9.7** |
 | Memory right after 60 MB of text, MB | **43.2** | 119.6 | 60.9 |
@@ -25,9 +25,10 @@ Vein from commit 940245d, shortly before version 0.4.0, built with Blood 0.0.30,
 - Alacritty needs 3 MB less graphics memory than Vein.
 - Vein packs its history about five seconds after the last output. The other two keep theirs as it is.
 - Ten tabs with 10,000 lines each take 54 MB in Vein one second after the last output, and 35 MB 15 seconds after it. Alacritty and foot have no tabs on Linux.
-- Vein shows the sidebar until the user hides it, which 0.2.1 didn't. That makes a start about 1.3 ms slower. "Before 0.4.0" at the end has more, and why the start has no newer number.
+- Vein shows the sidebar until the user hides it, which 0.2.1 didn't. That makes a start about 1.3 ms slower.
+- From 28 to 30 December, one core was kept busy for typing and start, so that the processor didn't fall asleep in between. This table is without that, so its typing and start are slower for all three than in the tables of those days. "Before 0.4.0" at the end has both ways, and why the start has no newer number here.
 
-All three ran in turn in the same runs, with Liberation Mono at the same size, 60 rows and 10,000 lines of history. foot keeps only 1,000 lines unless its settings say otherwise, and then needs less memory after a lot of text. The numbers are medians: 400 key presses in two runs for each typing delay, eight windows for the memory, six rounds of text, and 40 starts. The memory of an empty window is with the sidebar. For typing and text it was hidden, so that all three had 240 or 241 columns. The keys were simulated, so the delay of a keyboard and a screen is not in them.
+All three ran in turn in the same runs, with Liberation Mono at the same size, 60 rows and 10,000 lines of history. foot keeps only 1,000 lines unless its settings say otherwise, and then needs less memory after a lot of text. The numbers are medians: 400 key presses in two runs for each typing delay, eight windows for the memory, six rounds of text, and 40 starts. The memory of an empty window is with the sidebar. For typing and text it was hidden, so that all three had 240 or 241 columns. The start is the second of two runs that differed much: the first gave 21.1 ms for Vein, 96.5 for Alacritty and 29.6 for foot. The keys were simulated, so the delay of a keyboard and a screen is not in them.
 
 ## History
 
@@ -554,7 +555,7 @@ So the sidebar costs something at start, the same as in 0.3.1 when it was left o
 
 Vein from commit 940245d and 0.3.1, each with a copy of itself, so that the difference between two copies shows the noise. All programs took turns in a new order each round, with a random pause of up to one frame before each start.
 
-**Start.** The median can't be used. The starts of each program form two groups of about the same size, and the median lands in one or the other. With 60 starts a run, two copies of foot gave 20 and 28 ms, and one of them 20 in one run and 48 in the other. The later group comes 7 ms later with Vein, 28 with foot and 30 with Alacritty. It isn't the frame of the screen, because at 240 Hz Vein has the same two groups. The first quarter is steady:
+**Start.** At 60 Hz and without a busy core, the median can't be used. The starts of each program form two groups of about the same size, and the median lands in one or the other. With 60 starts a run, two copies of foot gave 20 and 28 ms, and one of them 48 in one run and 20 in the other. The later group comes 7 ms later with Vein, 28 with foot and 30 with Alacritty. It isn't the frame of the screen, because at 240 Hz Vein has the same two groups. With one core kept busy, as under "Fine-tuning", the later group is gone. Without that, only the first quarter is steady:
 
 | Quarter of the starts, ms | Run 1 | Run 2 | 240 Hz |
 |---|---|---|---|
@@ -567,15 +568,26 @@ Vein from commit 940245d and 0.3.1, each with a copy of itself, so that the diff
 
 In the run from which "Today" has the start, the quarters were 20.5 ms for Vein, 71.8 for Alacritty and 19.9 for foot.
 
-So the sidebar costs 1.1 to 1.5 ms at start, and the rest of Vein starts as fast as 0.3.1. The processor agrees: a start takes 212.0 million instructions with the sidebar and 205.4 without, in both versions, and two copies differ by less than 0.1. A program straight from the linker starts as fast as a copy of it.
+So the sidebar costs 1.1 to 1.5 ms at start, also with a busy core, and the rest of Vein starts as fast as 0.3.1. The processor agrees: a start takes 212.0 million instructions with the sidebar and 205.4 without, in both versions, and two copies differ by less than 0.1. A program straight from the linker starts as fast as a copy of it.
 
-**The rest**, with a hidden sidebar in both:
+**With one core kept busy**, medians of 50 starts and 200 key presses, with a hidden sidebar for typing:
+
+| | 940245d | 0.3.1 | Alacritty | foot |
+|---|---|---|---|---|
+| Start, ms | 18.0, copy 18.1 | 16.6 | 67.7 | 16.0, copy 15.9 |
+| Start, hidden sidebar, ms | 16.8 | 16.6 | | |
+| Typing delay, full screen, ms | 1.77 | 1.75 | 2.63 | 2.10 |
+| Typing delay, 800x600, ms | 1.71, copy 1.69 | 1.67 | 1.85 | 2.09 |
+
+Apart from the sidebar, that is at least as fast as on 30 December. So typing and start look slower in the tables of 1 January because of how they were measured.
+
+**The rest**, with a hidden sidebar in both and no busy core:
 
 | | 0.3.1 | 940245d | Its copy |
 |---|---|---|---|
 | Typing delay, full screen, ms | 3.53 | 3.56 | 3.56 |
 | Typing delay, 800x600, ms | 3.41 | 3.41 | 3.41 |
-| Memory, MB | 16.3 | 16.4 | 16.4 |
+| Memory, MB | 16.4 | 16.4 | 16.5 |
 | Graphics memory, MB | 30.4 | 30.4 | 30.4 |
 | Memory after 60 MB of text, MB | 43.2 | 43.2 | 43.2 |
 | The same, seven seconds later, MB | 23.0 | 22.9 | 23.0 |
@@ -584,4 +596,4 @@ So the sidebar costs 1.1 to 1.5 ms at start, and the rest of Vein starts as fast
 | Coloured text, MB/s | 164 | 163 | 161 |
 | Unicode text, MB/s | 204 | 203 | 203 |
 
-With the sidebar the memory is 16.6 MB, and typing takes as long as without it.
+With the sidebar the memory is 16.6 MB, and typing takes as long as without it. Without a `tabs.json`, 0.3.1 hides it and takes 16.3 MB.

@@ -69,7 +69,7 @@ All three kept 10,000 lines of history here. foot keeps only 1,000 unless its se
 | Unicode text | 203 MB/s | 79 MB/s | 50 MB/s |
 
 - foot answers a key up to 0.3 ms sooner, and needs less memory for an empty window. It draws without the graphics card, so it has no graphics memory.
-- The start times are from the morning of the same day, with Vein 0.2.1. Newer ones changed too much from run to run to replace them: about half of all windows open later than the others, by 7 ms with Vein, 28 ms with foot and 30 ms with Alacritty.
+- The start times are from the morning of the same day, with Vein 0.2.1. Newer ones changed too much from run to run to replace them. When the processor fell asleep before a start, which was about half of the time, the window came later: 7 ms with Vein, 28 ms with foot and 30 ms with Alacritty.
 - Vein shows the sidebar until you hide it, which Vein 0.2.1 didn't. That makes a start about 1.3 ms slower.
 - Alacritty needs 3 MB less graphics memory than Vein.
 - Vein packs its history about five seconds after the last output. The other two keep theirs as it is.
@@ -79,4 +79,4 @@ All three kept 10,000 lines of history here. foot keeps only 1,000 unless its se
 
 On 1 January 2027, with Vein built from commit 940245d, shortly before version 0.4.0, with Blood 0.0.30. It ran on an Intel Core i5-9500T with UHD 630 graphics and Ubuntu 26.04, in a 1920x1080 display without a screen at 60 Hz. All three ran in turn, with the same font at the same size, 60 rows and 10,000 lines of history. The numbers are medians of 400 key presses, 40 starts and six rounds of text. The memory of an empty window was measured with the sidebar. For typing and text it was hidden, so that all three had 240 or 241 columns. A program pressed the keys, so the delay of a keyboard and a screen isn't in them.
 
-`scripts/bench.sh` in the repository compares the three on your computer. It leaves foot at its own 1,000 lines of history. [measurements.md](https://github.com/hemocyte/vein/blob/main/docs/measurements.md) has all measurements since the start.
+`scripts/bench.sh` in the repository compares the three on your computer. It leaves foot at its own 1,000 lines of history, and shows the sidebar in Vein, so there Vein has fewer columns than the other two. [measurements.md](https://github.com/hemocyte/vein/blob/main/docs/measurements.md) has all measurements since the start.

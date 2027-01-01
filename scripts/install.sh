@@ -6,7 +6,7 @@ set -euo pipefail
 from=${1:-build/vein}
 case $from in --remove|/*|build/vein) ;; *) from=$PWD/$from ;; esac
 cd "$(dirname "$0")/.."
-if [ "$(uname)" != Linux ]; then echo "This only works on Linux. On a Mac, build/vein has to do for now."; exit 1; fi
+if [ "$(uname)" != Linux ]; then echo "This only works on Linux. On a Mac, build/vein has to do for now." >&2; exit 1; fi
 bin=$HOME/.local/bin; data=${XDG_DATA_HOME:-$HOME/.local/share}
 program=$bin/vein; entry=$data/applications/vein.desktop; icon=$data/icons/hicolor/scalable/apps/vein.svg
 
@@ -24,11 +24,13 @@ put() {
 }
 [ $# -gt 0 ] || scripts/build
 "$from" --version > /dev/null
-put "$program" 755 < "$from"
 put "$icon" 644 < packaging/vein.svg
 sed "s|@program@|$program|" packaging/vein.desktop | put "$entry" 644
 # GNOME looks for new icons when the folder changes.
 touch "$data/icons/hicolor"
+# The program goes last, and nothing after it may fail. When this script fails, `vein update` says that the update
+# failed, and then the old program has to be there still.
+put "$program" 755 < "$from"
 
 echo "Installed $("$program" --version) in $program. Vein is in the app menu now."
 case ":$PATH:" in *":$bin:"*) ;; *) echo "To start it by typing vein, log out and in once, or add $bin to your PATH." ;; esac

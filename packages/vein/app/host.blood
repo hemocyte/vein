@@ -473,14 +473,14 @@ fn run(command: [str], login_shell: str) -> u8
         if !leaving.is_empty() { until = std.num.min(until, before.saturating_add(LEAVE_LOOK_NS)) }
         if app.asks() { until = std.num.min(until, before.saturating_add(ANSWER_NS)) }
         if !app.message.is_empty() { until = std.num.min(until, app.message_until_ns) }
-        let sending = false
+        let send_ms = IDLE_WAIT_MS
         let more = false
         for i in 0..shells.len() {
-            if shells[i].session.has_pending_tx() { sending = true }
+            send_ms = std.num.min(send_ms, shells[i].flush_ms(before) ?? send_ms)
             if shells[i].has_read_ahead() && (!st.others_wait || app.panes[i].id == app.focused()) { more = true }
         }
         let wake = if st.others_wait { std.num.min(until, st.echo_by_ns ?? 0) } else { until }
-        let sleep = if more { 0 } else if sending { 1 } else { wait_ms(before, wake) }
+        let sleep = if more { 0 } else { std.num.min(send_ms, wait_ms(before, wake)) }
         let count: u64 = {
             let into = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0, EVENT_CAP)
             win.poll(sleep, mut into)
@@ -621,8 +621,9 @@ fn run(command: [str], login_shell: str) -> u8
         // answered, so that a flood in another pane can't slow typing.
         let focused = app.focused()
         let got_output = false
+        let sent_ns = std.sys.Clock.now()
         for i in 0..shells.len() {
-            shells[i].flush()
+            shells[i].flush(sent_ns)
             if app.panes[i].id == focused {
                 got_output = read_shell(mut app, mut shells, win, i, limits, mut rx, READ_BUDGET_NS, mut st.drip)
                 if got_output {

@@ -1,0 +1,11 @@
+namespace vein
+
+test "a program that reads slowly gets the rest soon" {
+    assert retry_ms(0) == 1
+    assert retry_ms(7_999_999) == 1
+}
+
+test "a program that reads nothing wakes Vein less and less" {
+    assert retry_ms(80_000_000) == 11
+    assert retry_ms(60_000_000_000) == 50
+}

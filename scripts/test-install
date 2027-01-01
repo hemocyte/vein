@@ -139,6 +139,12 @@ def install(place):
     (place.here / "tools/uname").unlink()
     expect("install.sh: the program after all that", place.vein.read_bytes(), program(NEWEST))
 
+    script = ROOT / "scripts/install.sh"
+    place.tool("uname", "#!/bin/sh\necho Darwin\n")
+    found = place.run(script, place.vein)
+    expect("scripts/install.sh on a Mac", (found[0], found[1], "only works on Linux" in found[2]), (1, "", True))
+    (place.here / "tools/uname").unlink()
+
     # Only a part of it, as after a lost connection.
     script = INSTALLER.read_bytes()
     place.vein.unlink()
@@ -179,6 +185,17 @@ def update(place):
     expect("update with the newest version", place.run(place.vein, "update"), (0, f"Vein {current} is the newest version.\n", ""))
 
     (place.releases / "latest").write_text(NEWEST)
+    # The icon can't be written, and then the last step before the program fails.
+    icons = place.home / ".local/share/icons"
+    icons.parent.mkdir()
+    icons.write_text("")
+    expect("update without a place for the icon: the exit status", place.run(place.vein, "update")[0], 2)
+    expect("update without a place for the icon: the program", place.vein.read_bytes() == before, True)
+    icons.unlink()
+    place.tool("touch", "#!/bin/sh\nexit 1\n")
+    expect("update with an installer that fails late: the exit status", place.run(place.vein, "update")[0], 2)
+    expect("update with an installer that fails late: the program", place.vein.read_bytes() == before, True)
+    (place.here / "tools/touch").unlink()
     expect("update", place.run(place.vein, "update"), (0, f"Updated Vein from {current} to {NEWEST}.\n", ""))
     expect("update: the new program", place.vein.read_bytes(), program(NEWEST))
     expect("update: the files", place.files(), FILES)

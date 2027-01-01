@@ -13,6 +13,7 @@ priv fn show_tab(mut app: App, tab: u64, now_ns: u64) {
     if app.naming.tab != app.tabs[tab].id { app.naming = Naming {} }
     app.tabs[tab].unseen = false
     app.scroll = app.rows().reveal(app.scroll, tab)
+    for p in mut app.panes { if app.tabs[tab].has(p.id) { p.search_again() } }
     if app.config.info_bar {
         // What happened in it while it was hidden doesn't show in its panes yet. A new tab has none so far.
         for i in 0..app.panes.len() {

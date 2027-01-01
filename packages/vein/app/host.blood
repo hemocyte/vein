@@ -680,6 +680,7 @@ fn run(command: [str], login_shell: str) -> u8
         if elapsed(st.last_hidden_ns, now) >= HIDDEN_NS {
             for i in 0..app.panes.len() {
                 if !app.shows(app.panes[i].id) {
+                    app.panes[i].rest_search()
                     tick_pane(mut app, mut shells, win, i, now)
                     st.last_hidden_ns = now
                 }

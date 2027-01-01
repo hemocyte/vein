@@ -18,6 +18,14 @@ TERMINALS = {
 mapped = []
 
 
+def caller():
+    """The process that started scripts/bench.sh, which became the one that started this."""
+    return int(open(f"/proc/{os.getppid()}/stat").read().rsplit(")", 1)[1].split()[1])
+
+
+CALLER = caller()
+
+
 def listen():
     p = sp.Popen(["swaymsg", "-r", "-m", "-t", "subscribe", '["window"]'], stdout=sp.PIPE, text=True)
     for line in p.stdout:
@@ -43,6 +51,8 @@ def show_sidebar(shown):
 
 
 def start(name, *cmd):
+    if caller() != CALLER:
+        raise SystemExit("the script that started this was stopped")
     seen = len(mapped)
     t = time.perf_counter()
     p = sp.Popen(TERMINALS[name] + (["-e", *cmd] if cmd else []), stdout=sp.DEVNULL, stderr=sp.DEVNULL)

@@ -174,9 +174,7 @@ priv fn read_ime(win: ui.Window, kind: u32, mut scratch: buf<u8>) -> str needs {
         let dst: [u8] = std.buf.slice_u8_mut(mut scratch, 0, IME_CAP)
         if kind == ui.engine.EV_PREEDIT { win.ime_preedit(mut dst) } else { win.ime_commit(mut dst) }
     }
-    let out = std.bytes.Bytes.new()
-    for i in 0..got { out.push_byte(scratch.get(i)) }
-    out.into_str_lossy()
+    std.text.from_utf8_lossy(std.buf.slice<u8>(scratch, 0, got))
 }
 
 /// Reads what program `i` has written, for at most `budget_ns`. Returns true when there was any. In a drip it stops

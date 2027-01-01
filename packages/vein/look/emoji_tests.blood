@@ -14,3 +14,52 @@ test "which letters of a name are emoji" {
     for e in ["🚀", "🇩🇰", "👩‍💻", "❤️", "✅", "⚡"] { assert is_emoji(e) }
     for e in ["a", "å", "é", "→", "中", "語", "✔", "€", "한", ""] { assert !is_emoji(e) }
 }
+
+/// A frame with each of these as an emoji, drawn into `sheet`.
+priv fn draw_all(mut sheet: EmojiSheet, names: [str], side: u64) needs { vein_host.EmojiSys } {
+    let text = std.bytes.Bytes.new()
+    let icons: Vec<ui.engine.IconRun> = []
+    for name in names {
+        icons.push(ui.engine.IconRun {
+            rect: std.simd.f32x4.from_array([0.0, 0.0, 0.0, 0.0]),
+            clip: std.simd.f32x4.from_array([0.0, 0.0, 0.0, 0.0]),
+            byte_off: text.len().to_u32(),
+            byte_len: name.len().to_u32(),
+            size_milli: 0,
+            kind: ui.engine.ICON_EMOJI,
+            weight: 0,
+            rgba: [0, 0, 0, 255],
+        })
+        text.push_str(name)
+    }
+    sheet.prepare(icons.view_of(), text.view_of(), side)
+}
+
+test "emoji without a picture are not remembered forever" {
+    provide { vein_host.EmojiSys } {
+        let sheet = EmojiSheet {}
+        for frame in 0..40 {
+            let names: Vec<str> = []
+            for i in 0..1_000 { names.push("no picture ${frame * 1_000 + i}") }
+            draw_all(mut sheet, names, 20)
+            assert sheet.places.len() <= MAX_PLACES
+        }
+    }
+}
+
+test "more emoji than fit are drawn once" {
+    provide { vein_host.EmojiSys } {
+        let many = ["🚀", "🔍", "✅", "⚡", "🍎", "🍐", "🍊", "🍋", "🍌", "🍉"]
+        let sheet = EmojiSheet {}
+        draw_all(mut sheet, many, 500)
+        let (version, drawn) = (sheet.version, sheet.used)
+        draw_all(mut sheet, many, 500)
+        draw_all(mut sheet, many, 500)
+        assert sheet.version == version
+        // Without a font for emoji nothing takes any room.
+        if drawn > 0 { assert sheet.found.len() == room(500) }
+        // Another frame that fits gets all of its emoji.
+        draw_all(mut sheet, ["🍉", "🍌", "🍋"], 500)
+        if drawn > 0 { assert sheet.found.len() == 3 }
+    }
+}

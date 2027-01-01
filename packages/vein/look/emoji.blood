@@ -8,6 +8,9 @@ priv const SHEET_W: u64 = 512
 /// It starts this high and doubles when it is full.
 priv const SHEET_H: u64 = 64
 priv const SHEET_MAX_H: u64 = 4096
+/// Most emoji that Vein remembers. Those without a picture take no room in the sheet, and output can make up new
+/// ones without end.
+priv const MAX_PLACES: u64 = 16_384
 /// Around every emoji, because the graphics card mixes neighbouring pixels.
 priv const EMPTY: u64 = 1
 /// Instead of a place, for an emoji that the computer has no picture of.
@@ -29,6 +32,9 @@ struct EmojiSheet {
     priv used: u64 = 0
     /// Set when `image` doesn't have all of them yet.
     priv stale: bool = false
+    /// Set when a frame had more emoji than fit. Then the ones without a place stay away, or every frame would
+    /// draw all of them again.
+    priv full: bool = false
     /// The emoji of this frame, by their number in `ui`'s list, and their places.
     priv found: Vec<(u64, u64)> = []
 }
@@ -91,6 +97,12 @@ fn emoji_among(runs: [ui.engine.TextRun], text: [u8], cell_w: f32, cell_h: f32) 
     found
 }
 
+/// How many emoji always fit.
+priv fn room(side: u64) -> u64 {
+    let step = side + EMPTY * 2
+    std.num.min(SHEET_W / step * (SHEET_MAX_H / step), MAX_PLACES)
+}
+
 priv fn EmojiSheet.start_over(mut s: EmojiSheet, side: u64) {
     s.version += 1
     s.side = side
@@ -101,9 +113,10 @@ priv fn EmojiSheet.start_over(mut s: EmojiSheet, side: u64) {
     s.stale = true
 }
 
-/// The place of an emoji, which is drawn first when it is new. None when the sheet is full.
+/// The place of an emoji, which is drawn first when it is new. None when there is no room for it.
 priv fn EmojiSheet.place_of(mut s: EmojiSheet, cluster: [u8]) -> Option<u64> needs { vein_host.EmojiSys } {
     if s.places.lookup_bytes(cluster) is .Some(place) { return .Some(place) }
+    if s.places.len() >= MAX_PLACES { return .None }
     let (x, y) = spot(s.used, s.side)
     let bottom = y + s.side + EMPTY
     if bottom > SHEET_MAX_H || s.side + EMPTY * 2 > SHEET_W { return .None }
@@ -123,9 +136,11 @@ priv fn EmojiSheet.place_of(mut s: EmojiSheet, cluster: [u8]) -> Option<u64> nee
     .Some(place)
 }
 
-/// Finds the emoji of a frame. False when they don't all fit in the sheet.
+/// Finds the emoji of a frame. False when they don't all fit in the sheet. It stops at the first one of those, unless
+/// the sheet is known to be too small.
 priv fn EmojiSheet.find_all(mut s: EmojiSheet, icons: [ui.engine.IconRun], text: [u8]) -> bool needs { vein_host.EmojiSys } {
     s.found.clear()
+    let all = true
     for i in 0..icons.len {
         let (from, len) = (icons[i].byte_off.to_u64(), icons[i].byte_len.to_u64())
         if len == 0 || from + len > text.len { continue }
@@ -133,10 +148,14 @@ priv fn EmojiSheet.find_all(mut s: EmojiSheet, icons: [ui.engine.IconRun], text:
         // The search field has an icon that only a Mac can draw. There is an emoji of the same thing.
         let glass = (icons[i].kind & ui.engine.ICON_KIND_MASK) == ui.engine.ICON_SYMBOL && std.text.from_utf8_lossy(name) == GLASS_ICON
         if !glass && (icons[i].kind & ui.engine.ICON_KIND_MASK) != ui.engine.ICON_EMOJI { continue }
-        let .Some(place) = s.place_of(if glass { GLASS } else { name }) else { return false }
+        let .Some(place) = s.place_of(if glass { GLASS } else { name }) else {
+            if !s.full { return false }
+            all = false
+            continue
+        }
         if place != NONE { s.found.push((i, place)) }
     }
-    true
+    all
 }
 
 /// Draws the emoji of a frame that are new. `side` is how large they are in pixels.
@@ -144,10 +163,12 @@ fn EmojiSheet.prepare(mut s: EmojiSheet, icons: [ui.engine.IconRun], text: [u8],
     s.found.clear()
     if icons.len == 0 { return }
     if s.side != side { s.start_over(side) }
-    if s.find_all(icons, text) { return }
+    if icons.len <= room(side) { s.full = false }
+    if s.find_all(icons, text) || s.full { return }
     // Emoji that are no longer on the screen may take all the room.
     s.start_over(side)
-    let _ = s.find_all(icons, text)
+    s.full = true
+    s.full = !s.find_all(icons, text)
 }
 
 /// One emoji as `ui` marked it, as a part of the sheet.

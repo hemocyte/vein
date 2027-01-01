@@ -129,6 +129,11 @@ def install(place):
     release(place.releases, "99.0.1", b"#!/bin/sh\necho 'no libvulkan.so.1' >&2\nexit 127\n")
     has("install.sh without a library that it needs to start", place.install(MISSING="libvulkan1"), 1, "no libvulkan.so.1", "\n  sudo apt install libvulkan1\n")
     has("install.sh with a program that doesn't start", place.install(), 1, "doesn't start on this system, so nothing was installed")
+    # Only root can make a folder with "noexec". A script that stays without permission to run fails the same way.
+    place.tool("chmod", "#!/bin/sh\n")
+    has("install.sh in a folder that can't run programs", place.install(TMPDIR=str(place.here)), 1, f"programs can't run in {place.here} on this system", '| TMPDIR="$HOME" sh\n')
+    expect("install.sh in a folder that can't run programs: nothing is left there", list(place.here.glob("tmp.*")), [])
+    (place.here / "tools/chmod").unlink()
     place.break_sums("99.0.1")
     has("install.sh with a wrong checksum", place.install(), 1, "is wrong, so nothing was installed")
     place.tool("grep", "#!/bin/sh\nexit 1\n")

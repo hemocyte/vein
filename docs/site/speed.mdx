@@ -8,27 +8,27 @@ This is Vein next to [Alacritty](https://alacritty.org) 0.16.1 and [foot](https:
 ## Shorter is better
 
 <Bars title="From a key press to the changed picture, full screen" rows={[
-  { name: "Vein", value: 3.5, text: "3.5 ms", main: true },
-  { name: "Alacritty", value: 4.9, text: "4.9 ms" },
+  { name: "Vein", value: 3.6, text: "3.6 ms", main: true },
+  { name: "Alacritty", value: 5.0, text: "5.0 ms" },
   { name: "foot", value: 3.3, text: "3.3 ms" },
 ]} />
 
-<Bars title="Start" rows={[
+<Bars title="Start, with Vein 0.2.1" rows={[
   { name: "Vein", value: 21.1, text: "21.1 ms", main: true },
   { name: "Alacritty", value: 72.4, text: "72.4 ms" },
   { name: "foot", value: 20.3, text: "20.3 ms" },
 ]} />
 
 <Bars title="Memory of an empty window" rows={[
-  { name: "Vein", value: 16.1, text: "16.1 MB", main: true },
-  { name: "Alacritty", value: 60.7, text: "60.7 MB" },
+  { name: "Vein", value: 16.6, text: "16.6 MB", main: true },
+  { name: "Alacritty", value: 59.5, text: "59.5 MB" },
   { name: "foot", value: 9.7, text: "9.7 MB" },
 ]} />
 
 <Bars title="Memory seven seconds after 60 MB of text" rows={[
-  { name: "Vein", value: 22.3, text: "22.3 MB", main: true },
-  { name: "Alacritty", value: 120.4, text: "120.4 MB" },
-  { name: "foot", value: 60.5, text: "60.5 MB" },
+  { name: "Vein", value: 22.9, text: "22.9 MB", main: true },
+  { name: "Alacritty", value: 119.6, text: "119.6 MB" },
+  { name: "foot", value: 60.9, text: "60.9 MB" },
 ]} />
 
 All three kept 10,000 lines of history here. foot keeps only 1,000 unless its settings say otherwise, and then needs less memory after a lot of text.
@@ -36,14 +36,14 @@ All three kept 10,000 lines of history here. foot keeps only 1,000 unless its se
 ## Longer is better
 
 <Bars title="Reading plain text" rows={[
-  { name: "Vein", value: 271, text: "271 MB/s", main: true },
+  { name: "Vein", value: 269, text: "269 MB/s", main: true },
   { name: "Alacritty", value: 58, text: "58 MB/s" },
-  { name: "foot", value: 81, text: "81 MB/s" },
+  { name: "foot", value: 83, text: "83 MB/s" },
 ]} />
 
 <Bars title="Reading colored text" rows={[
-  { name: "Vein", value: 166, text: "166 MB/s", main: true },
-  { name: "Alacritty", value: 65, text: "65 MB/s" },
+  { name: "Vein", value: 163, text: "163 MB/s", main: true },
+  { name: "Alacritty", value: 66, text: "66 MB/s" },
   { name: "foot", value: 87, text: "87 MB/s" },
 ]} />
 
@@ -57,24 +57,26 @@ All three kept 10,000 lines of history here. foot keeps only 1,000 unless its se
 
 | | Vein | Alacritty | foot |
 | --- | ---: | ---: | ---: |
-| Typing delay, full screen | 3.5 ms | 4.9 ms | 3.3 ms |
+| Typing delay, full screen | 3.6 ms | 5.0 ms | 3.3 ms |
 | Typing delay, 800x600 | 3.4 ms | 3.4 ms | 3.3 ms |
-| Start | 21.1 ms | 72.4 ms | 20.3 ms |
-| Memory | 16.1 MB | 60.7 MB | 9.7 MB |
-| Memory right after 60 MB of text | 42.5 MB | 120.4 MB | 60.5 MB |
-| The same, seven seconds later | 22.3 MB | 120.4 MB | 60.5 MB |
+| Start, with Vein 0.2.1 | 21.1 ms | 72.4 ms | 20.3 ms |
+| Memory | 16.6 MB | 59.5 MB | 9.7 MB |
+| Memory right after 60 MB of text | 43.2 MB | 119.6 MB | 60.9 MB |
+| The same, seven seconds later | 22.9 MB | 119.6 MB | 60.9 MB |
 | Graphics memory | 30.4 MB | 27.5 MB | 0 MB |
-| Plain text | 271 MB/s | 58 MB/s | 81 MB/s |
-| Colored text | 166 MB/s | 65 MB/s | 87 MB/s |
+| Plain text | 269 MB/s | 58 MB/s | 83 MB/s |
+| Colored text | 163 MB/s | 66 MB/s | 87 MB/s |
 | Unicode text | 203 MB/s | 79 MB/s | 50 MB/s |
 
-- foot answers a key up to 0.2 ms sooner, and needs less memory for an empty window. It draws without the graphics card, so it has no graphics memory.
+- foot answers a key up to 0.3 ms sooner, and needs less memory for an empty window. It draws without the graphics card, so it has no graphics memory.
+- The start times are from the morning of the same day, with Vein 0.2.1. Newer ones changed too much from run to run to replace them: about half of all windows open later than the others, by 7 ms with Vein, 28 ms with foot and 30 ms with Alacritty.
+- Vein shows the sidebar until you hide it, which Vein 0.2.1 didn't. That makes a start about 1.3 ms slower.
 - Alacritty needs 3 MB less graphics memory than Vein.
 - Vein packs its history about five seconds after the last output. The other two keep theirs as it is.
-- Ten tabs with 10,000 lines each take 51 MB in Vein. Alacritty and foot have no tabs on Linux.
+- Ten tabs with 10,000 lines each take 54 MB in Vein, and 35 MB 15 seconds after the last output. Alacritty and foot have no tabs on Linux.
 
 ## How it was measured
 
-On 1 January 2027, with Vein built with Blood 0.0.30, on an Intel Core i5-9500T with UHD 630 graphics and Ubuntu 26.04, in a 1920x1080 display without a screen at 60 Hz. All three ran in turn, with the same font at the same size, 60 rows and 10,000 lines of history. The numbers are medians of 200 key presses, 40 starts and six rounds of text. A program pressed the keys, so the delay of a keyboard and a screen isn't in them.
+On 1 January 2027, with Vein built from commit 940245d, shortly before version 0.4.0, with Blood 0.0.30. It ran on an Intel Core i5-9500T with UHD 630 graphics and Ubuntu 26.04, in a 1920x1080 display without a screen at 60 Hz. All three ran in turn, with the same font at the same size, 60 rows and 10,000 lines of history. The numbers are medians of 400 key presses, 40 starts and six rounds of text. The memory of an empty window was measured with the sidebar. For typing and text it was hidden, so that all three had 240 or 241 columns. A program pressed the keys, so the delay of a keyboard and a screen isn't in them.
 
 `scripts/bench.sh` in the repository compares the three on your computer. It leaves foot at its own 1,000 lines of history. [measurements.md](https://github.com/hemocyte/vein/blob/main/docs/measurements.md) has all measurements since the start.

@@ -60,9 +60,7 @@ fn ask_versions(mut app: App, now_ns: u64) needs { vein_host.AskSys, std.sys.Fs 
             vein_host.AskSys.answer(mut into)
         }
         if n < 0 { return }
-        let bytes = std.bytes.Bytes.new()
-        for at in 0..n.to_u64() { bytes.push_byte(out.get(at)) }
-        let printed = bytes.into_str_lossy()
+        let printed = std.text.from_utf8_lossy(std.buf.slice<u8>(out, 0, n.to_u64()))
         let text = project.version_in(printed)
         let link = project.file_in(printed)
         let file: str = try { std.sys.Fs.resolve(link)? } catch { std.sys.IoError { .. } => link.clone() }

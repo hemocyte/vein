@@ -29,6 +29,7 @@ test "wrong themes and colours are named" {
     assert parse_config("theme = \"nrd\"").problems[0].starts_with("there is no theme called nrd")
     assert parse_config("[colors]\npink = \"#ff00ff\"").problems[0] == "there is no color called pink"
     assert parse_config("[colors]\nred = \"#ff00f\"").problems[0] == "red must be a color such as \"#1e1e2e\""
+    assert parse_config("[colors]\nred = \"#gg0000\"").problems[0] == "red must be a color such as \"#1e1e2e\""
     assert parse_config("[colors]\nred = 5").problems[0] == "red must be a color such as \"#1e1e2e\""
     assert parse_config("colors = 5").problems[0] == "colors must be a table, written as [colors]"
 }

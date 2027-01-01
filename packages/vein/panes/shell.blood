@@ -139,9 +139,7 @@ fn Shell.running(s: Shell) -> Option<str> needs { vein_host.FolderSys } {
         vein_host.FolderSys.program(s.fd, mut into)
     }
     if n < 0 { return .None }
-    let bytes = std.bytes.Bytes.new()
-    for i in 0..n.to_u64() { bytes.push_byte(name.get(i)) }
-    .Some(bytes.into_str_lossy())
+    .Some(std.text.from_utf8_lossy(std.buf.slice<u8>(name, 0, n.to_u64())))
 }
 
 /// The folder of the program in front, or "" when it cannot be read.

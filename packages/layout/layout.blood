@@ -64,7 +64,7 @@ struct Bed {
 
 /// One tab: a tree of splits with a pane at every end. The root is always node 0.
 struct Tab {
-    /// `pins.blood` writes them to the file and reads them back.
+    /// `packages/saved_tabs` writes them to the file and reads them back.
     nodes: Vec<Node>
     focused: u64
     /// The first pane it had. Stays the same when that pane is gone.

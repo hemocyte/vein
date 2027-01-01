@@ -42,6 +42,7 @@ struct Pane {
 fn Pane.saved_folder(p: Pane) -> str { if p.missed.is_empty() { p.folder.clone() } else { p.missed.clone() } }
 
 /// `ui` searches the whole history again after every output. Nobody sees that in a hidden tab, so this leaves it out.
+/// Blood: hemocyte/.github#46.
 fn Pane.rest_search(mut p: Pane) { p.state.find_dirty = false }
 
 /// Lets an open search look at what was printed while the tab was hidden.

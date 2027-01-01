@@ -2,7 +2,7 @@
 # Drags tabs and the edge of the sidebar, and starts Vein again to see what comes back. Run it like
 # tabs.sh. Needs jq.
 source "$(dirname "$0")/lib.sh"
-export HOME=$work XDG_STATE_HOME=$work/state; file=$XDG_STATE_HOME/vein/tabs.json
+export HOME=$work XDG_STATE_HOME=$work/state; file=$XDG_STATE_HOME/vein/tabs.json; no_sidebar
 name() { key ctrl+shift+r; d type "$1"; key Return; }
 width() { jq '.width | round' "$file"; }
 saved() { sleep 0.1; jq -r '[.tabs[].given] | join(" ")' "$file"; }

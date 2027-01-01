@@ -537,3 +537,15 @@ Looked at, and not changed:
 - **Reading the pinned tabs** after the shell has started, and not before, saves less than 0.3 ms.
 - **Keeping the processor busy** for 10 ms before each start doesn't make the times of Vein steadier. Keeping one core busy the whole time does.
 - **The check of the start can fail by chance.** In one of three runs 0.3.0 came out 29% slower than a copy of itself. So measure again before you believe it.
+
+### The sidebar at the first start, 1 January 2027
+
+Vein 0.3.1 against a Vein that shows the sidebar when there is no `tabs.json`. Both started without that file, in turns, 70 times each, in two runs at 240 Hz and one at 60 Hz. Quarter and median in milliseconds:
+
+| Run | 0.3.1, no sidebar | With the sidebar |
+|---|---|---|
+| 60 Hz | 21.4, 29.3 | 22.2, 30.2 |
+| 240 Hz | 21.9, 29.7 | 22.2, 30.4 |
+| 240 Hz | 21.3, 29.5 | 22.3, 30.4 |
+
+So the sidebar costs 0.3 to 1 ms at start, the same as in 0.3.1 when it was left open. The median of one program varies by about as much. Typing takes 3.5 ms with and without it, and the memory goes from 16.3 to 16.5 MB. `scripts/bench.sh` starts without a `tabs.json`, so from now on its Vein has the sidebar.

@@ -2,7 +2,7 @@
 # Gives tabs names of their own in the sidebar, and checks that the shell sees nothing of it. Run it
 # like tabs.sh. Needs jq.
 source "$(dirname "$0")/lib.sh"
-export HOME=$work XDG_STATE_HOME=$work/state; file=$XDG_STATE_HOME/vein/tabs.json
+export HOME=$work XDG_STATE_HOME=$work/state; file=$XDG_STATE_HOME/vein/tabs.json; no_sidebar
 saved() { sleep 0.1; jq -r '[.tabs[] | .name + "/" + (.given // "-")] | join(" ")' "$file" 2>&1; }
 title() { run "printf '\e]2;$1\a'"; }
 twice() { d move $(at_row "$1"); d down; d up; d down; d up; sleep 0.3; }

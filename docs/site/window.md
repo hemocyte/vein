@@ -48,4 +48,4 @@ GNOME draws no title bar for Vein. There, and on other desktops without one, the
 - To move the window, drag the space above the panes or the empty part of the sidebar.
 - To resize it, drag its edges and corners. At the top, only the outermost 3 points resize.
 
-The sidebar is hidden when you open Vein for the first time. There are no buttons then, but you can still move and resize the window. Ctrl+Shift+S [shows the sidebar](tabs.md).
+There are no buttons while the [sidebar](tabs.md) is hidden, but you can still move and resize the window. Ctrl+Shift+S shows it again.

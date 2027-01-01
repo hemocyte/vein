@@ -184,6 +184,7 @@ Not tried: AMD, Nvidia, two cards, older Intel cards, ARM, drawing under GNOME, 
 `sidebar.blood` works out where the rows are and what they say, `saved_tabs.blood` reads and writes the file, `git.blood` finds the branch, `naming.blood` lets the user name a tab. What tabs do is in `tabs.blood`. Decisions:
 
 - A pinned tab without shells sleeps. It has its splits and folders, but no panes. After a start all pinned tabs sleep, so ten of them cost no shells and no memory to speak of. The tab in front is never a sleeping one, and the window closes when no tab is awake.
+- The sidebar shows until the user hides it, because otherwise nobody who is new learns that there are tabs, and GNOME draws no window buttons. A file without `sidebar` counts as shown too. Nothing is saved before something changes, so somebody who never touched the sidebar has no file and sees it.
 - Vein starts with a new tab in the folder it was started from, not in the pinned tab from last time. So `vein` in a folder and `vein -e` do what they always did.
 - Every window is a program of its own, and all of them have the pinned tabs. A window saves only what it changed: under a lock it reads the file again and merges. It never waits for the lock, but tries again 10 ms later.
 - The file is saved right after a change, so a crash loses at most the last second. Vein replaces it in one step, but doesn't wait for the disk, because that can take long.

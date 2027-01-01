@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.1](https://github.com/hemocyte/vein/compare/v0.3.0...v0.3.1) (2027-01-01)
+<!-- birgus: 85f8b272ef34f725c1df4d22bced8878ed61e8a5 -->
+
+### Bug Fixes
+
+* draw emoji in color everywhere, and sharp text at fractional scales ([#29](https://github.com/hemocyte/vein/issues/29)) ([b2847fb](https://github.com/hemocyte/vein/commit/b2847fb8c8fff9bff9b6d84f7a0440afa32fd61b))
+* put the program in place last when installing ([#31](https://github.com/hemocyte/vein/issues/31)) ([3b2cccf](https://github.com/hemocyte/vein/commit/3b2cccf565d2cb8790f2015aeb2a713f0ce19a5c))
+* keep the old Vein when the new one's --version fails ([#32](https://github.com/hemocyte/vein/issues/32)) ([4311668](https://github.com/hemocyte/vein/commit/43116685871a2b9d6df307774a6b5abae675cc13))
+* open a tab also from a folder that you can't enter ([#35](https://github.com/hemocyte/vein/issues/35)) ([ce2b4cd](https://github.com/hemocyte/vein/commit/ce2b4cdd40a56e137384cc613e88a4435764339e))
+* correct the pages that no longer match Vein ([#37](https://github.com/hemocyte/vein/issues/37)) ([b7cc9f9](https://github.com/hemocyte/vein/commit/b7cc9f9f793154fdb3d97f646a8154b8592d1ba0))
+* limit the memory that emoji use, and keep Vein fast with very many ([#39](https://github.com/hemocyte/vein/issues/39)) ([85f8b27](https://github.com/hemocyte/vein/commit/85f8b272ef34f725c1df4d22bced8878ed61e8a5))
+
+### Performance Improvements
+
+* rest while a program doesn't read its input ([#33](https://github.com/hemocyte/vein/issues/33)) ([9e3232e](https://github.com/hemocyte/vein/commit/9e3232e871c6db3baf1880cc4fcd7c5de09ed435))
+* don't search in hidden tabs ([#34](https://github.com/hemocyte/vein/issues/34)) ([334a0cb](https://github.com/hemocyte/vein/commit/334a0cb5d7f50d821b25d989fbdd1e8708ccbfd3))
+
 ## [0.3.0](https://github.com/hemocyte/vein/compare/v0.2.1...v0.3.0) (2027-01-01)
 <!-- birgus: 71d975875638cd24027961d1a5b28e3582ab30cb -->
 

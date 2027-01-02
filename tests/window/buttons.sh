@@ -11,7 +11,7 @@ where() { swaymsg -t get_tree | jq -r '.. | objects | select(.pid? == '$app') | 
 # How often Vein asked the compositor for $1.
 asked() { grep -c -- "-> xdg_toplevel.*\.$1(" "$out/calls"; }
 
-open; key ctrl+shift+t; second=$(ask tty); key alt+1; first=$(ask tty)
+open; key ctrl+shift+n; second=$(ask tty); key alt+1; first=$(ask tty)
 pull 450 6 550 56; is "the ground at the top moves the window" "$(where)" "100 50"
 pull 550 56 450 6; is "and back" "$(where)" "0 0"
 press 450 300; is "and Vein goes on" "$(ask tty)" "$first"

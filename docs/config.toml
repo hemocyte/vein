@@ -40,7 +40,7 @@ option_as_alt = false
 # delete, left, right, up, down, home, end, page_up, page_down, plus, minus and f1 to f12 without f11.
 # These are the usual ones on Linux. On a Mac most of them are cmd with the letter.
 [keys]
-# new_tab = "ctrl+shift+t"
+# new_tab = "ctrl+shift+n"
 # next_tab = "ctrl+tab"
 # previous_tab = "ctrl+shift+tab"
 # go_to_tab = "alt"                 # with a digit from 1 to 9

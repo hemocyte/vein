@@ -24,8 +24,8 @@ key ctrl+shift+s
 d hold ctrl+shift+s; sleep 0.2; is "holding the shortcut switches it once" "$(columns)" "$narrow"
 
 name one; first=$(ask tty)
-key ctrl+shift+t; run "cd one"; name two; second=$(ask tty); key ctrl+shift+d; run "cd ../two"; name right
-key ctrl+shift+t; run "cd ../six"; name three; third=$(ask tty); sleep 1.2; shot three
+key ctrl+shift+n; run "cd one"; name two; second=$(ask tty); key ctrl+shift+d; run "cd ../two"; name right
+key ctrl+shift+n; run "cd ../six"; name three; third=$(ask tty); sleep 1.2; shot three
 row 1; is "a click on a row" "$(ask tty)" "$first"
 row 3; is "a click on the last row" "$(ask tty)" "$third"
 row 2; key ctrl+shift+Left; is "a click on the row between them" "$(ask tty)" "$second"
@@ -68,18 +68,18 @@ key ctrl+shift+w; is "the shortcut closes the tab and its pin" "$(shells) $(save
 pin 1; is "a sleeping tab goes with its pin" "$(saved)" ""
 name four; pin 1; is "the pin can go in" "$(saved)" "four:$(basename "$work") "
 pin 1; is "and out" "$(saved)$(shells)" 1
-pin 1; key ctrl+shift+t; cross 1; is "the cross closes a pinned tab too" "$(saved)$(shells)" 1
+pin 1; key ctrl+shift+n; cross 1; is "the cross closes a pinned tab too" "$(saved)$(shells)" 1
 
 run "cd six"; name kept; key ctrl+shift+p; sleep 1.2; run exit; sleep 0.4
 is "leaving the last shell closes the window" "$(kill -0 $app 2>/dev/null && echo open || echo closed)" closed
 is "with the pin kept" "$(saved)" "kept:six "
 
-open; one=$app; key ctrl+shift+t; name first; open; two=$app; name second; key ctrl+shift+p; sleep 0.3
+open; one=$app; key ctrl+shift+n; name first; open; two=$app; name second; key ctrl+shift+p; sleep 0.3
 swaymsg -q '[pid='$one'] focus'; app=$one; key ctrl+shift+p; sleep 0.3
 is "two windows keep each other's pins" "$(saved | tr ' ' '\n' | cut -d: -f1 | tr '\n' ' ')" "kept second first "
 key alt+1; key ctrl+shift+w; swaymsg -q '[pid='$two'] focus'; app=$two; run "cd two"; sleep 1.3
 is "a tab that one closed does not come back" "$(saved | tr ' ' '\n' | cut -d: -f1 | tr '\n' ' ')" "second first "
-key ctrl+shift+t; flock "$file.lock" sh -c "touch $work/locked; sleep 2" & while [ ! -e "$work/locked" ]; do sleep 0.02; done
+key ctrl+shift+n; flock "$file.lock" sh -c "touch $work/locked; sleep 2" & while [ ! -e "$work/locked" ]; do sleep 0.02; done
 key ctrl+shift+p; held=$(saved | wc -w); sleep 2.2
 is "a window waits while another one saves" "$held $(saved | wc -w)" "2 3"
 kill $one $two; wait $one $two 2>/dev/null

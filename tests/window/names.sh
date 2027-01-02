@@ -30,12 +30,12 @@ differs "the sidebar opens for it" "$(ask "stty size")" "$wide"
 title second; is "Enter alone made no name of the title" "$(window)" second
 call server; title third; is "a program can't change a name" "$(window)" server
 
-key ctrl+shift+t; title other; twice 1; d type "by mouse"; shot mouse; row 2
+key ctrl+shift+n; title other; twice 1; d type "by mouse"; shot mouse; row 2
 is "a click elsewhere keeps the name" "$(window)" other
 row 1; is "of the tab that was clicked twice" "$(window)" "by mouse"
 twice 1; press 60 $((22 + lower)); press 60 $((22 + lower)); press 45 $((14 + lower)); sleep 0.5; press 60 $((22 + lower)); d type "X"; key Return; is "a click in the field moves the cursor" "$(window | tr -d X) $(window | wc -c)" "by mouse 10"
 twice 1; key End; press 60 $((22 + lower)); press 600 300; is "a click on a pane ends it" "$(ask echo\ ok)" ok
-twice 2; d type "half"; key ctrl+shift+t; title new; key alt+2; is "a shortcut keeps the name and does its work" "$(window)" half
+twice 2; d type "half"; key ctrl+shift+n; title new; key alt+2; is "a shortcut keeps the name and does its work" "$(window)" half
 key alt+1; twice 1; d type "by mouse"; key alt+3; is "Alt with a digit changes the tab" "$(window)" new
 run "sleep 0.7; exit"; key alt+1; twice 1; d type "still"; sleep 0.9; d type " here"; key Return
 is "another tab may close meanwhile" "$(window)" "still here"

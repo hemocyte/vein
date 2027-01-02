@@ -254,6 +254,7 @@ What daily use on Ubuntu needed. It was tested without a screen, and not yet use
 - `ui` handles copy, paste and search by itself. When the user moves one of them, Vein keeps its usual keys away from `ui`.
 - Shift counts only when the shortcut names it, for signs such as `/`, because where a sign needs Shift depends on the keyboard. For letters and named keys it always counts.
 - F11 can't be used, because `ui` takes it for full screen before Vein sees it. On a Mac the menu of `ui` has Cmd+Q, so that always closes the window.
+- A new tab is Ctrl+Shift+N, and Cmd+N on a Mac, and not T, because a tab of Vein is a row in the sidebar with panes of its own, as in cmux, and not a tab at the top of a window. Cmd+T does nothing, and Ctrl+Shift+T goes to the program.
 - `copy = "ctrl+c"` copies a selection once and takes it away, so the next press stops the program.
 - There is no list of the current shortcuts in the window. The settings file is that list.
 

@@ -23,7 +23,7 @@ test "a shortcut of your own takes the place of the usual one" {
     let mine = own("new_tab = \"alt+t\"")
     assert command_for(typed(116, ALT_KEY), .Other, mine) == .Some(.NewTab)
     assert command_for(typed(116, 0), .Other, mine) is .None
-    assert command_for(key(116, CTRL_KEY | SHIFT_KEY), .Other, mine) is .None
+    assert command_for(key(110, CTRL_KEY | SHIFT_KEY), .Other, mine) is .None
     assert command_for(key(119, CTRL_KEY | SHIFT_KEY), .Other, mine) == .Some(.ClosePane)
 }
 
@@ -34,8 +34,8 @@ test "an empty one turns a shortcut off" {
 }
 
 test "it wins from the usual shortcut of something else" {
-    let mine = own("search = \"ctrl+shift+t\"")
-    assert command_for(key(116, CTRL_KEY | SHIFT_KEY), .Other, mine) == .Some(.Search)
+    let mine = own("search = \"ctrl+shift+n\"")
+    assert command_for(key(110, CTRL_KEY | SHIFT_KEY), .Other, mine) == .Some(.Search)
 }
 
 test "keys with a name, capitals and signs" {

@@ -81,9 +81,9 @@ name() { key ctrl+shift+r; d type "$1"; key Return; }
 
 screen 1040 540; save ''; open
 run "cd ~/harbor; clear"; name harbor; key ctrl+shift+p
-key ctrl+shift+t; run "cd ~/lighthouse; clear"; name lighthouse; key ctrl+shift+p
-key ctrl+shift+t; run "cd ~/notes; clear"; name notes
-key ctrl+shift+t; run "cd ~; clear"; name ferry; run "sleep 3; echo The ferry is in"
+key ctrl+shift+n; run "cd ~/lighthouse; clear"; name lighthouse; key ctrl+shift+p
+key ctrl+shift+n; run "cd ~/notes; clear"; name notes
+key ctrl+shift+n; run "cd ~; clear"; name ferry; run "sleep 3; echo The ferry is in"
 key alt+1; run "git diff"
 key ctrl+shift+d; run "clear; node --test"; sleep 1
 key ctrl+shift+e; run "clear; git log --oneline"
@@ -92,7 +92,7 @@ picture window
 grim -l 9 -g "0,0 420x250" "$to/sidebar.png"
 
 # One pane in each theme.
-key ctrl+shift+t; key ctrl+shift+s; run "cd ~/harbor; clear"
+key ctrl+shift+n; key ctrl+shift+s; run "cd ~/harbor; clear"
 screen 440 234; run sample
 for theme in $(sed -n 's/^# \(moss, .*\)/\1/p; s/^# \(solarized-dark, .*\)\.$/\1/p' "$root/docs/config.toml" | tr -d ',' | sed 's/ or / /'); do
   save "theme = \"$theme\"\n"; picture "theme-$theme" 0.3

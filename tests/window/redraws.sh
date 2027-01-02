@@ -58,7 +58,7 @@ woke() {
 open
 d type "python3 drip.py 4"; d key Return; sleep 0.8; n=$(woke); echo "$n wakeups in a second"
 is "a drip is read a few times for every frame" "$([ "$n" -le 5000 ] && echo yes || echo "no, Vein woke $n times")" yes
-sleep 2.8; d type "python3 drip.py 5"; d key Return; sleep 0.5; key ctrl+shift+t; sleep 0.8; n=$(woke); echo "$n wakeups in a second"
+sleep 2.8; d type "python3 drip.py 5"; d key Return; sleep 0.5; key ctrl+shift+n; sleep 0.8; n=$(woke); echo "$n wakeups in a second"
 is "a drip in a hidden tab too" "$([ "$n" -le 5000 ] && echo yes || echo "no, Vein woke $n times")" yes
 sleep 3.2; n=$(woke); echo "$n wakeups in a second"
 is "it is quiet after a drip" "$([ "$n" -le 100 ] && echo yes || echo "no, Vein woke $n times")" yes
@@ -68,7 +68,7 @@ python3 - > copy.sh <<'P'
 import base64
 print("printf '\\033]52;c;%s\\a'" % base64.b64encode(b"some line of a script\n" * 400).decode())
 P
-key ctrl+shift+t; run "bash copy.sh"; run "sleep 3"; for _ in 1 2 3; do key ctrl+shift+v; key Return; done; n=$(woke); echo "$n wakeups in a second"
+key ctrl+shift+n; run "bash copy.sh"; run "sleep 3"; for _ in 1 2 3; do key ctrl+shift+v; key Return; done; n=$(woke); echo "$n wakeups in a second"
 is "it is quiet while a program doesn't read its input" "$([ "$n" -le 100 ] && echo yes || echo "no, Vein woke $n times")" yes
 sleep 1.5; key ctrl+c; run clear; d type "stty -icanon -echo; sleep 1; head -c 20000 | wc -c > count; exit"; d key Return
 for _ in 1 2 3; do key ctrl+shift+v; key Return; done; sleep 1

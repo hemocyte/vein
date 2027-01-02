@@ -89,7 +89,7 @@ priv fn usual_command(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatfor
         if size_change(ev.a, m.shift) is .Some(change) { return .Some(.TextSize(change)) }
         if is_letter(ev.a, 100) { return .Some(.Split(if m.shift { .Below } else { .Beside })) }
         if m.shift { return .None }
-        if is_letter(ev.a, 116) { return .Some(.NewTab) }
+        if is_letter(ev.a, 110) { return .Some(.NewTab) }
         if is_letter(ev.a, 119) { return .Some(.ClosePane) }
         if is_letter(ev.a, 115) { return .Some(.ToggleSidebar) }
         if is_letter(ev.a, 112) { return .Some(.TogglePin) }
@@ -100,7 +100,7 @@ priv fn usual_command(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatfor
     if size_change(ev.a, m.shift) is .Some(change) { return .Some(.TextSize(change)) }
     if !m.shift { return .None }
     if arrow(ev.a) is .Some(side) { return .Some(.Focus(side)) }
-    if is_letter(ev.a, 116) { return .Some(.NewTab) }
+    if is_letter(ev.a, 110) { return .Some(.NewTab) }
     if is_letter(ev.a, 119) { return .Some(.ClosePane) }
     if is_letter(ev.a, 100) { return .Some(.Split(.Beside)) }
     if is_letter(ev.a, 101) { return .Some(.Split(.Below)) }

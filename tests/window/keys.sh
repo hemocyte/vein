@@ -14,7 +14,7 @@ shot wrong; differs "a wrong name shows a message" "$(pixel 4 590)" "$(pixel 4 3
 save '[keys]\nnew_tab = "alt+t"\nsplit_beside = "f9"\ncopy = "alt+c"\npaste = "shift+insert"\nsearch = "ctrl+/"\ngo_to_tab = "ctrl"\nclose_window = "alt+f4"\nsidebar = ""\n[colors]\ncursor = "#ff0000"\n'
 is "the message is gone" "$(pixel 4 590)" "$(pixel 4 300)"
 key alt+t; is "a tab with Alt+T" "$(shells)" 2
-gets "the usual one goes to the program" 14 ctrl+shift+t; is "and opens nothing" "$(shells)" 2
+gets "the usual one goes to the program" 0e ctrl+shift+n; is "and opens nothing" "$(shells)" 2
 key F9; is "a split with F9" "$(shells)" 3; key ctrl+shift+w; is "what isn't in the file stays" "$(shells)" 2
 run "printf '\e]2;second\a'"; key ctrl+1; run "printf '\e]2;first\a'"; is "Ctrl with a digit" "$(title)" first; key ctrl+2; is "and back" "$(title)" second
 gets "Alt with a digit goes to the program" 1b alt+1; run "true"; is "and to no tab" "$(title)" second
@@ -29,7 +29,7 @@ run "clear; seq 60"; before=$(grim -g "0,60 900x500" -t ppm - | md5sum); key ctr
 differs "searching" "$(grim -g "0,60 900x500" -t ppm - | md5sum)" "$before"; key Escape
 gets "a shortcut that is off goes to the program" 13 ctrl+shift+s
 gets "Ctrl+Shift+Q too, when closing has other keys" 11 ctrl+shift+q; is "and closes nothing" "$(shells)" 2
-save ''; key ctrl+shift+t; is "without the settings the usual ones are back" "$(shells)" 3
+save ''; key ctrl+shift+n; is "without the settings the usual ones are back" "$(shells)" 3
 save '[keys]\nclose_window = "alt+f4"\n'; key alt+F4; for _ in $(seq 20); do kill -0 $app 2>/dev/null || break; sleep 0.1; done
 is "closing the window" "$(kill -0 $app 2>/dev/null && echo open || echo closed)" closed
 is "nothing on standard error" "$(cat "$out/errors")" ""

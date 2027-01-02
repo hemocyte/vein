@@ -14,7 +14,7 @@ open; plain=$(bar)
 run "./copy one"; differs "there is a message" "$(bar)" "$plain"; shot message; is "a program copies in the pane that is used" "$(pasted)" one
 sleep 5; is "the message goes" "$(bar)" "$plain"
 key ctrl+shift+d; key ctrl+shift+Left; run "./copy two 1"; key ctrl+shift+Right; sleep 1.2; shot beside; is "not in the pane beside it" "$(pasted)" one
-sleep 4; key ctrl+shift+t; run "./copy three 1"; key ctrl+shift+Tab; sleep 1.2; is "nor in a hidden tab" "$(pasted)" one
+sleep 4; key ctrl+shift+n; run "./copy three 1"; key ctrl+shift+Tab; sleep 1.2; is "nor in a hidden tab" "$(pasted)" one
 first=$app; run "./copy four 2"; open; other=$app; sleep 1.5; app=$first; kill $other; wait $other 2>/dev/null; sleep 0.3; is "nor in a window behind another one" "$(pasted)" one
 run "clear; echo word"; d move 470 24; d down; d up; d down; d up; key ctrl+shift+c; is "the user can always copy" "$(pasted)" word
 # A program that copies all the time can't push the question before closing away.

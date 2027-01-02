@@ -158,7 +158,7 @@ def main():
                 p = start(n)[0]
                 for _ in range(9):
                     time.sleep(0.4)
-                    print("key ctrl+shift+t", file=keys.stdin, flush=True)
+                    print("key ctrl+shift+n", file=keys.stdin, flush=True)
                     keys.stdout.readline()
                 time.sleep(1)
                 tabs = len(open(f"/proc/{p.pid}/task/{p.pid}/children").read().split())

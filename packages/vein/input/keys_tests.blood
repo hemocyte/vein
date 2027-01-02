@@ -11,7 +11,8 @@ priv fn press(code: i32, mods: u32, platform: ui.terminal.HostPlatform) -> Optio
 }
 
 test "Linux uses Ctrl+Shift" {
-    assert press(116, PRIMARY | SHIFT, .Other) == .Some(.NewTab)
+    assert press(110, PRIMARY | SHIFT, .Other) == .Some(.NewTab)
+    assert press(116, PRIMARY | SHIFT, .Other) is .None
     assert press(119, PRIMARY | SHIFT, .Other) == .Some(.ClosePane)
     assert press(100, PRIMARY | SHIFT, .Other) == .Some(.Split(.Beside))
     assert press(101, PRIMARY | SHIFT, .Other) == .Some(.Split(.Below))
@@ -22,12 +23,13 @@ test "Linux uses Ctrl+Shift" {
 }
 
 test "Ctrl alone still belongs to the program" {
-    for code in [100i32, 101, 112, 114, 115, 116, 119] { assert press(code, PRIMARY, .Other) is .None }
+    for code in [100i32, 101, 110, 112, 114, 115, 119] { assert press(code, PRIMARY, .Other) is .None }
     assert press(ui.engine.HOST_KEY_LEFT, PRIMARY, .Other) is .None
 }
 
 test "a Mac uses Cmd" {
-    assert press(116, PRIMARY, .MacOs) == .Some(.NewTab)
+    assert press(110, PRIMARY, .MacOs) == .Some(.NewTab)
+    assert press(116, PRIMARY, .MacOs) is .None
     assert press(119, PRIMARY, .MacOs) == .Some(.ClosePane)
     assert press(115, PRIMARY, .MacOs) == .Some(.ToggleSidebar)
     assert press(112, PRIMARY, .MacOs) == .Some(.TogglePin)

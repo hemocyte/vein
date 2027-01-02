@@ -19,7 +19,7 @@ is "and not the one beside it" "$(pixel 200 500)" 2e3440
 run "printf '\e]111\e\\\\\\\\\e[?5h'"
 is "a reversed screen shows the text colour" "$(pixel 700 500)" d8dee9
 run "printf '\e[?5l'"
-key ctrl+shift+t; save 'theme = "solarized-light"\n'; run "ls --color=always /"; shot light
+key ctrl+shift+n; save 'theme = "solarized-light"\n'; run "ls --color=always /"; shot light
 is "a light theme" "$(pixel 700 500)" fdf6e3
 key ctrl+Tab; is "in every tab" "$(pixel 200 500)" fdf6e3; shot light-split
 save 'theme = "light"\n[colors]\nbackground = "#102030"\nred = "#00ff00"\n'

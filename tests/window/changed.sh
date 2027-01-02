@@ -53,7 +53,7 @@ key ctrl+shift+Left; clean "another focus"; drag 450 300 300 300; clean "a moved
 key ctrl+shift+Right; clean "the focus on the other side"; key ctrl+shift+e; clean "a split below"; drag 600 300 600 400; clean "a moved gap below"
 key ctrl+shift+s; sleep 1.2; clean "the sidebar beside three panes"; key l; clean "typing in one of them"; key ctrl+u; key ctrl+shift+s; clean "three panes without it"
 key ctrl+shift+w; clean "two panes again"; key ctrl+shift+Left
-key ctrl+shift+t; clean "a new tab"; run "echo two"; clean "a command in it"
+key ctrl+shift+n; clean "a new tab"; run "echo two"; clean "a command in it"
 key ctrl+Tab; clean "the first tab"; key ctrl+shift+w; clean "a closed split"
 # The folders in the sidebar are up to date after a second.
 key ctrl+shift+s; sleep 1.2; clean "the sidebar"; run "printf '\e]2;first\a'"; sleep 1.2; clean "a new name in it"; key l; clean "typing beside it"; key ctrl+u
@@ -65,7 +65,7 @@ key ctrl+shift+r; for i in $(seq 8); do d type "long name "; done; sleep 0.2; cl
 run "sleep 0.8; echo done"; row 2; clean "another tab by mouse"; sleep 1.2; clean "a mark for new output"; row 1; clean "no mark"
 run "mkdir -p deep/.git; echo 'ref: refs/heads/topic' > deep/.git/HEAD; cd deep"; sleep 1.2; clean "a folder and a branch"
 run exit; sleep 0.3; clean "a tab that sleeps"; row 1; sleep 1.2; clean "a tab that woke up"
-for i in $(seq 14); do key ctrl+shift+t; done; sleep 1.2; clean "a list that is too long"; key ctrl+shift+r; clean "naming the last tab"; key Escape; d move 90 300; d scroll -5; sleep 0.2; clean "the list scrolled"
+for i in $(seq 14); do key ctrl+shift+n; done; sleep 1.2; clean "a list that is too long"; key ctrl+shift+r; clean "naming the last tab"; key Escape; d move 90 300; d scroll -5; sleep 0.2; clean "the list scrolled"
 for i in $(seq 14); do key ctrl+shift+w; done; sleep 0.3; clean "a short list"; d move 500 300; key ctrl+shift+s; clean "no sidebar"
 save 'theme = "nord"\ncursor_blink = false\n'; clean "a theme"; key l; clean "typing after it"
 save 'theme = "solarized-light"\nfont_size = 17\ncursor_blink = false\n'; clean "a light theme and another size"; key l; clean "typing after that"

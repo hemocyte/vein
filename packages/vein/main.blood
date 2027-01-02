@@ -2,7 +2,7 @@
 namespace vein
 
 priv fn launch() -> u8
-    needs { ui.WindowHost, pty.PtySys, ui.terminal.KittyTransferSys, vein_host.FaceSys, vein_host.FolderSys, vein_host.OpenSys, vein_host.AskSys, vein_host.AreaSys, vein_host.EmojiSys, vein_host.FrameSys, vein_host.KeySys, vein_host.ReadSys, vein_host.StartSys, std.os.Libc, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock }
+    needs { LiveResizeSys, ui.WindowHost, pty.PtySys, ui.terminal.KittyTransferSys, vein_host.FaceSys, vein_host.FolderSys, vein_host.OpenSys, vein_host.AskSys, vein_host.AreaSys, vein_host.EmojiSys, vein_host.FrameSys, vein_host.KeySys, vein_host.ReadSys, vein_host.StartSys, std.os.Libc, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock }
 {
     let named = std.sys.Env.var("SHELL") ?? ""
     let shell = if named.trim().is_empty() { LAST_SHELL } else { named }
@@ -48,6 +48,7 @@ pub fn main() -> u8 {
         vein_host.KeySys,
         vein_host.ReadSys,
         vein_host.StartSys,
+        LiveResizeSys,
         ui.WindowHost,
     } {
         std.sys.Process.ignore_sigpipe()

@@ -1,0 +1,50 @@
+/// Draws the window while the user drags its edge on a Mac. macOS keeps the thread for itself until the button comes
+/// up, so `Window.poll` doesn't return before that. `ui` calls back for every new size meanwhile.
+namespace vein
+
+/// What it takes to draw. The loop lends it to the callback for as long as it waits. The shells stay behind, because
+/// their programs hear only of the last size, when the button is up.
+struct OnScreen {
+    app: App
+    win: ui.Window
+    scene: ui.Scene<u8>
+    changed: ChangedArea
+    emoji: EmojiSheet
+    /// When the wait began.
+    now_ns: u64
+}
+
+extern service LiveResizeSys {
+    @c_symbol("vein_live_resize")
+    fn callback() -> std.ffi.CFn<ui.LiveEventCAbi>
+}
+
+/// Always answers 0. Then the loop gets the event too, and does the rest when the button is up.
+@c_fn("vein_live_resize")
+pub fn on_live_resize(host: u64, ev: ui.engine.HostEvent, lent: u64) -> u64
+    needs { ui.WindowHost, vein_host.AreaSys, vein_host.EmojiSys }
+{
+    if ev.kind != ui.engine.EV_RESIZE || lent == 0 { return 0 }
+    let s = std.hot.box_take<OnScreen>(lent)
+    if s.win.host_handle() == host { draw_at(mut s, ev.a.to_f32() / 16.0, ev.b.to_f32() / 16.0) }
+    std.hot.box_put<OnScreen>(lent, move s)
+    0
+}
+
+priv fn draw_at(mut s: OnScreen, width: f32, height: f32)
+    needs { ui.WindowHost, vein_host.AreaSys, vein_host.EmojiSys }
+{
+    if width <= 0.0 || height <= 0.0 || s.app.none_awake() { return }
+    // The loop measures the letters again for another screen.
+    if window_scale(s.win) != s.app.cell.scale_factor { return }
+    s.app.width = width
+    s.app.height = height
+    s.app.title_bar = s.win.titlebar_insets().top
+    s.scene.input_with(mut s.app, ui.Input.Resize { width, height }, draw, on)
+    s.app.scroll = s.app.rows().reveal(s.app.scroll, s.app.active)
+    let _ = place_panes(mut s.app, s.now_ns)
+    for i in 0..s.app.panes.len() {
+        if s.app.shows(s.app.panes[i].id) { s.app.panes[i].state.flush_snapshot() }
+    }
+    let _ = draw_frame(mut s.app, mut s.win, mut s.scene, mut s.changed, mut s.emoji)
+}

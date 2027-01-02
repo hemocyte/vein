@@ -307,17 +307,15 @@ fn give_input(mut app: App, mut shells: Vec<Shell>, win: ui.Window, i: u64, inpu
     sent
 }
 
-/// Gives every pane on screen its size and the focus it should have. With `settled` false, programs
-/// hear about the new size only once it stops changing, as while dragging.
-fn relayout(mut app: App, mut shells: Vec<Shell>, win: ui.Window, settled: bool, now_ns: u64)
-    needs { ui.WindowHost, pty.PtySys, std.os.Libc }
-{
+/// Gives every pane on screen its place, and returns the ones with a new size. Their programs don't hear of it yet.
+fn place_panes(mut app: App, now_ns: u64) -> Vec<u64> {
     app.redraw = true
     app.layout = app.layout_beside(app.side())
     // While the sidebar moves, the panes have the size that fits next to all of it. So their programs hear
     // of one new size and no text is cut off.
     let fit = if app.slide is .Some(_) { app.layout_beside(app.side_full()) } else { app.layout.clone() }
     app.scroll = app.rows().clamp(app.scroll)
+    let resized: Vec<u64> = []
     for place in fit.places {
         let .Some(i) = app.index_of(place.pane) else { continue }
         let area = app.text_area(place.area)
@@ -326,13 +324,24 @@ fn relayout(mut app: App, mut shells: Vec<Shell>, win: ui.Window, settled: bool,
         app.panes[i].w = area.w
         app.panes[i].h = area.h
         make_room(mut app.panes[i].state, app.panes[i].lines, app.cell.grid_for(area.w, area.h))
-        let size = ui.terminal.PaneInput.Resize { width_pt: area.w, height_pt: area.h }
-        let _ = give_input(mut app, mut shells, win, i, size, now_ns)
-        if settled {
-            let actions: Vec<ui.terminal.PaneAction> = []
-            app.panes[i].state.tick(now_ns.saturating_add(SETTLE_NS), mut actions)
-            run_output(mut app, mut shells, win, i, move actions, now_ns)
-        }
+        // `ui` asks for nothing here. It does that in a later `tick`, when the size has stopped changing.
+        let none: Vec<ui.terminal.PaneAction> = []
+        pane_input(mut app.panes[i].state, .Resize { width_pt: area.w, height_pt: area.h }, now_ns, mut none)
+        resized.push(i)
+    }
+    resized
+}
+
+/// Gives every pane on screen its size and the focus it should have. With `settled` false, programs
+/// hear about the new size only once it stops changing, as while dragging.
+fn relayout(mut app: App, mut shells: Vec<Shell>, win: ui.Window, settled: bool, now_ns: u64)
+    needs { ui.WindowHost, pty.PtySys, std.os.Libc }
+{
+    for i in place_panes(mut app, now_ns) {
+        if !settled { break }
+        let actions: Vec<ui.terminal.PaneAction> = []
+        app.panes[i].state.tick(now_ns.saturating_add(SETTLE_NS), mut actions)
+        run_output(mut app, mut shells, win, i, move actions, now_ns)
     }
     let focused = app.focused()
     for i in 0..app.panes.len() {

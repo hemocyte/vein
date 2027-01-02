@@ -160,6 +160,18 @@ priv fn present(mut scene: ui.Scene<u8>, mut win: ui.Window, mut changed: Change
     took_us > 0 || !partial
 }
 
+/// Draws the window as it is now. False as with `present`.
+fn draw_frame(mut app: App, mut win: ui.Window, mut scene: ui.Scene<u8>, mut changed: ChangedArea, mut emoji: EmojiSheet) -> bool
+    needs { ui.WindowHost, vein_host.AreaSys, vein_host.EmojiSys }
+{
+    scene.invalidate()
+    lay_out_name(mut app, win)
+    let bg = app.theme.bg
+    app.cleared = vein_host.AreaSys.clear_to((bg.r.to_i32() << 16) | (bg.g.to_i32() << 8) | bg.b.to_i32()) != 0
+    let kind = scene.step_host_with(app, mut win, draw)
+    present(mut scene, mut win, mut changed, mut emoji, kind, app)
+}
+
 priv fn warn(what: str) needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("vein: ${what}")
 }
@@ -349,7 +361,7 @@ priv fn open_window(width: f32, height: f32) -> ui.Window needs { ui.WindowHost,
 
 /// `command` runs in the first tab, if there is one. Every other tab and split runs the shell.
 fn run(command: [str], login_shell: str) -> u8
-    needs { ui.WindowHost, pty.PtySys, std.sys.Fs, ui.terminal.KittyTransferSys, vein_host.FaceSys, vein_host.FolderSys, vein_host.OpenSys, vein_host.AskSys, vein_host.AreaSys, vein_host.EmojiSys, vein_host.FrameSys, vein_host.KeySys, vein_host.ReadSys, vein_host.StartSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
+    needs { LiveResizeSys, ui.WindowHost, pty.PtySys, std.sys.Fs, ui.terminal.KittyTransferSys, vein_host.FaceSys, vein_host.FolderSys, vein_host.OpenSys, vein_host.AskSys, vein_host.AreaSys, vein_host.EmojiSys, vein_host.FrameSys, vein_host.KeySys, vein_host.ReadSys, vein_host.StartSys, std.os.Libc, std.sys.Env, std.sys.Stdio, std.sys.Clock }
 {
     let tracing = std.sys.Env.var("VEIN_TRACE") is .Some(_)
     trace(tracing, "start")
@@ -480,7 +492,21 @@ fn run(command: [str], login_shell: str) -> u8
         let sleep = if more { 0 } else { std.num.min(send_ms, wait_ms(before, wake)) }
         let count: u64 = {
             let into = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0, EVENT_CAP)
-            win.poll(sleep, mut into)
+            if !(app.platform is .MacOs) || st.first_frame {
+                win.poll(sleep, mut into)
+            } else {
+                // See `live_resize.blood`.
+                let host = win.host_handle()
+                let lent = std.hot.box_new<OnScreen>(OnScreen { app: move app, win: move win, scene: move scene, changed: move changed, emoji: move emoji, now_ns: before })
+                let n = ui.poll_live(host, sleep, mut into, LiveResizeSys.callback(), lent)
+                let OnScreen { app: a, win: w, scene: s, changed: c, emoji: e, now_ns: _ } = std.hot.box_into_inner<OnScreen>(lent)
+                app = move a
+                win = move w
+                scene = move s
+                changed = move c
+                emoji = move e
+                n
+            }
         }
 
         // The compositor may take its title bar away, or say only now that it draws none.
@@ -722,12 +748,7 @@ fn run(command: [str], login_shell: str) -> u8
                     app.panes[i].state.dirty = false
                 }
             }
-            scene.invalidate()
-            lay_out_name(mut app, win)
-            let bg = app.theme.bg
-            app.cleared = vein_host.AreaSys.clear_to((bg.r.to_i32() << 16) | (bg.g.to_i32() << 8) | bg.b.to_i32()) != 0
-            let kind = scene.step_host_with(app, mut win, draw)
-            if !present(mut scene, mut win, mut changed, mut emoji, kind, app) { app.redraw = true }
+            if !draw_frame(mut app, mut win, mut scene, mut changed, mut emoji) { app.redraw = true }
             for i in 0..app.panes.len() {
                 if app.shows(app.panes[i].id) { app.panes[i].state.mark_presented() }
             }

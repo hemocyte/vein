@@ -1,0 +1,55 @@
+namespace vein
+
+/// What a program gets for a key, as text with \e for Escape and ^A for Ctrl+A.
+priv fn bytes_for(code: i32, mods: u32) -> str {
+    let pressed = ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods, a: code, b: 0, t_ns: 0 }
+    let .Some(ev) = line_key(pressed, .MacOs, true) else { return "" }
+    let context = ui.terminal.InputContext { overlay_open: false, has_selection: false, platform: .MacOs }
+    let tracker = ui.terminal.InputTracker.new()
+    let input = ui.terminal.translate_host_event(ev, ui.terminal.CellMetrics.default_mono(), vt.GridSize { rows: 24, cols: 80 }, 0.0, 0.0, context, "", mut tracker)
+    let .Some(.Key(key)) = input else { return "no key" }
+    let sent = std.bytes.Bytes.new()
+    vt.encode_key_into(key, vt.KeyEncodeConfig { option_as_alt: .Both }, mut sent)
+    let out = ""
+    for b in sent.view_of() {
+        out = if b == 27 { "${out}\\e" } else if b == 127 { "${out}DEL" } else if b < 32 { "${out}^${std.text.from_scalar(b.to_u32() + 64)}" } else { "${out}${std.text.from_scalar(b.to_u32())}" }
+    }
+    out
+}
+
+test "Cmd moves and deletes by line, and Option by word" {
+    assert bytes_for(ui.engine.HOST_KEY_LEFT, CMD) == "^A"
+    assert bytes_for(ui.engine.HOST_KEY_RIGHT, CMD) == "^E"
+    assert bytes_for(ui.engine.HOST_KEY_BACKSPACE, CMD) == "^U"
+    assert bytes_for(ui.engine.HOST_KEY_LEFT, OPTION) == "\\eb"
+    assert bytes_for(ui.engine.HOST_KEY_RIGHT, OPTION) == "\\ef"
+    assert bytes_for(ui.engine.HOST_KEY_BACKSPACE, OPTION) == "\\eDEL"
+}
+
+test "Shift with Option types nothing in a shell, and other programs get it" {
+    let arrows: [(i32, str); 4] = [(ui.engine.HOST_KEY_LEFT, "\\eb"), (ui.engine.HOST_KEY_RIGHT, "\\ef"), (ui.engine.HOST_KEY_UP, "\\e[A"), (ui.engine.HOST_KEY_DOWN, "\\e[B")]
+    for (code, sent) in arrows {
+        assert bytes_for(code, SHIFT_OPTION) == sent
+        assert line_key(ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods: SHIFT_OPTION, a: code, b: 0, t_ns: 0 }, .MacOs, false) is .None
+        assert line_key(ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods: SHIFT_OPTION, a: code, b: 0, t_ns: 0 }, .Other, true) is .None
+    }
+}
+
+test "Option with Up or Down types nothing in a shell either" {
+    for (code, sent) in [(ui.engine.HOST_KEY_UP, "\\e[A"), (ui.engine.HOST_KEY_DOWN, "\\e[B")] {
+        assert bytes_for(code, OPTION) == sent
+        assert line_key(ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods: OPTION, a: code, b: 0, t_ns: 0 }, .MacOs, false) is .None
+    }
+}
+
+test "other keys and Linux keep theirs" {
+    for (code, mods) in [(ui.engine.HOST_KEY_LEFT, 0u32), (ui.engine.HOST_KEY_LEFT, CMD | OPTION), (ui.engine.HOST_KEY_UP, CMD), (117i32, CMD)] {
+        assert line_key(ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods, a: code, b: 0, t_ns: 0 }, .MacOs, true) is .None
+    }
+    assert line_key(ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods: OPTION, a: ui.engine.HOST_KEY_LEFT, b: 0, t_ns: 0 }, .Other, true) is .None
+}
+
+test "holding one of them repeats it" {
+    let held = ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods: OPTION | ui.engine.MOD_REPEAT, a: ui.engine.HOST_KEY_BACKSPACE, b: 0, t_ns: 0 }
+    assert line_key(held, .MacOs, true) is .Some(ev) && (ev.mods & ui.engine.MOD_REPEAT) != 0
+}

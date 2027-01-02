@@ -255,6 +255,8 @@ What daily use on Ubuntu needed. It was tested without a screen, and not yet use
 - Shift counts only when the shortcut names it, for signs such as `/`, because where a sign needs Shift depends on the keyboard. For letters and named keys it always counts.
 - F11 can't be used, because `ui` takes it for full screen before Vein sees it. On a Mac the menu of `ui` has Cmd+Q, so that always closes the window.
 - `copy = "ctrl+c"` copies a selection once and takes it away, so the next press stops the program.
+- On a Mac, Cmd and Option with Backspace and the arrows delete and move by line and word, as in other Mac programs. `mac_line_keys.blood` turns them into keys that shells know. Own shortcuts win over them.
+- Zsh and Bash type `;4D` and the like for Shift+Option with an arrow, and for Option with Up or Down. Vein sends the keys for a word or the arrow alone instead, but not to a program on the alternate screen or one that asked for the keys of Kitty, because those can use them.
 - There is no list of the current shortcuts in the window. The settings file is that list.
 
 ## Ubuntu 24.04

@@ -32,6 +32,19 @@ These always have the same keys:
 | Full screen | F11 | Cmd+Ctrl+F |
 | [Open a link](links-and-pictures.md) | Ctrl+click | Cmd+click |
 
+On a Mac, these also work in the command that you type, as in other programs:
+
+| | Mac |
+| --- | --- |
+| Go to the start or end of the line | Cmd+Left, Cmd+Right |
+| Go back or forward one word | Option+Left, Option+Right |
+| Delete the word before the cursor | Option+Backspace |
+| Delete the line | Cmd+Backspace |
+
+Vein sends Ctrl+A, Ctrl+E, Alt+B, Alt+F, Alt+Backspace and Ctrl+U for them. On Ubuntu, those keys do the same in most shells. Bash keeps what is after the cursor when it deletes the line.
+
+Shift+Option+Left and Shift+Option+Right also go by word. Up and Down with Option, or with Shift+Option, work as the arrow alone. Programs that use the whole screen, such as Vim, get these as you press them.
+
 Going to a prompt works when your shell marks its prompts and, on Ubuntu, when there is no pane that way.
 
 A shortcut with nothing to do goes to the program. Examples are Alt+3 with two tabs, and Ctrl+Shift+Left in the leftmost pane.

@@ -60,7 +60,9 @@ priv fn choose_tab(mut app: App, from: u64) {
     if next < app.tabs.len() { show_tab(mut app, next, 0) }
 }
 
+/// Takes a tab out of the list. `reopen_tab` can bring it back.
 priv fn forget_tab(mut app: App, tab: u64) {
+    remember_tab(mut app, tab)
     if take_at(mut app.tabs, tab) is .Some(gone) {
         if gone.is_pinned() { app.unsaved = true }
     }
@@ -79,7 +81,13 @@ fn close_tab(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, mu
         return
     }
     let gone: Vec<u64> = []
-    for p in app.panes { if app.tabs[tab].has(p.id) { gone.push(p.id) } }
+    for i in 0..app.panes.len() {
+        if !app.tabs[tab].has(app.panes[i].id) { continue }
+        read_folder(mut app, shells, i)
+        gone.push(app.panes[i].id)
+    }
+    // Before its panes, because a tab without some of them would come back without them.
+    forget_tab(mut app, tab)
     for pane in gone { close_pane(mut app, mut shells, mut leaving, mut win, pane, false, now_ns) }
 }
 
@@ -191,7 +199,7 @@ fn App.tab_name(app: App, tab: u64) -> str {
 }
 
 /// The title that the programs in a tab have set.
-priv fn App.tab_title(app: App, tab: u64) -> str {
+fn App.tab_title(app: App, tab: u64) -> str {
     if app.tabs[tab].sleeps() { return app.tabs[tab].name.clone() }
     match app.index_of(app.tabs[tab].focused) {
         .Some(i) => app.panes[i].title.clone(),
@@ -209,16 +217,20 @@ fn App.tab_place(app: App, tab: u64) -> (str, str) {
     }
 }
 
+/// The folders of all panes of a tab, also when it is awake.
+fn App.beds_of(app: App, tab: u64) -> Vec<layout.Bed> {
+    if app.tabs[tab].sleeps() { return app.tabs[tab].beds.clone() }
+    let beds: Vec<layout.Bed> = []
+    for p in app.panes { if app.tabs[tab].has(p.id) { beds.push(layout.Bed { pane: p.id, folder: p.saved_folder() }) } }
+    beds
+}
+
 /// What the next start needs.
 fn App.to_save(app: App) -> saved_tabs.Saved {
     let tabs: Vec<saved_tabs.SavedTab> = []
     for t in 0..app.tabs.len() {
         if !app.tabs[t].is_pinned() { continue }
-        let beds: Vec<layout.Bed> = app.tabs[t].beds.clone()
-        if beds.is_empty() {
-            for p in app.panes { if app.tabs[t].has(p.id) { beds.push(layout.Bed { pane: p.id, folder: p.saved_folder() }) } }
-        }
-        tabs.push(saved_tabs.pack(app.tabs[t], app.tab_title(t), beds))
+        tabs.push(saved_tabs.pack(app.tabs[t], app.tab_title(t), app.beds_of(t)))
     }
     saved_tabs.Saved { sidebar: app.sidebar, width: app.side_width, tabs: move tabs }
 }

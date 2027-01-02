@@ -48,3 +48,14 @@ test "panes without the focus are shown less often while someone types" {
     assert other_gap(100_000_000) == 100_000_000
     assert other_gap(5_000_000_000) == OTHER_FRAME_NS
 }
+
+test "a key that can end the shell" {
+    let key = ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods: 0, a: ui.engine.HOST_KEY_ENTER, b: 0, t_ns: 0 }
+    // 1 is Ctrl on Linux and Cmd on a Mac, and 8 is the other one.
+    assert may_end_shell(key, .Other) && may_end_shell(key, .MacOs)
+    assert may_end_shell(ui.engine.HostEvent { mods: 1, a: 100, ..key }, .Other)
+    assert may_end_shell(ui.engine.HostEvent { mods: 8, a: 100, ..key }, .MacOs)
+    assert !may_end_shell(ui.engine.HostEvent { mods: 1, a: 100, ..key }, .MacOs)
+    assert !may_end_shell(ui.engine.HostEvent { a: 100, ..key }, .Other)
+    assert !may_end_shell(ui.engine.HostEvent { kind: ui.engine.EV_KEY_UP, ..key }, .Other)
+}

@@ -12,7 +12,7 @@ priv fn press(code: i32, mods: u32, platform: ui.terminal.HostPlatform) -> Optio
 
 test "Linux uses Ctrl+Shift" {
     assert press(110, PRIMARY | SHIFT, .Other) == .Some(.NewTab)
-    assert press(116, PRIMARY | SHIFT, .Other) is .None
+    assert press(116, PRIMARY | SHIFT, .Other) == .Some(.ReopenTab)
     assert press(119, PRIMARY | SHIFT, .Other) == .Some(.ClosePane)
     assert press(100, PRIMARY | SHIFT, .Other) == .Some(.Split(.Beside))
     assert press(101, PRIMARY | SHIFT, .Other) == .Some(.Split(.Below))
@@ -29,6 +29,7 @@ test "Ctrl alone still belongs to the program" {
 
 test "a Mac uses Cmd" {
     assert press(110, PRIMARY, .MacOs) == .Some(.NewTab)
+    assert press(116, PRIMARY | SHIFT, .MacOs) == .Some(.ReopenTab)
     assert press(116, PRIMARY, .MacOs) is .None
     assert press(119, PRIMARY, .MacOs) == .Some(.ClosePane)
     assert press(115, PRIMARY, .MacOs) == .Some(.ToggleSidebar)
@@ -58,6 +59,7 @@ test "Alt with a digit picks a tab on Linux" {
 test "holding a shortcut down opens and closes only once" {
     assert !repeats(.ClosePane)
     assert !repeats(.NewTab)
+    assert !repeats(.ReopenTab)
     assert !repeats(.ToggleSidebar)
     assert !repeats(.TogglePin)
     assert !repeats(.NameTab)

@@ -41,6 +41,7 @@ option_as_alt = false
 # These are the usual ones on Linux. On a Mac most of them are cmd with the letter.
 [keys]
 # new_tab = "ctrl+shift+n"
+# reopen_tab = "ctrl+shift+t"
 # next_tab = "ctrl+tab"
 # previous_tab = "ctrl+shift+tab"
 # go_to_tab = "alt"                 # with a digit from 1 to 9

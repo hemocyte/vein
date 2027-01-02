@@ -115,8 +115,19 @@ priv fn merge(file: Saved, before: Saved, now: Saved) -> Saved {
             .None => if old is .None { tabs.push(t.clone()) },
         }
     }
-    for t in now.tabs {
-        if find_tab(before.tabs, t.pin) is .None && find_tab(file.tabs, t.pin) is .None { tabs.push(t.clone()) }
+    for i in 0..now.tabs.len() {
+        let pin = now.tabs[i].pin.clone()
+        if find_tab(before.tabs, pin) is .Some(_) || find_tab(file.tabs, pin) is .Some(_) { continue }
+        // A new pin is the last one, but a tab that was closed and opened again goes back to its place.
+        let to = tabs.len()
+        for after in i + 1..now.tabs.len() {
+            if find_tab(tabs, now.tabs[after].pin) is .Some(next) {
+                to = next
+                break
+            }
+        }
+        tabs.push(now.tabs[i].clone())
+        for at in to..tabs.len() { tabs.swap(at, tabs.len() - 1) }
     }
     // Only the window where a tab was dragged knows the new order.
     let dragged = shared_pins(before.tabs, now.tabs) != shared_pins(now.tabs, before.tabs)

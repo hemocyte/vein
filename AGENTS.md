@@ -48,6 +48,7 @@ Each script in `tests/window` opens Vein in a display without a screen, presses 
 | Run | After a change to |
 |---|---|
 | `tabs`, `sidebar`, `dragging`, `names`, `info`, `closing`, `ending` | tabs, splits, shortcuts or the mouse |
+| `reopen`, `reopen-order` | closing and reopening tabs, or reading folders |
 | `keyboard`, `keys` | shortcuts or `dead_keys.c` |
 | `search`, `packing` | the search, `packing.blood` |
 | `redraws` | `redraws.blood`, `drip.blood`, reading, or when a frame is drawn. It measures time, so it runs alone. |

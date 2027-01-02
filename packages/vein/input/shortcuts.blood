@@ -34,6 +34,7 @@ priv const KEY_NAMES: [(str, i32); 27] = [
 fn command_named(name: str) -> Option<Command> {
     .Some(match name {
         "new_tab" => .NewTab,
+        "reopen_tab" => .ReopenTab,
         "next_tab" => .NextTab,
         "previous_tab" => .PreviousTab,
         "go_to_tab" => .GoToTab(0),

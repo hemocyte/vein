@@ -15,7 +15,7 @@ LOG = ROOT / "build/log"
 LINUX = sys.platform == "linux"
 # The exit status of a step that did nothing, because something isn't there.
 SKIPPED = 77
-QUICK = ("tabs", "sidebar", "closing", "names", "dragging", "config")
+QUICK = ("tabs", "sidebar", "closing", "names", "dragging", "config", "reopen", "reopen-order")
 # These also look different with the window buttons that Vein draws itself.
 WITH_BUTTONS = ("sidebar", "dragging", "names", "info", "changed")
 results = []

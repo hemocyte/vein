@@ -43,7 +43,7 @@ On a Mac, these also work in the command that you type, as in other programs:
 
 Vein sends Ctrl+A, Ctrl+E, Alt+B, Alt+F, Alt+Backspace and Ctrl+U for them. On Ubuntu, those keys do the same in most shells. Bash keeps what is after the cursor when it deletes the line.
 
-Shift+Option+Left and Shift+Option+Right also go by word. Up and Down with Option, or with Shift+Option, work as the arrow alone. Programs that use the whole screen, such as Vim, get these as you press them.
+Shift+Option+Left and Shift+Option+Right also go by word. Up and Down with Option, or with Shift+Option, work as the arrow alone. So does every arrow with Shift, while no program runs. Programs that use the whole screen, such as Vim, get these as you press them.
 
 Going to a prompt works when your shell marks its prompts and, on Ubuntu, when there is no pane that way.
 

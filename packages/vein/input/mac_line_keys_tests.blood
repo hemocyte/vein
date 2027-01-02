@@ -42,6 +42,16 @@ test "Option with Up or Down types nothing in a shell either" {
     }
 }
 
+test "Shift with an arrow is the arrow alone in a shell, and other programs get it" {
+    let arrows: [(i32, str); 4] = [(ui.engine.HOST_KEY_LEFT, "\\e[D"), (ui.engine.HOST_KEY_RIGHT, "\\e[C"), (ui.engine.HOST_KEY_UP, "\\e[A"), (ui.engine.HOST_KEY_DOWN, "\\e[B")]
+    for (code, sent) in arrows {
+        assert bytes_for(code, SHIFT_ALONE) == sent
+        assert line_key(ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods: SHIFT_ALONE, a: code, b: 0, t_ns: 0 }, .MacOs, false) is .None
+    }
+    // Shift+Tab goes back in the list of a completion.
+    assert line_key(ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods: SHIFT_ALONE, a: ui.engine.HOST_KEY_TAB, b: 0, t_ns: 0 }, .MacOs, true) is .None
+}
+
 test "other keys and Linux keep theirs" {
     for (code, mods) in [(ui.engine.HOST_KEY_LEFT, 0u32), (ui.engine.HOST_KEY_LEFT, CMD | OPTION), (ui.engine.HOST_KEY_UP, CMD), (117i32, CMD)] {
         assert line_key(ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods, a: code, b: 0, t_ns: 0 }, .MacOs, true) is .None

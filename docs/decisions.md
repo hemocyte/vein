@@ -213,6 +213,8 @@ The look of the window: the sidebar and the panes on a darker ground, with 8 poi
 - An enlarged window has no sides to drag, and one in half of the screen only the free one.
 - The shell hears of the new size when the drag pauses, so a program isn't redrawn a hundred times. That is how `ui` does it.
 
+On a Mac, macOS draws its three buttons over the window. `ui` says how much the title bar covers, and Vein leaves that strip empty over the whole width, so that neither the sidebar nor the text is behind it. In full screen there's no strip.
+
 Not built: round corners of the window itself. Tested in GNOME's window manager without a screen (mutter 50.1, `gnome.py`), but not in the whole GNOME desktop. Not tried: X11, a Mac.
 
 ## Daily use

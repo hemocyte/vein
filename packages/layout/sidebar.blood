@@ -66,8 +66,9 @@ fn slide_width(from: f32, to: f32, since_ns: u64) -> Option<f32> {
     .Some(std.f32.round(to + (from - to) * left * left * left))
 }
 
-/// Where the rows start. `buttons` says that the window buttons are above them.
-fn rows_from(buttons: bool) -> f32 { if buttons { BUTTONS_H } else { TOP_H } }
+/// Where the rows start. `buttons` says that the window buttons are above them, and `top` is how much the title bar
+/// of a Mac covers, or 0.
+fn rows_from(buttons: bool, top: f32) -> f32 { std.f32.max(top, if buttons { BUTTONS_H } else { TOP_H }) }
 
 /// The top of a row in a list that isn't scrolled.
 fn Rows.top(r: Rows, tab: u64) -> f32 {

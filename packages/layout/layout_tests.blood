@@ -77,9 +77,15 @@ test "a gap can be grabbed at its edge and its middle follows the pointer" {
 }
 
 test "the panes lie beside the sidebar and above a message" {
-    assert panes_area(800.0, 600.0, 0.0, false) == Area { x: 8.0, y: 8.0, w: 784.0, h: 584.0 }
-    assert panes_area(800.0, 600.0, 220.0, false) == Area { x: 228.0, y: 8.0, w: 564.0, h: 584.0 }
-    assert panes_area(800.0, 600.0, 220.0, true) == Area { x: 228.0, y: 8.0, w: 564.0, h: 556.0 }
+    assert panes_area(800.0, 600.0, 0.0, 0.0, false) == Area { x: 8.0, y: 8.0, w: 784.0, h: 584.0 }
+    assert panes_area(800.0, 600.0, 0.0, 220.0, false) == Area { x: 228.0, y: 8.0, w: 564.0, h: 584.0 }
+    assert panes_area(800.0, 600.0, 0.0, 220.0, true) == Area { x: 228.0, y: 8.0, w: 564.0, h: 556.0 }
+}
+
+test "the title bar of a Mac covers neither the panes nor the rows" {
+    assert panes_area(800.0, 600.0, 32.0, 220.0, false) == Area { x: 228.0, y: 32.0, w: 564.0, h: 560.0 }
+    assert rows_from(false, 32.0) == 32.0
+    assert rows_from(false, 0.0) == MARGIN
 }
 
 priv fn window_side(x: f32, y: f32) -> i32 { side_at(800.0, 600.0, x, y) }

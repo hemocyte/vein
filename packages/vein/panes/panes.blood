@@ -76,6 +76,8 @@ struct App {
     height: f32
     /// Nobody draws a title bar around the window, so the sidebar has its buttons.
     bare: bool = false
+    /// How much of the window the title bar of a Mac covers, with its three buttons. 0 in full screen and on Linux.
+    title_bar: f32 = 0.0
     panes: Vec<Pane> = []
     tabs: Vec<layout.Tab> = []
     /// Never a sleeping tab. As large as the number of tabs when none is awake.
@@ -159,15 +161,18 @@ fn App.text_area(app: App, pane: layout.Area) -> layout.Area { layout.text_area(
 /// The panes in front, next to a sidebar that takes `side`.
 priv fn App.layout_beside(app: App, side: f32) -> layout.Layout {
     if app.none_awake() { return layout.Layout {} }
-    app.tabs[app.active].layout(layout.panes_area(app.width, app.height, side, !app.notice.is_empty()))
+    app.tabs[app.active].layout(layout.panes_area(app.width, app.height, app.title_bar, side, !app.notice.is_empty()))
 }
+
+/// Where the rows of the sidebar start.
+fn App.rows_from(app: App) -> f32 { layout.rows_from(app.bare, app.title_bar) }
 
 /// The tabs as rows in the sidebar.
 fn App.rows(app: App) -> layout.Rows {
     let pinned = 0u64
     for t in app.tabs { if t.is_pinned() { pinned += 1 } }
-    let below = layout.panes_area(app.width, app.height, 0.0, !app.notice.is_empty())
-    layout.Rows { tabs: app.tabs.len(), pinned, height: std.f32.max(0.0, below.y + below.h - layout.rows_from(app.bare)) }
+    let below = layout.panes_area(app.width, app.height, app.title_bar, 0.0, !app.notice.is_empty())
+    layout.Rows { tabs: app.tabs.len(), pinned, height: std.f32.max(0.0, below.y + below.h - app.rows_from()) }
 }
 
 /// Then the window closes. Pinned tabs may still be there, asleep.

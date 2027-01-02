@@ -99,7 +99,7 @@ priv fn hover_sidebar(mut app: App, st: Loop) {
         let button: Option<layout.WindowButton> = if app.bare && st.ptr_x < app.side() { layout.button_at(st.ptr_x, st.ptr_y) } else { .None }
         match button {
             .Some(b) => .Some(.Button(b)),
-            .None => if st.ptr_x < app.side() { app.rows().hit(app.side_full(), app.scroll, st.ptr_x, st.ptr_y - layout.rows_from(app.bare)) } else { .None },
+            .None => if st.ptr_x < app.side() { app.rows().hit(app.side_full(), app.scroll, st.ptr_x, st.ptr_y - app.rows_from()) } else { .None },
         }
     } else {
         .None
@@ -156,7 +156,7 @@ priv fn on_drag(mut app: App, mut shells: Vec<Shell>, win: ui.Window, ev: ui.eng
             // The second click of a pair starts naming, and this was no click.
             st.clicked_tab = 0
             let rows = app.rows()
-            let to = rows.drop_at(app.scroll, tab, st.ptr_y - layout.rows_from(app.bare))
+            let to = rows.drop_at(app.scroll, tab, st.ptr_y - app.rows_from())
             if to != tab { move_tab(mut app, tab, to) }
             app.scroll = rows.reveal(app.scroll, to)
             hover_sidebar(mut app, st)

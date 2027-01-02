@@ -406,7 +406,8 @@ fn run(command: [str], login_shell: str) -> u8
     let width: f32 = std.f32.ceil(cols * cell.cell_w + cell.pad_x * 2.0) + layout.MARGIN * 2.0
     // The sidebar comes on top of the columns from the settings.
     if app.sidebar { width += layout.sidebar_width(app.side_width, std.f32.MAX) }
-    let height: f32 = std.f32.ceil(rows * cell.cell_h + cell.pad_y * 2.0) + below + layout.MARGIN * 2.0
+    app.title_bar = win.titlebar_insets().top
+    let height: f32 = std.f32.ceil(rows * cell.cell_h + cell.pad_y * 2.0) + below + std.f32.max(layout.MARGIN, app.title_bar) + layout.MARGIN
     win.set_logical_size(width.to_u32(), height.to_u32())
     app.width = width
     app.height = height
@@ -487,6 +488,12 @@ fn run(command: [str], login_shell: str) -> u8
             app.bare = !app.bare
             app.scroll = app.rows().reveal(app.scroll, app.active)
             app.redraw = true
+        }
+        // It's gone in full screen, and macOS says so only after the new size.
+        let title_bar = if app.platform is .MacOs { win.titlebar_insets().top } else { 0.0 }
+        if title_bar != app.title_bar {
+            app.title_bar = title_bar
+            relayout(mut app, mut shells, win, false, std.sys.Clock.now())
         }
         let handled = false
         let sent = false

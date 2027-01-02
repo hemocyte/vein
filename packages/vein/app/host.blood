@@ -232,6 +232,11 @@ priv fn is_typing(ev: ui.engine.HostEvent) -> bool {
     ev.kind == ui.engine.EV_KEY || ev.kind == ui.engine.EV_TEXT || ev.kind == ui.engine.EV_PREEDIT || ev.kind == ui.engine.EV_COMMIT
 }
 
+/// Whether a key can end the shell, as Enter does after `exit` and Ctrl+D does alone.
+fn may_end_shell(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform) -> bool {
+    ev.kind == ui.engine.EV_KEY && (ev.a == ui.engine.HOST_KEY_ENTER || ui.terminal.mods_from_host_for(ev.mods, platform).ctrl)
+}
+
 /// Handles a key while a tab is being named. A shortcut keeps the name and then does what it does.
 priv fn on_naming_key(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, mut win: ui.Window, ev: ui.engine.HostEvent, mut st: Loop, now_ns: u64)
     needs { ui.WindowHost, pty.PtySys, vein_host.KeySys, vein_host.ReadSys, std.os.Libc, vein_host.FolderSys, std.sys.Fs, std.sys.Clock }
@@ -562,6 +567,8 @@ fn run(command: [str], login_shell: str) -> u8
                     continue
                 }
             }
+            // Once the shell has ended, nobody knows its folder any more.
+            if may_end_shell(ev, app.platform) { read_folder(mut app, shells, i) }
             if forward(mut app, mut shells, win, i, ev, 0.0, 0.0, st, text, mut tracker, now) { sent = true }
             handled = true
         }

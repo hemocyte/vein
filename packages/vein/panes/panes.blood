@@ -78,6 +78,8 @@ struct App {
     bare: bool = false
     panes: Vec<Pane> = []
     tabs: Vec<layout.Tab> = []
+    /// The tabs that can be opened again, the newest last.
+    closed: Vec<ClosedTab> = []
     /// Never a sleeping tab. As large as the number of tabs when none is awake.
     active: u64 = 0
     sidebar: bool = false
@@ -544,6 +546,7 @@ fn close_pane(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, m
     if app.tab_of(pane) is .Some(t) {
         if app.tabs[t].is_pinned() { app.unsaved = true }
         if !app.tabs[t].remove(pane) {
+            read_folder(mut app, shells, i)
             if ended && app.tabs[t].is_pinned() {
                 app.tabs[t].name = app.panes[i].title.clone()
                 app.tabs[t].beds = [layout.Bed { pane, folder: app.panes[i].saved_folder(), branch: app.panes[i].branch.clone() }]
@@ -608,8 +611,18 @@ fn slide_on(mut app: App, mut shells: Vec<Shell>, win: ui.Window, now_ns: u64) n
 /// Whether the branch of the panes in this tab shows anywhere.
 priv fn App.shows_branch(app: App, tab: u64) -> bool { app.sidebar || (app.config.info_bar && tab == app.active) }
 
-/// Whether anything uses the folder of a pane in this tab.
-priv fn App.wants_folder(app: App, tab: u64) -> bool { app.shows_branch(tab) || app.tabs[tab].is_pinned() }
+/// Whether anything uses the folder of pane `i`, which is in this tab. Every pane needs a first one, for when its tab closes.
+priv fn App.wants_folder(app: App, i: u64, tab: u64) -> bool { app.shows_branch(tab) || app.tabs[tab].is_pinned() || app.panes[i].folder.is_empty() }
+
+/// Reads the folder of pane `i`. The last one stays when its shell has ended, because then nobody knows it any more.
+fn read_folder(mut app: App, shells: Vec<Shell>, i: u64) needs { vein_host.FolderSys } {
+    let folder = shells[i].folder()
+    if folder.is_empty() || folder == app.panes[i].folder { return }
+    app.panes[i].folder = move folder
+    app.panes[i].missed = ""
+    app.redraw = true
+    if app.tab_of(app.panes[i].id) is .Some(t) && app.tabs[t].is_pinned() { app.unsaved = true }
+}
 
 /// Reads every folder and branch again at `at_ns`.
 fn look_everywhere(mut app: App, at_ns: u64) {
@@ -623,7 +636,7 @@ fn note_output(mut app: App, i: u64, now_ns: u64) {
     app.panes[i].printed = true
     app.panes[i].packing.touch(now_ns)
     let .Some(t) = app.tab_of(app.panes[i].id) else { return }
-    if app.look_at_ns == std.u64.MAX && app.wants_folder(t) {
+    if app.look_at_ns == std.u64.MAX && app.wants_folder(i, t) {
         app.look_at_ns = std.num.max(now_ns.saturating_add(LOOK_AFTER_NS), app.looked_ns.saturating_add(LOOK_GAP_NS))
     }
     if t == app.active || app.tabs[t].unseen || now_ns < app.tabs[t].left_ns.saturating_add(LEAVING_NS) { return }
@@ -638,15 +651,9 @@ fn look_at_folders(mut app: App, shells: Vec<Shell>, now_ns: u64) needs { vein_h
     for i in 0..app.panes.len() {
         if !app.panes[i].printed { continue }
         let .Some(t) = app.tab_of(app.panes[i].id) else { continue }
-        if !app.wants_folder(t) { continue }
+        if !app.wants_folder(i, t) { continue }
         app.panes[i].printed = false
-        let folder = shells[i].folder()
-        if !folder.is_empty() && folder != app.panes[i].folder {
-            app.panes[i].folder = move folder
-            app.panes[i].missed = ""
-            app.redraw = true
-            if app.tabs[t].is_pinned() { app.unsaved = true }
-        }
+        read_folder(mut app, shells, i)
         if !app.shows_branch(t) { continue }
         if app.config.info_bar && t == app.active {
             // Rust and Go programs run under their own names, so mostly the files of the project tell.
@@ -693,6 +700,7 @@ fn run_command(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, 
         .NewTab => {
             if !open_tab(mut app, mut shells, win, [], now_ns) { show_message(mut app, "could not start ${app.program()}", now_ns) }
         }
+        .ReopenTab => return reopen_tab(mut app, mut shells, win, now_ns),
         .Split(cut) => split_pane(mut app, mut shells, win, cut, now_ns),
         .ClosePane => {
             let pane = app.focused()

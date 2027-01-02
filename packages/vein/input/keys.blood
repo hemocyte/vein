@@ -4,6 +4,8 @@ namespace vein
 @derive(Copy, Eq, Show)
 enum Command {
     NewTab
+    /// The one that was closed last.
+    ReopenTab
     Split(layout.Cut)
     ClosePane
     Focus(layout.Side)
@@ -51,7 +53,7 @@ priv fn arrow(code: i32) -> Option<layout.Side> {
 /// Holding a shortcut down must not close or open one pane after the other, or flicker.
 fn repeats(command: Command) -> bool {
     match command {
-        .NewTab | .Split(_) | .ClosePane | .ToggleSidebar | .TogglePin | .NameTab | .Copy | .Search | .CloseWindow => false,
+        .NewTab | .ReopenTab | .Split(_) | .ClosePane | .ToggleSidebar | .TogglePin | .NameTab | .Copy | .Search | .CloseWindow => false,
         .Focus(_) | .NextTab | .PreviousTab | .GoToTab(_) | .TextSize(_) | .Paste => true,
     }
 }
@@ -88,7 +90,7 @@ priv fn usual_command(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatfor
         }
         if size_change(ev.a, m.shift) is .Some(change) { return .Some(.TextSize(change)) }
         if is_letter(ev.a, 100) { return .Some(.Split(if m.shift { .Below } else { .Beside })) }
-        if m.shift { return .None }
+        if m.shift { return if is_letter(ev.a, 116) { .Some(.ReopenTab) } else { .None } }
         if is_letter(ev.a, 110) { return .Some(.NewTab) }
         if is_letter(ev.a, 119) { return .Some(.ClosePane) }
         if is_letter(ev.a, 115) { return .Some(.ToggleSidebar) }
@@ -101,6 +103,7 @@ priv fn usual_command(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatfor
     if !m.shift { return .None }
     if arrow(ev.a) is .Some(side) { return .Some(.Focus(side)) }
     if is_letter(ev.a, 110) { return .Some(.NewTab) }
+    if is_letter(ev.a, 116) { return .Some(.ReopenTab) }
     if is_letter(ev.a, 119) { return .Some(.ClosePane) }
     if is_letter(ev.a, 100) { return .Some(.Split(.Beside)) }
     if is_letter(ev.a, 101) { return .Some(.Split(.Below)) }

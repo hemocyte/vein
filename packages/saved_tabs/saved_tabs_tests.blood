@@ -184,6 +184,15 @@ test "a new order is kept, and only the window that changed it says so" {
     assert names(merge(moved, before, Saved { sidebar: false, ..before.clone() })) == "c=c a=a b=b "
 }
 
+test "a tab that was closed and opened again goes back to its place" {
+    let (a, b, c, d) = (pinned("a", "a"), pinned("b", "b"), pinned("c", "c"), pinned("d", "d"))
+    let closed = Saved { tabs: [a.clone(), d.clone()] }
+    let now = Saved { tabs: [a.clone(), b.clone(), c.clone(), d.clone()] }
+    assert names(merge(closed, closed, now)) == "a=a b=b c=c d=d "
+    // Another window closed d meanwhile.
+    assert names(merge(Saved { tabs: [a.clone()] }, closed, now)) == "a=a b=b c=c "
+}
+
 test "the width of the sidebar" {
     let old = std.json.decode<Saved>("{\"sidebar\":true,\"tabs\":[]}")?
     assert old.width == 220.0

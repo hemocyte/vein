@@ -2,8 +2,9 @@ namespace vein
 
 /// The name of each shortcut in the settings, with its usual keys on Linux and on a Mac. `scripts/test-docs` compares
 /// the documentation with this list. The menu of macOS closes the window, so Vein never sees those keys.
-priv const USUAL: [(str, str, str); 21] = [
+priv const USUAL: [(str, str, str); 22] = [
     ("new_tab", "ctrl+shift+n", "cmd+n"),
+    ("reopen_tab", "ctrl+shift+t", "cmd+shift+t"),
     ("next_tab", "ctrl+tab", "ctrl+tab"),
     ("previous_tab", "ctrl+shift+tab", "ctrl+shift+tab"),
     ("go_to_tab", "alt", "cmd"),

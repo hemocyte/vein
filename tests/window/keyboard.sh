@@ -30,7 +30,7 @@ types "Ctrl with a letter" $'\x01\x05\x17' dead ctrl+a ctrl+e ctrl+w
 
 key ctrl+shift+r; d type "blåbærgrød @[]"; dead dead_tilde space dead_acute e; key Return
 is "the same in the name of a tab" "$(window)" "blåbærgrød @[]~é"
-key ctrl+shift+t; key ctrl+shift+r; d type to; key Return
+key ctrl+shift+n; key ctrl+shift+r; d type to; key Return
 key alt+1; is "Alt with a digit" "$(window)" "blåbærgrød @[]~é"
 key ctrl+shift+d; is "a split" "$(shells)" 3
 grid() { ask "stty size"; }

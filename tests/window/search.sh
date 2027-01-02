@@ -23,7 +23,7 @@ is "the shell got none of it" "$(ask 'echo ok')" ok
 run clear; printf 'one æble\ntwo\n' > list; run "cat list"; key ctrl+shift+d; run "clear; cat list"; left=$(text left 440)
 key ctrl+shift+f; d type "two"; sleep 0.2; is "only the pane with the focus is searched" "$(text split 440)" "$left"; key Escape
 key ctrl+shift+Left; key ctrl+shift+f; d type "two"; sleep 0.2; differs "and the other one after a change" "$(text other 440)" "$left"
-key ctrl+shift+t; is "a new tab is not in a search" "$(ask 'echo new')" new
+key ctrl+shift+n; is "a new tab is not in a search" "$(ask 'echo new')" new
 key alt+1; key Escape; is "and the first one goes on" "$(ask 'echo ok')" ok
 
 # A search stays open while its tab is hidden.

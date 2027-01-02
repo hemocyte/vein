@@ -5,7 +5,7 @@ description: Every shortcut of Vein on Ubuntu and on a Mac, and how to choose yo
 
 | | Ubuntu | Mac | Name in the settings |
 | --- | --- | --- | --- |
-| New tab | Ctrl+Shift+T | Cmd+T | `new_tab` |
+| New tab | Ctrl+Shift+N | Cmd+N | `new_tab` |
 | Next tab | Ctrl+Tab | Ctrl+Tab | `next_tab` |
 | Previous tab | Ctrl+Shift+Tab | Ctrl+Shift+Tab | `previous_tab` |
 | Go to tab 1 to 9 | Alt+1 to Alt+9 | Cmd+1 to Cmd+9 | `go_to_tab` |

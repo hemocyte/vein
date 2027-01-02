@@ -22,10 +22,10 @@ save 'font_size = 20\nfont = "No Such Font"\n'; shot missing-font
 is "a missing font is reported" "$(size)" "$broken"
 save 'font = "Liberation Mono"\n'; shot font
 run "printf 'plain \e[1mbold\e[0m \e[3mitalic\e[0m \e[1;3mboth\e[0m\n'"; shot font
-key ctrl+shift+t
+key ctrl+shift+n
 save "shell = \"$work/other\"\n"
 is "the shell of an open tab stays" "$(ask 'echo ${OTHER:-no}')" no
-key ctrl+shift+t; is "a new tab runs the new shell" "$(ask 'echo ${OTHER:-no}')" yes
+key ctrl+shift+n; is "a new tab runs the new shell" "$(ask 'echo ${OTHER:-no}')" yes
 mv "$conf" "$work/real.toml"; ln -s "$work/real.toml" "$conf"; echo 'font_size = 20' > "$work/real.toml"; sleep 1.5
 less "a file behind a link is noticed" "$(size)" "$normal"
 echo > "$work/real.toml"; sleep 1.5; is "and so is a later change to it" "$(size)" "$normal"

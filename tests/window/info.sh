@@ -79,7 +79,7 @@ d key ctrl+shift+s; seen=(); for _ in 1 2 3 4 5 6 7 8; do seen+=("$(edge)"); don
 is "and it closes bit by bit" "$(for w in "${seen[@]}"; do [ "$w" -gt "$shut" ] && [ "$w" -lt "$open" ] && echo yes; done | head -1) $(edge)" "yes $shut"
 key Return; is "with one new size" "$(wc -l < sizes)" 2
 d key ctrl+shift+s; d key ctrl+shift+s; sleep 0.4; is "twice in a row ends where it began" "$(edge)" "$shut"
-d key ctrl+shift+s; sleep 0.05; d key ctrl+shift+t; sleep 0.4; is "a new tab in the middle of it" "$(edge)" "$open"; shot tab
+d key ctrl+shift+s; sleep 0.05; d key ctrl+shift+n; sleep 0.4; is "a new tab in the middle of it" "$(edge)" "$open"; shot tab
 key Return; size=$(ask "stty size"); key ctrl+shift+Tab; is "has the size of the first one" "$(ask "stty size")" "$size"
 ticks() { cut -d' ' -f14,15 /proc/$app/stat | tr ' ' + | bc; }
 echo 'cursor_blink = false' > "$conf"; sleep 1.5; before=$(ticks); sleep 2; is "nothing moves afterwards" "$([ $(($(ticks) - before)) -le 2 ] && echo yes)" yes

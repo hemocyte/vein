@@ -11,7 +11,7 @@ order() { local i all=""; for i in $(seq "$1" -1 1); do key alt+$i; all="$(windo
 move() { drag $(at_row "$1") $(at_row "$2"); }
 columns() { run "stty size > size"; cut -d' ' -f2 size; }
 
-open; key ctrl+shift+s; name a; key ctrl+shift+t; name b; key ctrl+shift+t; name c; key ctrl+shift+t; name d
+open; key ctrl+shift+s; name a; key ctrl+shift+n; name b; key ctrl+shift+n; name c; key ctrl+shift+n; name d
 move 1 3; is "a tab dragged down" "$(window)" a; order 4 > got; is "has a new place" "$(cat got)" "b c a d"
 move 4 1; is "a tab dragged up" "$(window)" d; order 4 > got; is "has one too" "$(cat got)" "d b c a"
 drag $(at_row 2) 90 590; order 4 > got; is "dragged past the end it is the last" "$(cat got)" "d c a b"
@@ -24,7 +24,7 @@ move 4 1; order 4 > got; is "and the others stay below" "$(cat got)" "b a c d"
 set -- $(at_row 3); d move $1 $2; d down; d move $1 $(($2 + 20)); sleep 0.1; shot moving
 d down right; d move $(at_row 4); d up right; d move $1 $(($2 + 5)); d up; sleep 0.3; order 4 > got; is "another button ends no drag" "$(cat got)" "b a c d"
 d move $1 $2; d down; d move $1 $(($2 + 20)); sleep 0.1
-key ctrl+shift+t; name e; d up; is "a shortcut ends a drag" "$(window)" e; key ctrl+shift+w
+key ctrl+shift+n; name e; d up; is "a shortcut ends a drag" "$(window)" e; key ctrl+shift+w
 
 before=$(columns); drag 224 300 324 300; after=$(columns); shot wide
 is "the edge makes the sidebar wider" "$([ "$after" -lt $((before - 8)) ] && echo yes)" yes

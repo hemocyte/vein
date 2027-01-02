@@ -16,11 +16,11 @@ try() {
   kill $app 2>/dev/null; wait $app 2>/dev/null
 }
 try "Ctrl+Q as the very first key" open "key ctrl+q"
-try "Ctrl+Q after a new tab" open "key ctrl+shift+t" "sleep 200" "key ctrl+q"
+try "Ctrl+Q after a new tab" open "key ctrl+shift+n" "sleep 200" "key ctrl+q"
 try "Ctrl+Shift+Q" closed "key ctrl+shift+q"
 try "close button" closed close
 try "close button after Ctrl+C" closed "key ctrl+c" "sleep 100" close
-try "close button after Ctrl+Tab" closed "key ctrl+shift+t" "sleep 200" "key ctrl+Tab" "sleep 100" close
+try "close button after Ctrl+Tab" closed "key ctrl+shift+n" "sleep 200" "key ctrl+Tab" "sleep 100" close
 # Now with a program running in the shell. Vein asks once, and closing again is the answer.
 busy=("type sleep 100" "key Return" "sleep 300")
 try "a program keeps the window open" open "${busy[@]}" close
@@ -36,8 +36,8 @@ cross=("move 205 48" "down" "up")
 try "the cross of the tab asks" open "${busy[@]}" "key ctrl+shift+s" "sleep 200" "${cross[@]}"
 try "and closes" closed "${busy[@]}" "key ctrl+shift+s" "sleep 200" "${cross[@]}" "sleep 600" "${cross[@]}"
 try "the cross asks for a program in another pane too" open "${busy[@]}" "key ctrl+shift+d" "sleep 300" "key ctrl+shift+s" "sleep 200" "${cross[@]}"
-try "another tab counts for the window" open "${busy[@]}" "key ctrl+shift+t" "sleep 300" "key ctrl+shift+q"
-try "but not for a pane without a program" closed "${busy[@]}" "key ctrl+shift+t" "sleep 300" "key ctrl+shift+w" "key ctrl+c" "sleep 200" "key ctrl+shift+q"
+try "another tab counts for the window" open "${busy[@]}" "key ctrl+shift+n" "sleep 300" "key ctrl+shift+q"
+try "but not for a pane without a program" closed "${busy[@]}" "key ctrl+shift+n" "sleep 300" "key ctrl+shift+w" "key ctrl+c" "sleep 200" "key ctrl+shift+q"
 try "a program that ended is no reason" closed "type sleep 0.1" "key Return" "sleep 500" "key ctrl+shift+q"
 try "a program in the background neither" closed "type sleep 100 &" "key Return" "sleep 300" "key ctrl+shift+q"
 # The desktop can go away without asking, and nobody can answer a question then. Only the last try can do this.

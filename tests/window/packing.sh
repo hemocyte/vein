@@ -14,17 +14,17 @@ to_top() { d move 450 300; for i in $(seq 60); do d scroll -400; done; sleep 0.4
 seq -f 'line %.0f of a long text, with some more words to make it wide enough for this window' 10000 > long
 
 # The usual memory, with nothing in the history.
-key ctrl+shift+t; key ctrl+shift+w; few=$(($(own) + 5))
+key ctrl+shift+n; key ctrl+shift+w; few=$(($(own) + 5))
 run 'cat long; printf "\e[?25l"'; sleep 0.5; end=$(text end); to_top; top=$(text top); differs "it scrolls to the top" "$top" "$end"
 full=$(own); is "a long history takes room" "$([ "$full" -gt $((few + 2)) ] && echo yes || echo "no, $full MB")" yes
-key ctrl+shift+t; is "a hidden tab is packed within two seconds" "$(below $few 2)" yes
+key ctrl+shift+n; is "a hidden tab is packed within two seconds" "$(below $few 2)" yes
 sleep 1; a=$(spent); sleep 1; b=$(($(spent) - a)); is "then Vein sleeps" "$([ $b -lt 40 ] && echo yes || echo "no, $b ms in a second")" yes
 key alt+1; is "the top is still there" "$(text packed-top)" "$top"
 for i in $(seq 60); do d scroll 400; done; sleep 0.4; is "and the end" "$(text packed-end)" "$end"
 to_top; is "and the top again" "$(text again)" "$top"
 key ctrl+shift+w
 
-run 'cat long; while :; do echo more; sleep 0.2; done'; key ctrl+shift+t
+run 'cat long; while :; do echo more; sleep 0.2; done'; key ctrl+shift+n
 is "a hidden tab that goes on printing is packed too" "$(below $few 5)" yes
 key alt+1; key ctrl+c; is "the shell still answers" "$(ask 'echo ok')" ok
 kill $app; wait $app 2>/dev/null

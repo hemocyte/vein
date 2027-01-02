@@ -40,7 +40,7 @@ show many 0.5; shot many
 key ctrl+shift+d; show many 0.5; key ctrl+shift+e; show raw; shot panes
 is "two panes full of pictures leave room for a third" "$(pixel 500 350)" ff0000
 is "and still show themselves" "$(pixel 23 20)$(pixel 468 20)" ff0000ff0000
-key ctrl+shift+t; show many 0.5; shot tab; is "and for the next tab" "$(pixel 23 20)$(pixel 23 40)" ff0000ff3c00
+key ctrl+shift+n; show many 0.5; shot tab; is "and for the next tab" "$(pixel 23 20)$(pixel 23 40)" ff0000ff3c00
 key ctrl+Tab; sleep 0.3; is "pictures come back with their tab" "$(pixel 23 20)$(pixel 468 20)$(pixel 500 350)" ff0000ff0000ff0000
 key ctrl+shift+w; key ctrl+shift+w; key ctrl+shift+w; is "closing panes leaves the others alone" "$(pixel 23 20)" ff0000
 kill $app; wait $app 2>/dev/null

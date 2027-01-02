@@ -1,7 +1,7 @@
 /// The user's own shortcuts, from the `[keys]` table of the settings file.
 namespace vein
 
-/// Keys that go down together, such as Ctrl+Shift+T.
+/// Keys that go down together, such as Ctrl+Shift+N.
 @derive(Copy, Eq, Show)
 struct Chord {
     /// The key as `ui` reports it, small letters included, or 0 for modifiers alone.
@@ -88,7 +88,7 @@ priv fn key_named(name: str) -> Option<i32> {
     .Some(small(first.c.to_i32()))
 }
 
-/// Reads a shortcut such as "ctrl+shift+t", or for `modifiers` alone, "alt". The answer on the other
+/// Reads a shortcut such as "ctrl+shift+n", or for `modifiers` alone, "alt". The answer on the other
 /// side of the pair says what is wrong, or is "".
 fn parse_chord(text: str, modifiers: bool) -> (Option<Chord>, str) {
     let chord = Chord { code: 0 }
@@ -97,7 +97,7 @@ fn parse_chord(text: str, modifiers: bool) -> (Option<Chord>, str) {
     let words = if whole.ends_with("++") { "${whole[0..whole.len - 1]}plus" } else { whole.clone() }
     for part in words.split("+") {
         let word = part.trim()
-        if chord.code != 0 { return (.None, "the key has to be the last word, as in \"ctrl+shift+t\"") }
+        if chord.code != 0 { return (.None, "the key has to be the last word, as in \"ctrl+shift+n\"") }
         match word {
             "ctrl" => { chord.ctrl = true }
             "shift" => { chord.shift = true }
@@ -186,7 +186,7 @@ fn is_left_behind(own: Vec<OwnKey>, ev: ui.engine.HostEvent, platform: ui.termin
 /// Reads one line of the `[keys]` table. Returns what is wrong with it, or "".
 fn set_key(mut own: Vec<OwnKey>, name: str, value: toml.Value) -> str {
     let .Some(command) = command_named(name) else { return "there is no shortcut called ${name}" }
-    let .Str { v } = value else { return "the shortcut ${name} must be in quotes, such as \"ctrl+shift+t\"" }
+    let .Str { v } = value else { return "the shortcut ${name} must be in quotes, such as \"ctrl+shift+n\"" }
     if v.trim().is_empty() {
         own.push(OwnKey { command, chord: .None })
         return ""

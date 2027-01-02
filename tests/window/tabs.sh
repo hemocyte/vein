@@ -28,7 +28,7 @@ is "the pane is narrower" "$([ "${after#* }" -lt "${before#* }" ] && echo yes)" 
 is "a drag keeps the focus" "$(ask tty)" "$left"
 shot dragged
 
-key ctrl+shift+t; second=$(ask tty)
+key ctrl+shift+n; second=$(ask tty)
 differs "new tab gives a new shell" "$second" "$left"
 is "a tab opens in the same folder" "$(ask pwd)" "$work/sub"
 is "a second tab takes no room" "$(ask "stty size")" "$whole"
@@ -42,7 +42,7 @@ is "switching tabs ends a drag" "$(ask tty)" "$second"
 run "sleep 0.6; exit"; key alt+1; sleep 0.8
 is "a shell that ends in a hidden tab closes it" "$(shells)" 3
 is "the tab in front stays" "$(ask tty)" "$left"
-key ctrl+shift+t; second=$(ask tty); key alt+1
+key ctrl+shift+n; second=$(ask tty); key alt+1
 
 run "stty -ixon; cat > $work/seen"; key ctrl+q; run "after"; key ctrl+d
 is "Ctrl+Q reaches the program" "$(od -An -c "$work/seen" | tr -d ' \n')" '021after\n'
@@ -61,7 +61,7 @@ is "closing the last pane closes the tab" "$(ask tty)" "$second"
 is "the pane that is left gets the whole window" "$(ask "stty size")" "$whole"
 shot last
 mkdir "$work/locked"; run "cd $work/locked; chmod 0 ."
-key ctrl+shift+t; shot locked; is "a tab from a folder that nobody may enter opens in the home folder" "$(ask pwd) $(ask tty | grep -cv "$second")" "$(realpath ~) 1"; run exit
+key ctrl+shift+n; shot locked; is "a tab from a folder that nobody may enter opens in the home folder" "$(ask pwd) $(ask tty | grep -cv "$second")" "$(realpath ~) 1"; run exit
 key ctrl+shift+d; is "and a split too" "$(ask pwd) $(ask tty | grep -cv "$second")" "$(realpath ~) 1"; run exit
 right() { part "870,20 20x540"; }
 run "clear; seq 1 200"; d move 300 580; sleep 2; thin=$(right); d move 887 300; sleep 0.4; differs "the scroll bar grows under the pointer" "$(right)" "$thin"

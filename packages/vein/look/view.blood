@@ -210,7 +210,13 @@ priv fn color_of(e: project.Engine) -> vt.Rgb {
     }
 }
 
-/// The engine and the branch of pane `i`, at the bottom of its `area`.
+/// Whether pane `i` has anything to say in the line at the bottom of its `area`. Without that the line looks like the
+/// rest of the pane. It keeps its room, so that the program doesn't get another size with every `cd`.
+priv fn has_info(app: App, i: u64, area: layout.Area) -> bool {
+    app.text_area(area) != area && (app.panes[i].engine is .Some(_) || !app.panes[i].branch.is_empty())
+}
+
+/// The branch of pane `i` on the left and the engine on the right, at the bottom of its `area`.
 priv fn draw_info(app: App, i: u64, area: layout.Area, mut v: ui.View<u8>) {
     let top = area.y + area.h - layout.INFO_H
     let y = top + (layout.INFO_H - SMALL_PT * LINE) / 2.0
@@ -222,14 +228,15 @@ priv fn draw_info(app: App, i: u64, area: layout.Area, mut v: ui.View<u8>) {
     if app.panes[i].engine is .Some(found) {
         let color = ui.terminal.ensure_min_contrast(color_of(found.engine), app.chrome.info, 4.5)
         let name = found.engine.name()
-        write_in(app, name, x, y, end - x, SMALL_PT, ui.terminal.srgb_to_ui(color, 1.0), mut v)
-        x += name.len.to_f32() * cell
         let version = app.version_of(found)
-        if !version.is_empty() && cells_in(app, end - x, SMALL_PT) > version.len {
-            write_in(app, version, x + cell, y, end - x, SMALL_PT, quiet, mut v)
-            x += (version.len + 1).to_f32() * cell
+        if !version.is_empty() && cells_in(app, end - x, SMALL_PT) > name.len + version.len {
+            let from = end - version.len.to_f32() * cell
+            write_in(app, version, from, y, end - from + cell, SMALL_PT, quiet, mut v)
+            end = from - cell
         }
-        x = std.f32.ceil(x) + INFO_GAP
+        let from = std.f32.max(x, end - name.len.to_f32() * cell)
+        write_in(app, name, from, y, end - from + cell, SMALL_PT, ui.terminal.srgb_to_ui(color, 1.0), mut v)
+        end = from - INFO_GAP
     }
     let from = x + BRANCH_W + 5.0
     let cells = cells_in(app, end - from, SMALL_PT)
@@ -258,14 +265,14 @@ fn draw(app: App, mut v: ui.View<u8>) {
             let .Some(i) = app.index_of(p.pane) else { continue }
             let color = pane_background(app.panes[i].state)
             let edge: Option<vt.Rgb> = if several && p.pane == app.focused() { .Some(app.chrome.edge) } else { .None }
-            let info: Option<vt.Rgb> = if app.text_area(p.area) == p.area { .None } else { .Some(app.chrome.info) }
+            let info: Option<vt.Rgb> = if has_info(app, i, p.area) { .Some(app.chrome.info) } else { .None }
             panels.push(Panel { area: p.area, color, filled: !app.cleared || color != app.theme.bg, edge, info })
         }
         draw_panels(mut v, panels, app.chrome.ground)
         v.stack("infos", ui.Box.fill()) { mut v =>
             for p in app.layout.places {
                 let .Some(i) = app.index_of(p.pane) else { continue }
-                if app.text_area(p.area) != p.area { draw_info(app, i, p.area, mut v) }
+                if has_info(app, i, p.area) { draw_info(app, i, p.area, mut v) }
             }
         }
         // While it opens or closes, the edge of the panes moves over it.

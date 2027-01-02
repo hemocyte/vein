@@ -3,7 +3,9 @@ title: The info bar
 description: What the line below each pane says about your project, and where Vein gets the version from.
 ---
 
-The line at the bottom of a pane shows the engine of the project you are in, with its version, and the Git branch. A low pane doesn't have the line, and `info_bar = false` in the [settings](settings.md) turns it off.
+The line at the bottom of a pane shows the Git branch on the left, and on the right the engine of the project you are in, with its version. It only shows when there is a branch or an engine. A low pane doesn't have the line, and `info_bar = false` in the [settings](settings.md) turns it off.
+
+Without a branch and an engine, the room for the line stays empty, so that the pane keeps its size when you go to another folder.
 
 ## Engines
 

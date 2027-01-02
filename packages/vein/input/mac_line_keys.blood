@@ -1,0 +1,50 @@
+/// The keys that move and delete by word and line in every Mac program.
+namespace vein
+
+// How `ui` reports modifiers on a Mac.
+priv const CMD: u32 = 1
+priv const SHIFT_ALONE: u32 = 2
+priv const OPTION: u32 = 4
+priv const SHIFT_OPTION: u32 = 6
+priv const CONTROL: u32 = 8
+priv const MODIFIERS: u32 = 15
+
+/// The key to send to pane `i` in place of this one, or `.None` to send it as it is.
+fn line_key_in(app: App, i: u64, shell: Shell, ev: ui.engine.HostEvent) -> Option<ui.engine.HostEvent> needs { vein_host.FolderSys } {
+    if !(app.platform is .MacOs) || !(app.panes[i].state.overlay is .None) { return .None }
+    let like_a_shell = !app.panes[i].state.term.is_alt_screen() && app.panes[i].state.term.kitty_flags().is_empty()
+    // fzf scrolls with Shift and an arrow below the prompt, so those change only for the shell itself.
+    if like_a_shell && (ev.mods & MODIFIERS) == SHIFT_ALONE && arrow(ev.a) is .Some(_) { like_a_shell = shell.running() is .None }
+    line_key(ev, app.platform, like_a_shell)
+}
+
+/// The key that does the same in a shell, or `.None` for any other key. Shells know Ctrl+A, Ctrl+E and Ctrl+U for a
+/// line, and Alt+B, Alt+F and Alt+Backspace for a word. The other arrows with Option, and all of them with Shift or
+/// Shift+Option, would leave text such as ;4D in the line. A program that reads keys `like_a_shell` gets a word or the
+/// arrow alone for them.
+priv fn line_key(ev: ui.engine.HostEvent, platform: ui.terminal.HostPlatform, like_a_shell: bool) -> Option<ui.engine.HostEvent> {
+    if !(platform is .MacOs) || ev.kind != ui.engine.EV_KEY { return .None }
+    let held = ev.mods & MODIFIERS
+    let (mods, code): (u32, i32) = if held == CMD {
+        if ev.a == ui.engine.HOST_KEY_LEFT { (CONTROL, 97) }
+        else if ev.a == ui.engine.HOST_KEY_RIGHT { (CONTROL, 101) }
+        else if ev.a == ui.engine.HOST_KEY_BACKSPACE { (CONTROL, 117) }
+        else { return .None }
+    } else if held == OPTION {
+        if ev.a == ui.engine.HOST_KEY_LEFT { (OPTION, 98) }
+        else if ev.a == ui.engine.HOST_KEY_RIGHT { (OPTION, 102) }
+        else if ev.a == ui.engine.HOST_KEY_BACKSPACE { (OPTION, ev.a) }
+        else if like_a_shell && (ev.a == ui.engine.HOST_KEY_UP || ev.a == ui.engine.HOST_KEY_DOWN) { (0, ev.a) }
+        else { return .None }
+    } else if held == SHIFT_OPTION && like_a_shell {
+        if ev.a == ui.engine.HOST_KEY_LEFT { (OPTION, 98) }
+        else if ev.a == ui.engine.HOST_KEY_RIGHT { (OPTION, 102) }
+        else if ev.a == ui.engine.HOST_KEY_UP || ev.a == ui.engine.HOST_KEY_DOWN { (0, ev.a) }
+        else { return .None }
+    } else if held == SHIFT_ALONE && like_a_shell && arrow(ev.a) is .Some(_) {
+        (0, ev.a)
+    } else {
+        return .None
+    }
+    .Some(ui.engine.HostEvent { mods: (ev.mods ^ held) | mods, a: code, b: 0, ..ev })
+}

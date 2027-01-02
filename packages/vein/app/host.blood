@@ -562,7 +562,12 @@ fn run(command: [str], login_shell: str) -> u8
                     continue
                 }
             }
-            if forward(mut app, mut shells, win, i, ev, 0.0, 0.0, st, text, mut tracker, now) { sent = true }
+            let works_as = option_works_as(app.config)
+            let line = line_key_in(app, i, shells[i], ev)
+            // Otherwise Option sends nothing with these either.
+            if line is .Some(_) { app.panes[i].state.set_option_as_alt(.Both) }
+            if forward(mut app, mut shells, win, i, line ?? ev, 0.0, 0.0, st, text, mut tracker, now) { sent = true }
+            if line is .Some(_) { app.panes[i].state.set_option_as_alt(works_as) }
             handled = true
         }
         if app.leaving { st.open = false }

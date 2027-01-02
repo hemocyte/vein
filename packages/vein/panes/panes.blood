@@ -353,8 +353,11 @@ priv fn set_up(mut state: ui.terminal.PaneState, app: App) {
     state.cursor_blink_enabled = app.config.cursor_blink
     state.copy_on_select = app.config.copy_on_select
     // Elsewhere there is no Option key, and Alt always works as Alt.
-    if app.platform is .MacOs { state.set_option_as_alt(if app.config.option_as_alt { .Both } else { .None }) }
+    if app.platform is .MacOs { state.set_option_as_alt(option_works_as(app.config)) }
 }
+
+/// On a Mac.
+fn option_works_as(config: Config) -> vt.OptionAsAlt { if config.option_as_alt { .Both } else { .None } }
 
 /// Whether the cursor on the screen goes on and off. A program has to ask for that.
 fn blinks(cursor: vt.CursorSnapshot) -> bool {

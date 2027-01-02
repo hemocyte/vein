@@ -62,4 +62,5 @@ Some rules:
 - The old keys go to the program, except those of copy, paste and search, which then do nothing.
 - When you give a shortcut the usual keys of another one, the other one stops working until it gets keys of its own.
 - With `copy = "ctrl+c"`, the keys copy when text is selected, and otherwise stop the program as usual.
+- On a Mac, Option with a letter, digit or sign also needs Ctrl or Cmd, because Option alone types signs such as @. With `option_as_alt = true` it works alone.
 - On a Mac, Cmd+Q always closes the window.

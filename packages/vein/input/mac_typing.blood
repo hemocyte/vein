@@ -1,0 +1,26 @@
+/// Letters that take more than one key, or Option, on a Mac.
+namespace vein
+
+/// Where the cursor is in the window, for the list of an input method. `ui` shows that list there.
+priv fn typing_place(app: App) -> ui.Rect {
+    if app.name_area() is .Some(area) { return ui.Rect.new(area.x + app.naming.field.caret_x(), area.y, 1.5, area.h) }
+    let pane = app.focused()
+    let .Some(area) = app.layout.place_of(pane) else { return ui.Rect.new(0.0, 0.0, 1.0, 1.0) }
+    let (col, row) = match app.index_of(pane) {
+        .Some(i) => match app.panes[i].state.snap.cursor {
+            .Visible { row, col, .. } => (col.to_f32(), row.to_f32()),
+            _ => (0.0f32, 0.0f32),
+        },
+        .None => (0.0f32, 0.0f32),
+    }
+    let cell = app.cell
+    ui.Rect.new(area.x + cell.pad_x + col * cell.cell_w, area.y + cell.pad_y + row * cell.cell_h, cell.cell_w, cell.cell_h)
+}
+
+/// Lets macOS turn keys into text, such as Option+' into @ on a Danish keyboard, or a dead ~ and a space into ~.
+/// Without this `ui` reports the key alone. Not when Option works as Alt, because macOS would make text of that too.
+/// Blood: `ui.terminal` leaves this to the app, and `ui` turns it off when a text field of its own loses the focus.
+fn take_text(mut win: ui.Window, app: App) needs { ui.WindowHost } {
+    if !(app.platform is .MacOs) { return }
+    let _ = win.set_ime_cursor(if app.config.option_as_alt { ui.ImeCursor.inactive() } else { ui.ImeCursor.at(typing_place(app), 0, 0) })
+}

@@ -367,6 +367,7 @@ fn run(command: [str], login_shell: str) -> u8
         vein_host.StartSys.after_program()
         start_program(shell, args_of(shell, ui.terminal.HostPlatform.current()), "", vt.GridSize { rows: found.config.rows, cols: found.config.columns })
     }
+    vein_host.KeySys.hold_repeats()
     vein_host.StartSys.begin(0)
     let (cols, rows) = (found.config.columns.to_f32(), found.config.rows.to_f32())
     let base = ui.terminal.CellMetrics.default_mono()
@@ -477,6 +478,7 @@ fn run(command: [str], login_shell: str) -> u8
         }
         let wake = if st.others_wait { std.num.min(until, st.echo_by_ns ?? 0) } else { until }
         let sleep = if more { 0 } else { std.num.min(send_ms, wait_ms(before, wake)) }
+        take_text(mut win, app)
         let count: u64 = {
             let into = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0, EVENT_CAP)
             win.poll(sleep, mut into)

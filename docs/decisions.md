@@ -181,7 +181,7 @@ Not tried: AMD, Nvidia, two cards, older Intel cards, ARM, drawing under GNOME, 
 
 ## Sidebar and pinned tabs
 
-`sidebar.blood` works out where the rows are and what they say, `saved_tabs.blood` reads and writes the file, `git.blood` finds the branch, `naming.blood` lets the user name a tab. What tabs do is in `tabs.blood`. Decisions:
+`sidebar.blood` works out where the rows are and what they say, `saved_tabs.blood` reads and writes the file, `naming.blood` lets the user name a tab. What tabs do is in `tabs.blood`. Decisions:
 
 - A pinned tab without shells sleeps. It has its splits and folders, but no panes. After a start all pinned tabs sleep, so ten of them cost no shells and no memory to speak of. The tab in front is never a sleeping one, and the window closes when no tab is awake.
 - The sidebar shows until the user hides it, because otherwise nobody who is new learns that there are tabs, and GNOME draws no window buttons. A file without `sidebar` counts as shown too. Nothing is saved before something changes, so somebody who never touched the sidebar has no file and sees it.
@@ -192,7 +192,8 @@ Not tried: AMD, Nvidia, two cards, older Intel cards, ARM, drawing under GNOME, 
 - The file can be a link, and Vein writes to where it leads. A folder that Vein makes for it is readable for the user only.
 - When a folder is missing or can't be entered, the shell starts in the home folder. The saved folder stays until the shell goes to another one, because a drive may only be away for now.
 - The splits are saved as a list in which every split comes before its two sides. Such a list can't have a circle in it, whatever the file says.
-- Vein reads the folder and the branch 0.1 seconds after a pane printed something, at most once a second. It doesn't for a tab that isn't pinned while the sidebar is hidden, unless the tab is in front and `info_bar` is on. The branch comes from `.git/HEAD`, because starting `git` takes longer. When one changes, Vein reads the branch of every tab again, also of the sleeping ones, and it does so after the first frame and when the window gets the focus. A checkout in another program shows only then. A folder on a network drive that doesn't answer would hold Vein up during such a reading.
+- Vein reads the folder 0.1 seconds after a pane printed something, at most once a second. It doesn't for a tab that isn't pinned while the sidebar is hidden, unless the tab is in front and `info_bar` is on. It reads all of them after the first frame and when the window gets the focus. A folder on a network drive that doesn't answer would hold Vein up during such a reading.
+- A row has no Git branch, because the line at the bottom of a pane shows it already, and the folder needs the room.
 - A name that the user gave is kept apart from the title that programs set, so an empty name brings the title back. Pressing Enter on the title as it is makes no name of it.
 - While a tab is being named, no key reaches its shell, and its panes don't have the focus. The field itself comes from `ui` (`TextField`), but Vein draws it, with a cursor that doesn't blink. A tab is found again by its `id`, because its place in the list can change meanwhile.
 - Output in the first half second after leaving a tab doesn't count as new. Many programs draw once more when they lose the focus.
@@ -267,7 +268,7 @@ Not tried yet on 24.04: a graphics card, GNOME, X11 and building Vein there.
 
 ## Line with the engine and the branch
 
-`engine.blood` finds the engine, `versions.blood` its version, and `view.blood` draws the line. Decisions:
+`engine.blood` finds the engine, `versions.blood` its version, `git.blood` the branch, and `view.blood` draws the line. Decisions:
 
 - The files of the project tell the engine, because Rust and Go programs run under their own names. Only when the program in front is an engine itself does that one count. Vein looks at its file and not at its name, so `npm` is Node.
 - Vein never starts the program in front to ask for its version, because one from a sandbox would then run outside it. The shell is asked in both cases. For Node and Bun it also says which file it would start. When that isn't the file that runs, as after `fnm use` or with the small starters of Volta and asdf, no version shows. `cargo`, `go` and `blood` can be started by another file than the one that then runs, so there the version of the shell shows, which is wrong after `cargo +nightly`.
@@ -276,7 +277,7 @@ Not tried yet on 24.04: a graphics card, GNOME, X11 and building Vein there.
 - The user's shell gives the version, with `-ic` in the project's folder, or `-lic` on a Mac, where the shells in panes are login shells too. Only its settings know which tools it has, and fnm chooses the version for each folder there. That took 0.09 seconds here, in the background, one question at a time and ten seconds at most. Vein ends an engine that hangs, also when its window closes. A small watcher does that when a crash or `kill -9` ends Vein: it reads from a pipe that only Vein holds open. The answer counts for ten minutes.
 - `rustc` and `go` may not download a version for this. Other tools, such as Volta, might.
 - A project must not get a program of its own started because the user opens its folder. rustup runs whatever `path` in `rust-toolchain.toml` points at, tried with 1.29.0, and asdf has something like it. So Vein reads the files with versions first, and doesn't ask when one of them could name a path. Blood takes only a version there.
-- The folder, the engine and the branch are read as for the sidebar, 0.1 seconds after a pane printed something and at most once a second. This now happens for the panes on screen also when the sidebar is hidden. So a folder on a network drive that doesn't answer can hold Vein up there too.
+- The folder, the engine and the branch are read as for the sidebar, 0.1 seconds after a pane printed something and at most once a second. This happens for the panes on screen also when the sidebar is hidden. The branch comes from `.git/HEAD`, because starting `git` takes longer. When one changes, Vein reads that of the other panes on screen too. A checkout in another program shows when the window gets the focus. So a folder on a network drive that doesn't answer can hold Vein up there too.
 - The colours are those that the engines use, made darker or lighter where they would be hard to read. Bun's own cream looks like plain text, so it gets pink.
 - A click on the line focuses the pane. Its program hears nothing of the pointer there, except scrolling.
 

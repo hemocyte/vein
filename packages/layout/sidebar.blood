@@ -133,12 +133,5 @@ fn short_folder(folder: str, home: str) -> str {
     if folder.starts_with("${home}/") { "~${folder[home.len()..folder.len()]}" } else { folder.clone() }
 }
 
-/// The second line of a row. The end of a folder says more than its start, and a long branch leaves
-/// half of the line to the folder.
-fn row_place(folder: str, branch: str, home: str, cells: u64) -> str {
-    let place = short_folder(folder, home)
-    if branch.is_empty() { return ui.tokens.fit(place, cells, .Left) }
-    let named = " · ${ui.tokens.fit(branch, cells / 2, .Right)}"
-    let used = std.text.str_width(named)
-    ui.tokens.fit("${ui.tokens.fit(place, cells.saturating_sub(used), .Left)}${named}", cells, .Right)
-}
+/// The second line of a row. The end of a folder says more than its start.
+fn row_folder(folder: str, home: str, cells: u64) -> str { ui.tokens.fit(short_folder(folder, home), cells, .Left) }

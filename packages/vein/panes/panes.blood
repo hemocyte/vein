@@ -97,7 +97,7 @@ struct App {
     /// When to read the folders of the panes that printed something. The largest number for never.
     look_at_ns: u64 = std.u64.MAX
     priv looked_ns: u64 = 0
-    /// Set when the branches of all tabs have to be read, also of those where nothing was printed.
+    /// Set when the branch of every pane on screen has to be read, also of those where nothing was printed.
     priv every_branch: bool = false
     /// Of the active tab, with the sidebar as wide as it is now. The panes in it are the ones on screen.
     layout: layout.Layout = layout.Layout {}
@@ -546,7 +546,7 @@ fn close_pane(mut app: App, mut shells: Vec<Shell>, mut leaving: Vec<Leaving>, m
         if !app.tabs[t].remove(pane) {
             if ended && app.tabs[t].is_pinned() {
                 app.tabs[t].name = app.panes[i].title.clone()
-                app.tabs[t].beds = [layout.Bed { pane, folder: app.panes[i].saved_folder(), branch: app.panes[i].branch.clone() }]
+                app.tabs[t].beds = [layout.Bed { pane, folder: app.panes[i].saved_folder() }]
                 app.tabs[t].unseen = false
                 if app.active == t { choose_tab(mut app, t) }
             } else {
@@ -605,13 +605,13 @@ fn slide_on(mut app: App, mut shells: Vec<Shell>, win: ui.Window, now_ns: u64) n
     }
 }
 
-/// Whether the branch of the panes in this tab shows anywhere.
-priv fn App.shows_branch(app: App, tab: u64) -> bool { app.sidebar || (app.config.info_bar && tab == app.active) }
+/// Whether the engine and the branch of the panes in this tab are on screen.
+priv fn App.shows_info(app: App, tab: u64) -> bool { app.config.info_bar && tab == app.active }
 
 /// Whether anything uses the folder of a pane in this tab.
-priv fn App.wants_folder(app: App, tab: u64) -> bool { app.shows_branch(tab) || app.tabs[tab].is_pinned() }
+priv fn App.wants_folder(app: App, tab: u64) -> bool { app.sidebar || app.shows_info(tab) || app.tabs[tab].is_pinned() }
 
-/// Reads every folder and branch again at `at_ns`.
+/// Reads every folder, and every branch on screen, again at `at_ns`.
 fn look_everywhere(mut app: App, at_ns: u64) {
     for p in mut app.panes { p.printed = true }
     app.every_branch = true
@@ -647,40 +647,34 @@ fn look_at_folders(mut app: App, shells: Vec<Shell>, now_ns: u64) needs { vein_h
             app.redraw = true
             if app.tabs[t].is_pinned() { app.unsaved = true }
         }
-        if !app.shows_branch(t) { continue }
-        if app.config.info_bar && t == app.active {
-            // Rust and Go programs run under their own names, so mostly the files of the project tell.
-            let file = shells[i].program_file()
-            let here = project.project_engine(app.panes[i].folder, app.home)
-            let found: Option<project.EngineAt> = match project.engine_running(file) {
-                .Some(engine) => {
-                    let at = if here is .Some(project) && project.engine == engine { project.at.clone() } else { app.panes[i].folder.clone() }
-                    .Some(project.EngineAt { engine, at, file })
-                }
-                .None => here,
+        if !app.shows_info(t) { continue }
+        // Rust and Go programs run under their own names, so mostly the files of the project tell.
+        let file = shells[i].program_file()
+        let here = project.project_engine(app.panes[i].folder, app.home)
+        let found: Option<project.EngineAt> = match project.engine_running(file) {
+            .Some(engine) => {
+                let at = if here is .Some(project) && project.engine == engine { project.at.clone() } else { app.panes[i].folder.clone() }
+                .Some(project.EngineAt { engine, at, file })
             }
-            if found is .Some(f) { want_version(mut app, f, now_ns) }
-            if found != app.panes[i].engine {
-                app.panes[i].engine = move found
-                app.redraw = true
-            }
+            .None => here,
+        }
+        if found is .Some(f) { want_version(mut app, f, now_ns) }
+        if found != app.panes[i].engine {
+            app.panes[i].engine = move found
+            app.redraw = true
         }
         let branch = project.branch_of(app.panes[i].folder)
         if branch != app.panes[i].branch { app.every_branch = true }
     }
     if !app.every_branch { return }
-    // Other panes may be in the repository whose branch just changed.
+    // Another pane on screen may be in the repository whose branch just changed.
     app.every_branch = false
-    for p in mut app.panes {
-        let branch = project.branch_of(p.folder)
-        if branch == p.branch { continue }
-        p.branch = move branch
+    for i in 0..app.panes.len() {
+        if !app.config.info_bar || !app.shows(app.panes[i].id) { continue }
+        let branch = project.branch_of(app.panes[i].folder)
+        if branch == app.panes[i].branch { continue }
+        app.panes[i].branch = move branch
         app.redraw = true
-    }
-    if !app.sidebar { return }
-    app.redraw = true
-    for t in mut app.tabs {
-        for b in mut t.beds { b.branch = project.branch_of(b.folder) }
     }
 }
 

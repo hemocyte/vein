@@ -39,7 +39,7 @@ shot pinned
 place() { d move 500 300; sleep 0.2; grim -g "20,$(($1 * 48 - 15 + lower)) 150x16" -t ppm - | md5sum; }
 key alt+1; run "cd ../six"; run "cd ../one"; key alt+3; run "cd one"; sleep 1.3; same=$(place 1)
 run "echo 'ref: refs/heads/other' > .git/HEAD"; sleep 1.3; shot checkout
-differs "a checkout in one tab shows in the other" "$(place 1)" "$same"
+is "a checkout changes nothing in a row" "$(place 1)" "$same"
 run "cd .."; key alt+2; sleep 0.3
 
 row 1; run "cd ../six"; sleep 1.3; is "a new folder is saved" "$(saved)" "two:six,two three:six "
@@ -49,9 +49,7 @@ differs "new output leaves a mark" "$(pixel 205 $((40 + lower)))" "$before"; sho
 row 1; row 3; is "which goes when the tab was seen" "$(pixel 205 $((40 + lower)))" "$before"
 
 key alt+1; run "cd ../one"; sleep 1.3; key alt+3; sleep 0.3
-kill -9 $app; wait $app 2>/dev/null; open; sleep 0.3; shot asleep; grey=$(place 1)
-echo "ref: refs/heads/topic" > "$work/one/.git/HEAD"; key ctrl+shift+s; key ctrl+shift+s; sleep 0.3
-differs "a sleeping tab shows its branch" "$(place 1)" "$grey"
+kill -9 $app; wait $app 2>/dev/null; open; sleep 0.3; shot asleep
 is "after a kill only one shell starts" "$(shells)" 1
 is "the sidebar is still open" "$(columns)" "$narrow"
 is "the folder is the one Vein was started in" "$(ask pwd)" "$work"

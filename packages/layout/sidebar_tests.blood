@@ -83,18 +83,14 @@ test "moving a tab keeps the same one in front" {
     assert index_after_move(1, 3, 2) == 1
 }
 
-test "a row shows the folder and the branch" {
-    assert row_place("/home/me/vein", "main", "/home/me", 40) == "~/vein · main"
-    assert row_place("/home/me", "", "/home/me", 40) == "~"
-    assert row_place("/home/melon", "", "/home/me", 40) == "/home/melon"
-    assert row_place("", "", "/home/me", 40) == ""
-}
-
-test "a long folder keeps its end and a long branch leaves room for it" {
-    let place = row_place("/home/me/a/very/long/way/down/vein", "feature/that-has-a-long-name", "/home/me", 24)
-    assert std.text.str_width(place) <= 24
-    assert place.contains("vein · feature")
-    assert row_place("/usr/share", "main", "/home/me", 0) == ""
+test "a row shows the folder, and the end of a long one" {
+    assert row_folder("/home/me/vein", "/home/me", 40) == "~/vein"
+    assert row_folder("/home/me", "/home/me", 40) == "~"
+    assert row_folder("/home/melon", "/home/me", 40) == "/home/melon"
+    assert row_folder("", "/home/me", 40) == ""
+    let place = row_folder("/home/me/a/very/long/way/down/vein", "/home/me", 16)
+    assert std.text.str_width(place) <= 16 && place.ends_with("down/vein")
+    assert row_folder("/usr/share", "/home/me", 0) == ""
 }
 
 test "the sidebar slides from one width to the other and stops there" {

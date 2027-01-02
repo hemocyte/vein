@@ -44,7 +44,7 @@ Known gaps:
 
 `ui` builds a frame and then waits until the screen can take it, so a letter typed during that wait goes out one frame later. While another pane prints without end, that pane is therefore drawn at most every 33 ms, and its output waits up to 3 ms while a key is being answered. Typing then took 16 ms instead of 38.
 
-Not tried yet: a Mac, a real Ubuntu desktop, a real keyboard and mouse. On a Mac, `folder.c` has its own code to find the folder of a program.
+Not tried yet: a real Ubuntu desktop. On a Mac, `folder.c` has its own code to find the folder of a program.
 
 ## Settings file
 
@@ -78,7 +78,7 @@ Not tried yet: a Mac, a real Ubuntu desktop, a real keyboard and mouse. On a Mac
 - The hand pointer shows only while a click would open the link.
 - Jumping to a line needs a setting for the editor, because `xdg-open` and `open` can't pass one on. Not built.
 
-Not tried yet: a Mac, and a real browser on the Ubuntu desktop. Under Wayland the browser may open the page without coming to the front, because Vein does not pass on the permission for that.
+Not tried yet: a real browser on the Ubuntu desktop. Under Wayland the browser may open the page without coming to the front, because Vein does not pass on the permission for that.
 
 ## Pictures
 

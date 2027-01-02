@@ -8,7 +8,7 @@ A small, fast terminal for Ubuntu and macOS, written in [Blood](https://blood-la
 
 **[The documentation](https://hemocyte.github.io/vein/)** has the [shortcuts](https://hemocyte.github.io/vein/shortcuts/), every [setting](https://hemocyte.github.io/vein/settings/), the [themes](https://hemocyte.github.io/vein/themes/), and how [fast](https://hemocyte.github.io/vein/speed/) Vein is next to Alacritty and foot.
 
-Vein is a prototype. It runs on Ubuntu 24.04 and 26.04, with an Intel or AMD processor that has AVX2, which most have since 2013. It also [builds on a Mac](https://hemocyte.github.io/vein/build/), but nobody has opened its window on one yet.
+Vein is a prototype. It runs on Ubuntu 24.04 and 26.04, with an Intel or AMD processor that has AVX2, which most have since 2013. It also runs on a Mac with Apple silicon when you [build it yourself](https://hemocyte.github.io/vein/build/), but only one person has tried that, and not for long.
 
 ## Install on Ubuntu
 

@@ -10,7 +10,7 @@ Vein is a terminal written in [Blood](https://blood-lang.org). It answers a key 
 [Install it](install.md), and then look at the [shortcuts](shortcuts.md).
 
 > [!NOTE]
-> Vein is a prototype. It runs on Ubuntu 24.04 and 26.04. It also builds on a Mac, but nobody has opened its window on one yet.
+> Vein is a prototype. It runs on Ubuntu 24.04 and 26.04. It also runs on a Mac with Apple silicon when you [build it yourself](build.md), but only one person has tried that, and not for long.
 
 ## What it has
 

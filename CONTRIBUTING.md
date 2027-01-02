@@ -5,7 +5,7 @@ Vein wants to be a small and fast terminal, so speed comes before features. [doc
 These help most:
 
 - a program, font or desktop that Vein gets wrong, in an issue with your Ubuntu version, desktop and graphics card
-- how Vein does on a Mac. Nobody has opened its window on one yet.
+- how Vein does on a Mac. Only one person has used it on one, and not for long.
 - a fix with a test that fails without it
 
 ## Make a change

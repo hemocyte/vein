@@ -117,6 +117,23 @@ void reset(struct xkb_compose_state *state) {
     count = 0;
     real.reset(state);
 }
+
+void vein_hold_repeats(void) {}
 #else
+#include <CoreFoundation/CoreFoundation.h>
+#include <objc/message.h>
+#include <objc/runtime.h>
+
 int32_t vein_with_shift(int32_t sign) { (void)sign; return 0; }
+
+// Once `ui` lets macOS make the text, a held letter would open a list of letters with accents. This only changes
+// the default of this program, so what the user chose for all programs still counts.
+void vein_hold_repeats(void) {
+    const void *key = CFSTR("ApplePressAndHoldEnabled"), *value = kCFBooleanFalse;
+    CFDictionaryRef defaults = CFDictionaryCreate(NULL, &key, &value, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    if (!defaults) return;
+    id user = ((id (*)(id, SEL))objc_msgSend)((id)objc_getClass("NSUserDefaults"), sel_registerName("standardUserDefaults"));
+    ((void (*)(id, SEL, CFDictionaryRef))objc_msgSend)(user, sel_registerName("registerDefaults:"), defaults);
+    CFRelease(defaults);
+}
 #endif

@@ -257,6 +257,13 @@ What daily use on Ubuntu needed. It was tested without a screen, and not yet use
 - `copy = "ctrl+c"` copies a selection once and takes it away, so the next press stops the program.
 - There is no list of the current shortcuts in the window. The settings file is that list.
 
+## Typing on a Mac
+
+`mac_typing.blood` lets macOS turn keys into text. Without that, `ui` reports Option+' as the key ' alone, and on a Danish keyboard that's how one types @. Dead keys such as ~ need it too.
+
+- It's off with `option_as_alt = true`, because macOS would make text of every key with Option. For the same reason, own shortcuts with only Option and a letter don't work without that setting.
+- macOS then offers letters with accents when a letter is held. Vein turns that off for itself, so a held letter repeats. What the user chose for all programs with `defaults write -g ApplePressAndHoldEnabled` still wins.
+
 ## Ubuntu 24.04
 
 A Vein built on Ubuntu 26.04 also starts on 24.04, which has glibc 2.39. Blood's standard library calls `cfgetispeed` and `cfgetospeed`, and a build on 26.04 takes the versions from glibc 2.42. `terminal_speed.c` stands in for both.

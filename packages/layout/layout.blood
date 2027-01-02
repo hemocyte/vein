@@ -59,7 +59,6 @@ enum Node {
 struct Bed {
     pane: u64
     folder: str
-    branch: str = ""
 }
 
 /// One tab: a tree of splits with a pane at every end. The root is always node 0.

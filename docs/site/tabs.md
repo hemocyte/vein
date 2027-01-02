@@ -3,7 +3,7 @@ title: Tabs and the sidebar
 description: How to name, move and pin tabs in Vein, and what a pinned tab brings back.
 ---
 
-The sidebar lists the tabs, each with its name, folder and Git branch. A dot marks a tab that printed something while you were in another one.
+The sidebar lists the tabs, each with its name and folder. A dot marks a tab that printed something while you were in another one.
 
 ![The sidebar with four tabs. The first two are pinned and stay above the others, and the last one has a dot.](pictures/sidebar.png)
 

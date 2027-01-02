@@ -14,7 +14,7 @@ Vein is a terminal written in [Blood](https://blood-lang.org). It answers a key 
 
 ## What it has
 
-- [Tabs in a sidebar](tabs.md), each with its folder and Git branch. A pinned tab comes back with its splits and folders when you open Vein again.
+- [Tabs in a sidebar](tabs.md), each with its folder. A pinned tab comes back with its splits and folders when you open Vein again.
 - [Splits](window.md), and a search through everything a pane has kept.
 - [Links and pictures](links-and-pictures.md), with the Kitty protocol and Sixel.
 - [A line below each pane](info-bar.md) with the engine of the project, its version and the Git branch.

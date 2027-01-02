@@ -111,10 +111,9 @@ priv fn draw_row(app: App, tab: u64, top: f32, width: f32, mut emoji: Vec<NameEm
     let strong: f32 = if active { 1.0 } else if asleep { 0.4 } else { 0.8 }
     let weak: f32 = if active { 0.75 } else if asleep { 0.4 } else { 0.65 }
     let room = width - ROW_TEXT_X - layout.ICON_W
-    let (folder, branch) = app.tab_place(tab)
     let naming = app.tabs[tab].id == app.naming.tab
     if !naming { write_name(app, ui.tokens.fit(app.tab_name(tab), cells_in(app, room, FONT_PT), .Middle), top + 5.0, room, strong, mut emoji, mut v) }
-    write(app, layout.row_place(folder, branch, app.home, cells_in(app, room, SMALL_PT)), ROW_TEXT_X, top + 25.0, room, SMALL_PT, weak, mut v)
+    write(app, layout.row_folder(app.tab_folder(tab), app.home, cells_in(app, room, SMALL_PT)), ROW_TEXT_X, top + 25.0, room, SMALL_PT, weak, mut v)
 
     let pinned = app.tabs[tab].is_pinned()
     if (pinned || hit is .Some(_)) && !naming {

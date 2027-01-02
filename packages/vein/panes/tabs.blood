@@ -199,13 +199,13 @@ priv fn App.tab_title(app: App, tab: u64) -> str {
     }
 }
 
-/// The folder and the branch that the sidebar shows for a tab.
-fn App.tab_place(app: App, tab: u64) -> (str, str) {
+/// The folder that the sidebar shows for a tab.
+fn App.tab_folder(app: App, tab: u64) -> str {
     let pane = app.tabs[tab].focused
-    for b in app.tabs[tab].beds { if b.pane == pane { return (b.folder.clone(), b.branch.clone()) } }
+    for b in app.tabs[tab].beds { if b.pane == pane { return b.folder.clone() } }
     match app.index_of(pane) {
-        .Some(i) => (app.panes[i].folder.clone(), app.panes[i].branch.clone()),
-        .None => ("", ""),
+        .Some(i) => app.panes[i].folder.clone(),
+        .None => "",
     }
 }
 

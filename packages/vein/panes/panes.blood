@@ -78,6 +78,8 @@ struct App {
     bare: bool = false
     /// How much of the window the title bar of a Mac covers, with its three buttons. 0 in full screen and on Linux.
     title_bar: f32 = 0.0
+    /// Where the three buttons in it end.
+    title_from: f32 = 0.0
     panes: Vec<Pane> = []
     tabs: Vec<layout.Tab> = []
     /// Never a sleeping tab. As large as the number of tabs when none is awake.
@@ -166,6 +168,20 @@ priv fn App.layout_beside(app: App, side: f32) -> layout.Layout {
 
 /// Where the rows of the sidebar start.
 fn App.rows_from(app: App) -> f32 { layout.rows_from(app.bare, app.title_bar) }
+
+/// Takes over how much the title bar of a Mac covers. True when its height changed.
+fn App.measure_title_bar(mut app: App, win: ui.Window) -> bool needs { ui.WindowHost } {
+    // On Linux a title bar lies outside of the window.
+    if !(app.platform is .MacOs) { return false }
+    let covered = win.titlebar_insets()
+    let changed = covered.top != app.title_bar
+    app.title_bar = covered.top
+    app.title_from = covered.left
+    changed
+}
+
+/// Whether the folder of the focused pane shows in the title bar.
+fn App.shows_title(app: App) -> bool { app.title_bar > 0.0 }
 
 /// The tabs as rows in the sidebar.
 fn App.rows(app: App) -> layout.Rows {
@@ -623,7 +639,7 @@ fn slide_on(mut app: App, mut shells: Vec<Shell>, win: ui.Window, now_ns: u64) n
 priv fn App.shows_branch(app: App, tab: u64) -> bool { app.sidebar || (app.config.info_bar && tab == app.active) }
 
 /// Whether anything uses the folder of a pane in this tab.
-priv fn App.wants_folder(app: App, tab: u64) -> bool { app.shows_branch(tab) || app.tabs[tab].is_pinned() }
+priv fn App.wants_folder(app: App, tab: u64) -> bool { app.shows_branch(tab) || app.tabs[tab].is_pinned() || (app.shows_title() && tab == app.active) }
 
 /// Reads every folder and branch again at `at_ns`.
 fn look_everywhere(mut app: App, at_ns: u64) {

@@ -177,6 +177,17 @@ priv fn draw_sidebar(app: App, mut v: ui.View<u8>) {
     if app.name_area() is .Some(area) { draw_field(app, area, mut v) }
 }
 
+/// The folder of the focused pane, in the title bar of a Mac. It starts where the text of the panes does, or after the
+/// window buttons when the sidebar leaves no room for them.
+priv fn draw_title(app: App, mut v: ui.View<u8>) {
+    let .Some(i) = app.index_of(app.focused()) else { return }
+    let x = std.f32.max(app.side() + layout.MARGIN + PAD, app.title_from + PAD)
+    let room = app.width - PAD - x
+    let folder = ui.tokens.fit(layout.short_folder(app.panes[i].folder, app.home), cells_in(app, room, FONT_PT), .Left)
+    if folder.is_empty() { return }
+    write(app, folder, x, (app.title_bar - FONT_PT * LINE) / 2.0, room, FONT_PT, 0.65, mut v)
+}
+
 /// A line of text at the bottom of the window.
 priv fn draw_bar(app: App, text: str, mut v: ui.View<u8>) {
     let y = app.height - layout.BAR_H
@@ -268,6 +279,7 @@ fn draw(app: App, mut v: ui.View<u8>) {
                 if app.text_area(p.area) != p.area { draw_info(app, i, p.area, mut v) }
             }
         }
+        if app.shows_title() { v.stack("title", ui.Box.fill()) { mut v => draw_title(app, mut v) } }
         // While it opens or closes, the edge of the panes moves over it.
         if app.side() > 0.0 {
             let edge = v.style(ui.Style { clip_children: true })

@@ -39,7 +39,7 @@ priv fn draw_at(mut s: OnScreen, width: f32, height: f32)
     if window_scale(s.win) != s.app.cell.scale_factor { return }
     s.app.width = width
     s.app.height = height
-    s.app.title_bar = s.win.titlebar_insets().top
+    let _ = s.app.measure_title_bar(s.win)
     s.scene.input_with(mut s.app, ui.Input.Resize { width, height }, draw, on)
     s.app.scroll = s.app.rows().reveal(s.app.scroll, s.app.active)
     let _ = place_panes(mut s.app, s.now_ns)

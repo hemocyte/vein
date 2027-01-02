@@ -32,7 +32,7 @@ For a processor without AVX2, put `BLOOD_CPU=generic` in front of `scripts/insta
 ## On a Mac
 
 > [!WARNING]
-> Vein builds and passes its unit tests on a Mac of GitHub, but nobody has opened its window on a Mac yet. If you do, please [tell how it went](https://github.com/hemocyte/vein/issues).
+> Only one person has used Vein on a Mac, and not for long. Nobody has measured its speed there. If you try it, please [tell how it went](https://github.com/hemocyte/vein/issues).
 
 It takes Apple silicon, macOS 15 or newer, and version 16.3 or newer of the Xcode Command Line Tools.
 

@@ -9,6 +9,8 @@ Ctrl+Shift+D splits a pane to the right, and Ctrl+Shift+E below. On a Mac that's
 
 A click focuses a pane, and so do the [shortcuts](shortcuts.md) with the arrows. With more than one pane, the one you type in has an edge in the color of the cursor. Drag the gap between two panes to resize them.
 
+On a Mac, the folder of the pane you type in is at the top of the window, next to the window buttons.
+
 ## Closing
 
 If a program still runs in the pane, tab or window that you close, Vein asks first, with a line at the bottom. Close it again within five seconds to end the program. An idle shell closes at once, and so does one with jobs in the background. A pane opened with `vein -e` closes without a question, unless its command has started another program in front, as a shell does.

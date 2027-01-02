@@ -72,7 +72,7 @@ test "the window buttons are above the rows" {
     assert button_at(42.0, 18.0) == .Some(.Hide)
     assert button_at(60.0, 18.0) == .Some(.Zoom)
     assert button_at(100.0, 18.0) is .None
-    assert button_at(24.0, rows_from(true)) is .None
+    assert button_at(24.0, rows_from(true, 0.0)) is .None
 }
 
 test "moving a tab keeps the same one in front" {

@@ -134,7 +134,7 @@ priv fn draw_buttons(app: App, mut v: ui.View<u8>) {
     let over: Option<layout.WindowButton> = if app.side_hover is .Some(.Button(b)) { .Some(b) } else { .None }
     for i in 0..layout.BUTTONS.len {
         let x = layout.BUTTON_X + i.to_f32() * layout.BUTTON_STEP
-        let y = layout.rows_from(true) / 2.0 + 2.0
+        let y = layout.rows_from(true, 0.0) / 2.0 + 2.0
         if over is .None {
             let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x - DOT / 2.0, y - DOT / 2.0, DOT, DOT), fill: ink(app, 0.16), radius: DOT / 2.0 })
             continue
@@ -154,7 +154,7 @@ priv fn draw_buttons(app: App, mut v: ui.View<u8>) {
 }
 
 priv fn draw_sidebar(app: App, mut v: ui.View<u8>) {
-    let (width, top) = (app.side_full(), layout.rows_from(app.bare))
+    let (width, top) = (app.side_full(), app.rows_from())
     if app.bare { v.stack("buttons", ui.Box.fill()) { mut v => draw_buttons(app, mut v) } }
     let clip = v.style(ui.Style { clip_children: true })
     let rows = app.rows()
@@ -242,7 +242,7 @@ priv fn draw_info(app: App, i: u64, area: layout.Area, mut v: ui.View<u8>) {
 priv fn ground_areas(app: App) -> Vec<layout.Area> {
     let whole = layout.Area { x: 0.0, y: 0.0, w: app.width, h: app.height }
     if !app.cleared { return [whole] }
-    let out: Vec<layout.Area> = layout.around(whole, layout.panes_area(app.width, app.height, app.side(), !app.notice.is_empty()))
+    let out: Vec<layout.Area> = layout.around(whole, layout.panes_area(app.width, app.height, app.title_bar, app.side(), !app.notice.is_empty()))
     for d in app.layout.dividers { out.push(d.area) }
     out
 }

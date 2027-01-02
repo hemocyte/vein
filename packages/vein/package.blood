@@ -20,6 +20,6 @@ Package {
         Dep { name: "pty", source: .Blood, allow_ffi: true }
         Dep { name: "toml", source: .Blood }
     ]
-    // Only for `std.os.Libc`.
-    ffi: Ffi {}
+    // Also for `std.os.Libc`. `ui` calls this one, see `app/live_resize.blood`.
+    ffi: Ffi { symbols: ["vein_live_resize"] }
 }

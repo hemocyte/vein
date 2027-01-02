@@ -217,6 +217,13 @@ On a Mac, macOS draws its three buttons over the window. `ui` says how much the 
 
 Not built: round corners of the window itself. Tested in GNOME's window manager without a screen (mutter 50.1, `gnome.py`), but not in the whole GNOME desktop. Not tried: X11, a Mac.
 
+## Resizing on a Mac
+
+macOS keeps the thread for itself while the user drags an edge of the window, so the window loop stands still until the button is up. `ui` calls `live_resize.blood` for every new size meanwhile, and that lays out the panes and draws them.
+
+- The loop lends it the panes and the window for the time that it waits. It gets no shells, so programs print nothing new during the drag, and hear of the last size after it.
+- On Linux the loop runs on while the window is resized, so this is only for a Mac.
+
 ## Daily use
 
 What daily use on Ubuntu needed. It was tested without a screen, and not yet used on a real desktop:

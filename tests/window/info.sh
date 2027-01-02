@@ -14,23 +14,24 @@ touch bun/package.json bun/deep/package.json rust/package.json package.json   # 
 echo "rustc 1.2.3 (abc 2026)" > rust/version; mkdir plain; cp "$(command -v bash)" node/node
 "$vein" 2>> "$out/errors" & app=$!; opened
 
-# The colours of the letters in the first words of the line, most common first, without the background.
-engine() { grim -g "16,572 34x14" -t ppm - | python3 -c 'import sys
-from collections import Counter
-d = sys.stdin.buffer.read()[-34*14*3:]; c = Counter(d[i:i+3] for i in range(0, len(d), 3)); back = c.most_common(1)[0][0]
-best = max(c, key=lambda p: max(abs(p[i] - back[i]) for i in range(3)))
-r, g, b = best; far = max(abs(best[i] - back[i]) for i in range(3))
-print("nothing" if far < 40 or max(best) - min(best) < 40 else "node" if g > r and g > b else "blood" if r > 200 and g < 100 else "bun" if b > 150 and r > 200 else "go" if b > 180 else "rust" if r > 180 and r > b + 50 else "grey")'; }
+# The engine at the right end of the line, from the strongest colour there. Its version is grey.
+engine() { grim -g "780,572 104x14" -t ppm - | python3 -c 'import sys
+d = sys.stdin.buffer.read()[-104*14*3:]
+best = max((d[i:i+3] for i in range(0, len(d), 3)), key=lambda p: max(p) - min(p)); r, g, b = best
+print("nothing" if max(best) - min(best) < 40 else "node" if g > r and g > b else "blood" if r > 200 and g < 100 else "bun" if b > 150 and r > 200 else "go" if b > 180 else "rust" if r > 180 and r > b + 50 else "grey")'; }
 line() { grim -g "16,570 400x20" -t ppm - | md5sum; }
 near() { python3 -c 'import sys; a, b = (bytes.fromhex(x) for x in sys.argv[1:]); d = max(abs(x - y) for x, y in zip(a, b)); print("yes" if 0 < d < 40 else "no")' "$1" "$2"; }
 
-is "the line has a colour close to the background" "$(near "$(pixel 600 580)" "$(pixel 600 540)")" yes
+size=$(ask "stty size"); is "there is no line without a project" "$(pixel 600 580)" "$(pixel 600 540)"
 is "a stray file in the home folder counts for nothing" "$(engine)" nothing
 for e in node bun blood rust go; do run "cd ~/$e"; sleep 1.2; is "a project of $e" "$(engine)" $e; done; shot go
+is "the line has a colour close to the background" "$(near "$(pixel 600 580)" "$(pixel 600 540)")" yes
+is "and the pane keeps its size" "$(ask "stty size")" "$size"
 run "cd ~/bun/deep/er"; sleep 1.2; is "the lock file at the top counts in every part" "$(engine)" bun
 run "cd ~/none"; sleep 1.2; none=$(line); is "a folder without a project has no engine" "$(engine)" nothing
 run "cd ~/plain"; sleep 1.2; differs "but it had a branch, and this one has none" "$(line)" "$none"
-version() { grim -g "50,572 44x14" -t ppm - | md5sum; }
+is "and so no line" "$(pixel 600 580)" "$(pixel 600 540)"
+version() { grim -g "848,572 36x14" -t ppm - | md5sum; }
 run "cd ~/rust"; sleep 1.4; main=$(line); known=$(version); shot version
 is "the shell is asked once for each project" "$(grep -c "^$work/rust " asked)" 1
 is "and may not download anything" "$(grep "^$work/rust " asked | grep -c RUSTUP_AUTO_INSTALL=0)" 1
@@ -55,6 +56,7 @@ is "and which Vein never starts" "$(sort -u started)" node; run "cd ~/rust"; sle
 
 key ctrl+shift+d; is "a split starts with the line of its folder" "$(engine)" rust
 left=$(grim -g "16,570 100x20" -t ppm - | md5sum); is "the same in both" "$(grim -g "462,570 100x20" -t ppm - | md5sum)" "$left"; shot split
+is "also at the right end" "$(grim -g "336,570 100x20" -t ppm - | md5sum)" "$(grim -g "782,570 100x20" -t ppm - | md5sum)"
 tty=$(ask tty); press 100 580; differs "a click on the line focuses the pane" "$(ask tty)" "$tty"
 run "printf '\e[?1003h\e[?1006h'; cat -v > $work/mouse; printf '\e[?1003l\e[?1006l'"
 d move 100 300; d move 100 580; d move 120 580; d down; d up; key Return; key ctrl+d
